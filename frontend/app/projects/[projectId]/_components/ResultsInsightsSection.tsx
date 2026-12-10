@@ -1,5 +1,7 @@
 "use client";
 
+import { beeswarmOffsets } from "./beeswarm";
+import { FigureSvg } from "./FigureReveal";
 import {
   forwardRef,
   useCallback,
@@ -785,35 +787,6 @@ function SettingsSegmentGroup({
   );
 }
 
-/**
- * Beeswarm layout (as in ggbeeswarm): points stay on the centre line and only
- * step sideways, alternating right and left, when they would overlap a point
- * already placed. Deterministic, so points never move between renders.
- */
-function beeswarmOffsets(ys: number[], radius: number, maxOffset: number) {
-  const gap = radius * 2 + 0.4;
-  const order = ys.map((value, index) => ({ value, index })).sort((a, b) => a.value - b.value);
-  const placed: Array<{ x: number; y: number }> = [];
-  const offsets = new Array<number>(ys.length).fill(0);
-  order.forEach(({ value, index }) => {
-    const free = (x: number) => placed.every((p) => (p.x - x) ** 2 + (p.y - value) ** 2 >= gap * gap);
-    let chosen = 0;
-    for (let step = 0; step * gap <= maxOffset; step += 1) {
-      const candidates = step === 0 ? [0] : [step * gap, -step * gap];
-      const hit = candidates.find(free);
-      if (hit !== undefined) {
-        chosen = hit;
-        break;
-      }
-      chosen = step % 2 ? step * gap : -step * gap;
-    }
-    chosen = Math.max(-maxOffset, Math.min(maxOffset, chosen));
-    placed.push({ x: chosen, y: value });
-    offsets[index] = chosen;
-  });
-  return offsets;
-}
-
 function comparisonKey(edge: AggregatedEdge, mode: ComparisonMode) {
   if (mode === "topology") {
     return [edge.source, edge.target].sort().join(" — ");
@@ -1086,7 +1059,6 @@ type StabilityPlotRow = {
  * The SVG is also the PNG download. */
 const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>(
   function StabilityBoxPlot({ rows }, ref) {
-    const [hovered, setHovered] = useState<string | null>(null);
     const [boxWidth, setBoxWidth] = useState(0);
     const observed = useRef<ResizeObserver | null>(null);
     const measure = useCallback((node: HTMLDivElement | null) => {
@@ -1101,7 +1073,7 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
       return <p className="py-6 text-sm text-slate-500">No repeat-run correlations are available for these results.</p>;
     }
     const font = "Arial, Helvetica, sans-serif";
-    const INK = "#000", GREY = "#9aa3ab", HIGHLIGHT = "#087ead";
+    const INK = "#000", GREY = "#9aa3ab";
     const left = 64, right = 16, top = 30, plotH = 300;
     // One SVG unit = one screen pixel, so text stays the same size at any width.
     // Fixed column width, as in a journal figure: wide enough for a horizontal
@@ -1136,8 +1108,8 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
     for (let t = Math.ceil(yMin / step - 1e-9) * step; t <= yMax + 1e-9; t += step) ticks.push(Number(t.toFixed(2)) || 0);
     const axisY = top + plotH + 4;
     return (
-      <div ref={measure} className="min-w-0 overflow-x-auto" onMouseLeave={() => setHovered(null)}>
-          <svg
+      <div ref={measure} className="min-w-0 overflow-x-auto">
+          <FigureSvg
             ref={ref}
             viewBox={`0 0 ${width} ${height}`}
             role="img"
@@ -1166,12 +1138,10 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
               const half = Math.min(slot * 0.28, 22);
               // Many run pairs: smaller, lighter points so the box stays readable.
               const dense = values.length > 40;
-              const on = hovered === row.algorithmId;
-              const ink = on ? HIGHLIGHT : INK;
               return (
-                <g key={row.algorithmId} onMouseEnter={() => setHovered(row.algorithmId)} data-hl={on ? "" : undefined}>
+                <g data-plot-enter="fade" key={row.algorithmId} className="grn-stability-column">
                   <title>{`${row.algorithmId}\nmedian ρ ${stats.med.toFixed(3)} · IQR ${stats.q1.toFixed(3)}–${stats.q3.toFixed(3)}\nrange ${min.toFixed(3)}–${max.toFixed(3)}\n${row.runCount} runs · ${values.length} run pairs · ${outcome}`}</title>
-                  <rect x={cx - slot / 2} y={top} width={slot} height={plotH} fill={on ? HIGHLIGHT : "transparent"} fillOpacity={on ? 0.05 : 0} data-hl-bg="" />
+                  <rect x={cx - slot / 2} y={top} width={slot} height={plotH} fill="#087ead" fillOpacity="0" data-hl-bg="" />
                   <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="#eef1f4" />
                   {(() => {
                     const radius = dense ? 1.4 : 2.1;
@@ -1181,23 +1151,23 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
                       <circle key={i} cx={cx + offsets[i]} cy={cy} r={radius} fill={GREY} fillOpacity={dense ? 0.55 : 1} />
                     ));
                   })()}
-                  <line x1={cx} x2={cx} y1={y(stats.hi)} y2={y(stats.q3)} stroke={ink} strokeWidth="0.8" />
-                  <line x1={cx} x2={cx} y1={y(stats.q1)} y2={y(stats.lo)} stroke={ink} strokeWidth="0.8" />
-                  <line x1={cx - half * 0.45} x2={cx + half * 0.45} y1={y(stats.hi)} y2={y(stats.hi)} stroke={ink} strokeWidth="0.8" />
-                  <line x1={cx - half * 0.45} x2={cx + half * 0.45} y1={y(stats.lo)} y2={y(stats.lo)} stroke={ink} strokeWidth="0.8" />
-                  <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="none" stroke={ink} strokeWidth={on ? 1.4 : 0.9} />
-                  <line x1={cx - half} x2={cx + half} y1={y(stats.med)} y2={y(stats.med)} stroke={ink} strokeWidth="2.4" />
+                  <line x1={cx} x2={cx} y1={y(stats.hi)} y2={y(stats.q3)} data-box-ink="" stroke={INK} strokeWidth="0.8" />
+                  <line x1={cx} x2={cx} y1={y(stats.q1)} y2={y(stats.lo)} data-box-ink="" stroke={INK} strokeWidth="0.8" />
+                  <line x1={cx - half * 0.45} x2={cx + half * 0.45} y1={y(stats.hi)} y2={y(stats.hi)} data-box-ink="" stroke={INK} strokeWidth="0.8" />
+                  <line x1={cx - half * 0.45} x2={cx + half * 0.45} y1={y(stats.lo)} y2={y(stats.lo)} data-box-ink="" stroke={INK} strokeWidth="0.8" />
+                  <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="none" data-box-ink="" stroke={INK} strokeWidth="0.9" />
+                  <line x1={cx - half} x2={cx + half} y1={y(stats.med)} y2={y(stats.med)} data-box-ink="" stroke={INK} strokeWidth="2.4" />
                   <line x1={cx} x2={cx} y1={axisY} y2={axisY + 4} stroke={INK} strokeWidth="0.8" />
                   {horizontal ? (
                     <>
-                      <text x={cx} y={labelBase + 16} fontSize="11.5" textAnchor="middle" fill={ink} data-name="">{row.algorithmId}</text>
+                      <text x={cx} y={labelBase + 16} fontSize="11.5" textAnchor="middle" fill={INK} data-name="">{row.algorithmId}</text>
                       <text x={cx} y={labelBase + 31} fontSize="10" textAnchor="middle" fill="#6b7580">
                         {row.runCount ? `${row.runCount} runs` : ""}
                         {outcome === "ran to cap" && <tspan fill="#b45309">{" · ran to cap"}</tspan>}
                       </text>
                     </>
                   ) : (
-                    <text transform={`translate(${cx + 4} ${labelBase + 10}) rotate(-45)`} fontSize="11.5" textAnchor="end" fill={ink} data-name="">
+                    <text transform={`translate(${cx + 4} ${labelBase + 10}) rotate(-45)`} fontSize="11.5" textAnchor="end" fill={INK} data-name="">
                       {row.algorithmId}
                       <tspan fill="#8a949c" fontSize="10">{row.runCount ? ` · ${row.runCount} runs` : ""}</tspan>
                       {outcome === "ran to cap" && <tspan fill="#b45309" fontSize="10">{" · ran to cap"}</tspan>}
@@ -1206,7 +1176,7 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
                 </g>
               );
             })}
-          </svg>
+          </FigureSvg>
       </div>
     );
   },

@@ -30,7 +30,6 @@ export default function HomePage() {
   const [isProjectHistoryLoading, setIsProjectHistoryLoading] = useState(true);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [canScrollProjectHistoryRight, setCanScrollProjectHistoryRight] = useState(false);
-  const metadataRequestIds = useRef<Set<string>>(new Set());
   const projectHistoryRowRef = useRef<HTMLDivElement | null>(null);
   const router = useRouter();
 
@@ -109,7 +108,7 @@ export default function HomePage() {
         const responses = await Promise.all(
           activeProjectIds.map(async (projectId) => {
             try {
-              const response = await apiFetch(`${API_BASE}/projects/${projectId}`, { signal });
+              const response = await apiFetch(`${API_BASE}/projects/${projectId}/status`, { signal });
               if (!response.ok) return null;
               const data = await response.json();
               return {
@@ -164,93 +163,42 @@ export default function HomePage() {
     };
   }, [activeProjectIdsKey]);
 
-  const projectsMissingDimensions = useMemo(
-    () =>
-      visibleProjectHistory
-        .filter(
-          (project) =>
-            project.geneCount === undefined ||
-            project.geneCount === null ||
-            project.cellCount === undefined ||
-            project.cellCount === null,
-        )
-        .map((project) => project.id),
-    [visibleProjectHistory],
-  );
+  // A pending upload can legitimately have no dimensions yet. Only look them
+  // up when the set of projects needing metadata changes.
+  const missingDimensionIds = JSON.stringify(visibleProjectHistory
+    .filter(project => project.geneCount == null || project.cellCount == null)
+    .map(project => project.id).sort());
 
   useEffect(() => {
-    const projectIds = projectsMissingDimensions.filter(
-      (projectId) => !metadataRequestIds.current.has(projectId),
-    );
-    if (projectIds.length === 0) return;
-
-    let isCancelled = false;
-    projectIds.forEach((projectId) => metadataRequestIds.current.add(projectId));
-
-    const loadProjectDimensions = async () => {
-      const responses = await Promise.all(
-        projectIds.map(async (projectId) => {
-          try {
-            const response = await apiFetch(`${API_BASE}/projects/${projectId}/metadata`);
-            if (!response.ok) {
-              metadataRequestIds.current.delete(projectId);
-              return null;
-            }
-            const data = await response.json();
-            const metadata = data.metadata ?? {};
-            const geneCount = readOptionalDimension(metadata, "gene");
-            const cellCount = readOptionalDimension(metadata, "cell");
-            if (geneCount === null || cellCount === null) {
-              metadataRequestIds.current.delete(projectId);
-            }
-            return {
-              projectId,
-              geneCount,
-              cellCount,
-            };
-          } catch {
-            metadataRequestIds.current.delete(projectId);
-            return null;
-          }
-        }),
-      );
-
-      if (isCancelled) return;
-
-      const dimensionsByProjectId = new Map(
-        responses
-          .filter(
-            (
-              item,
-            ): item is {
-              projectId: string;
-              geneCount: number | null;
-              cellCount: number | null;
-            } => item !== null,
-          )
-          .map((item) => [item.projectId, item]),
-      );
-
-      if (dimensionsByProjectId.size === 0) return;
-
-      setProjectHistory((currentProjects) =>
-        currentProjects.map((project) => {
-          const dimensions = dimensionsByProjectId.get(project.id);
-          if (!dimensions) return project;
-          return {
-            ...project,
-            geneCount: dimensions.geneCount ?? project.geneCount,
-            cellCount: dimensions.cellCount ?? project.cellCount,
-          };
-        }),
-      );
-    };
-
-    void loadProjectDimensions();
-    return () => {
-      isCancelled = true;
-    };
-  }, [projectsMissingDimensions]);
+    const controller = new AbortController();
+    const ids: string[] = JSON.parse(missingDimensionIds);
+    if (!ids.length) return;
+    void Promise.all(ids.map(async id => {
+      try {
+        const response = await apiFetch(`${API_BASE}/projects/${id}/metadata`, { signal: controller.signal });
+        if (!response.ok) return null;
+        const { metadata } = await response.json();
+        const geneCount = readOptionalDimension(metadata ?? {}, "gene");
+        const cellCount = readOptionalDimension(metadata ?? {}, "cell");
+        return geneCount === null && cellCount === null ? null : { id, geneCount, cellCount };
+      } catch {
+        return null;
+      }
+    })).then(rows => {
+      if (controller.signal.aborted) return;
+      const dimensions = new Map(rows.filter(row => row !== null).map(row => [row.id, row]));
+      if (!dimensions.size) return;
+      setProjectHistory(projects => projects.map(project => {
+        const row = dimensions.get(project.id);
+        return row ? {
+          ...project,
+          geneCount: project.geneCount ?? row.geneCount,
+          cellCount: project.cellCount ?? row.cellCount,
+        } : project;
+      }));
+    });
+    return () => controller.abort();
+  }, [missingDimensionIds]);
 
   const handleProjectCreated = (project: Project) => {
     setProjectHistory((currentProjects) => {
@@ -463,10 +411,13 @@ export default function HomePage() {
                 <p>
                   Infer, compare, and explore gene regulatory networks from single-cell RNA-seq data. Run multiple algorithms and inspect their predictions in one interactive workspace.
                 </p>
+                <Link href="/guide" className="mt-3 inline-block text-sm font-bold text-[#1b75a6] underline underline-offset-4">
+                  Guide to the sample analysis
+                </Link>
               </div>
             </div>
 
-            <div className="flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white text-left transition hover:-translate-y-0.5 hover:border-[#1b75a6]/30 hover:shadow-[0_18px_40px_rgba(15,23,42,0.10)]">
+            <div className="flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white text-left">
               <div className="border-b border-slate-100 bg-gradient-to-br from-[#f2f9fc] to-[#e9f6f3] px-5 pb-1 pt-4">
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#1b75a6]">
                   See GRNScope in action
@@ -491,12 +442,12 @@ export default function HomePage() {
               </div>
               <Link
                 href="/projects/demo"
-                className="group/demo flex items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-[#edf6fb] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]/15"
+                className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
               >
                 <span className="text-sm font-bold text-slate-900">
                   Demo
                 </span>
-                <span aria-hidden="true" className="shrink-0 text-[#1b75a6] transition group-hover/demo:translate-x-0.5">
+                <span aria-hidden="true" className="shrink-0 text-[#1b75a6]">
                   <svg viewBox="0 0 16 28" className="h-4 w-2.5" fill="none">
                     <path
                       d="M2.5 3.5 12.5 14 2.5 24.5"
@@ -511,12 +462,12 @@ export default function HomePage() {
               <a
                 href="/samples/grnscope-sample-dataset.zip"
                 download
-                className="group/download flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 transition hover:bg-[#edf6fb] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]/15"
+                className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
               >
                 <span className="text-sm font-bold text-slate-900">
                   Download sample data
                 </span>
-                <span aria-hidden="true" className="shrink-0 text-[#1b75a6] transition group-hover/download:translate-y-0.5">
+                <span aria-hidden="true" className="shrink-0 text-[#1b75a6]">
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
                     <path
                       d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"

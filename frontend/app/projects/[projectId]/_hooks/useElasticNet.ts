@@ -10,7 +10,7 @@ type Result = { key: string; rows?: ElasticNetCoefficient[]; error?: string };
 /** Candidate edges precede display thresholds, so filtering cannot refit beta. */
 export function useElasticNet(projectId: string | undefined, scopeId: string, candidates: ElasticNetPair[]) {
   const pairsJson = useMemo(() => JSON.stringify(elasticNetPairs(candidates)), [candidates]);
-  const requestKey = JSON.stringify([projectId, scopeId, pairsJson]);
+  const requestKey = useMemo(() => JSON.stringify([projectId, scopeId, pairsJson]), [projectId, scopeId, pairsJson]);
   const [result, setResult] = useState<Result | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

@@ -60,22 +60,41 @@ type HoverTip =
   | (GeneLabelGeometry & { kind: "gene"; gene: string; regulates: number; regulatedBy: number; unknown: number; partners: number });
 
 function clearFocus(cy: Core) {
-  cy.elements(".focus-dim, .focus-end, .focus-edge, .focus-link").removeClass("focus-dim focus-end focus-edge focus-link");
-  cy.scratch("focusTarget", undefined);
+  const bright = cy.scratch("focusMembers") as cytoscape.CollectionReturnValue | null;
+  if (!bright) return;
+  cy.batch(() => {
+    bright.removeClass("focus-end focus-edge focus-link hovered");
+    cy.elements(".focus-dim").removeClass("focus-dim");
+  });
+  cy.removeScratch("focusMembers");
+  cy.removeScratch("focusTarget");
+}
+
+function updateFocus(cy: Core, target: cytoscape.NodeSingular | cytoscape.EdgeSingular, members: cytoscape.CollectionReturnValue, style: () => void) {
+  const previous = cy.scratch("focusMembers") as cytoscape.CollectionReturnValue | null;
+  cy.batch(() => {
+    if (previous) previous.removeClass("focus-end focus-edge focus-link hovered").addClass("focus-dim");
+    else cy.elements().addClass("focus-dim");
+    members.removeClass("focus-dim");
+    target.addClass("hovered");
+    style();
+  });
+  cy.scratch("focusMembers", members);
+  cy.scratch("focusTarget", target);
 }
 
 /** A hovered gene is put in focus, in the same language as a hovered link: the
  * gene, its partners and its links stay; everything else fades; its links turn
  * dark on a white casing; a label counts whom it regulates and is regulated by. */
 function focusGene(cy: Core, node: cytoscape.NodeSingular | null): HoverTip | null {
-  clearFocus(cy);
-  if (!node || node.removed()) return null;
+  if (!node || node.removed()) { clearFocus(cy); return null; }
   const links = node.connectedEdges().filter(e => !e.data("effectHidden")) as unknown as cytoscape.EdgeCollection;
   const partners = links.connectedNodes();
   const others = partners.not(node) as unknown as cytoscape.NodeCollection;
-  links.addClass("focus-link"); partners.addClass("focus-end"); node.addClass("focus-end");
-  cy.elements().not(links).not(partners).not(node).addClass("focus-dim");
-  cy.scratch("focusTarget", node);
+  updateFocus(cy, node, links.union(partners).union(node), () => {
+    links.addClass("focus-link");
+    partners.union(node).addClass("focus-end");
+  });
   const out = new Set<string>(), inn = new Set<string>(), unknown = new Set<string>();
   links.forEach(e => {
     const other = e.source().same(node) ? e.target().id() : e.source().id();
@@ -96,12 +115,12 @@ function focusGene(cy: Core, node: cytoscape.NodeSingular | null): HoverTip | nu
  * other link and gene fades, the link turns dark and thick, its two genes keep
  * full strength with bold names, and a label names it. */
 function focusEdge(cy: Core, edge: cytoscape.EdgeSingular | null): HoverTip | null {
-  clearFocus(cy);
-  if (!edge || edge.removed()) return null;
+  if (!edge || edge.removed()) { clearFocus(cy); return null; }
   const ends = edge.connectedNodes();
-  edge.addClass("focus-edge"); ends.addClass("focus-end");
-  cy.elements().not(edge).not(ends).addClass("focus-dim");
-  cy.scratch("focusTarget", edge);
+  updateFocus(cy, edge, ends.union(edge), () => {
+    edge.addClass("focus-edge");
+    ends.addClass("focus-end");
+  });
   const a = edge.source().renderedPosition(), b = edge.target().renderedPosition();
   const mid = edge.renderedMidpoint();
   const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -155,6 +174,7 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
   const [rendered, setRendered] = useState({ nodes: 0, edges: 0, neighborhoods: 0 });
   const [pins, setPins] = useState<string[]>([]);
   const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
+  const scheduleHover = useRef<(target: cytoscape.SingularElementReturnValue | null) => void>(() => {});
   const hoverTipRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const el = hoverTipRef.current, parent = el?.offsetParent as HTMLElement | null;
@@ -215,10 +235,20 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
     cy.on("tap", "node", e => { latest.current.onSelectEdge(null); latest.current.onSelectGene(e.target.id()); });
     cy.on("tap", "edge", e => { latest.current.onSelectGene(null); latest.current.onSelectEdge(e.target.id()); });
     cy.on("tap", e => { if (e.target === cy) { latest.current.onSelectGene(null); latest.current.onSelectEdge(null); } });
-    cy.on("mouseover", "node", e => { e.target.addClass("hovered"); setHoverTip(focusGene(cy, e.target)); applyLabelBudget(cy); });
-    cy.on("mouseout", "node", e => { e.target.removeClass("hovered"); setHoverTip(focusGene(cy, null)); applyLabelBudget(cy); });
-    cy.on("mouseover", "edge", e => { e.target.addClass("hovered"); setHoverTip(focusEdge(cy, e.target)); applyLabelBudget(cy); });
-    cy.on("mouseout", "edge", e => { e.target.removeClass("hovered"); setHoverTip(focusEdge(cy, null)); applyLabelBudget(cy); });
+    let hoverFrame = 0;
+    let nextHover: cytoscape.SingularElementReturnValue | null = null;
+    scheduleHover.current = target => {
+      nextHover = target;
+      if (hoverFrame) return;
+      hoverFrame = requestAnimationFrame(() => {
+        hoverFrame = 0;
+        const target = nextHover;
+        if (cy.destroyed()) return;
+        setHoverTip(target?.isNode() ? focusGene(cy, target) : focusEdge(cy, target as cytoscape.EdgeSingular | null));
+      });
+    };
+    cy.on("mouseover", "node, edge", e => scheduleHover.current(e.target));
+    cy.on("mouseout", "node, edge", () => scheduleHover.current(null));
     let frame = 0;
     cy.on("zoom pan", () => {
       cancelAnimationFrame(frame);
@@ -246,7 +276,8 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
     observer.observe(containerRef.current);
     return () => {
       stopWorker();
-      observer.disconnect(); cancelAnimationFrame(frame);
+      observer.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(hoverFrame);
+      scheduleHover.current = () => {};
       latest.current.onGraphReady?.(null);
       cy.destroy(); coreRef.current = null;
     };
@@ -270,7 +301,12 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
       if (busy.current) setError("");
       if (!hasNodes) setRendered({ nodes: 0, edges: 0, neighborhoods: 0 });
     });
-    if (!latest.current.nodes.length) { cy.elements().remove(); return stopWorker; }
+    if (!hasNodes) {
+      clearFocus(cy);
+      scheduleHover.current(null);
+      cy.elements().remove();
+      return stopWorker;
+    }
     // Keep the previous view visible until a complete new arrangement arrives.
     const input = galaxyInputFromElements(next, cy.width(), cy.height(), cy.scratch("curvedLinks") === true);
     const { nodes, edges, layout } = latest.current;
@@ -285,6 +321,8 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
         if (initial) {
           // Remember where each gene sat on screen, so it can glide from there.
           previous = new Map(cy.nodes().map(n => [n.id(), { ...n.renderedPosition() }]));
+          clearFocus(cy);
+          setHoverTip(null);
           cy.elements().remove();
           cy.add(galaxyElements(latest.current.nodes, latest.current.edges, optionsNow));
           cy.nodes().positions(n => result.positions[n.id()] ?? { x: 0, y: 0 });
@@ -379,8 +417,7 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
     const cy = coreRef.current;
     if (!cy || cy.destroyed()) return;
     const edge = props.hoveredEdgeKey ? cy.$id(props.hoveredEdgeKey) : cy.collection();
-    const tip = focusEdge(cy, edge.nonempty() && edge.isEdge() ? edge : null);
-    queueMicrotask(() => setHoverTip(tip));
+    scheduleHover.current(edge.nonempty() && edge.isEdge() ? edge : null);
   }, [props.hoveredEdgeKey]);
 
   // A histogram segment keeps its links at full ink and fades the others.

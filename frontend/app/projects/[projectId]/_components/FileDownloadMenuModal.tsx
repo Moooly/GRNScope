@@ -10,7 +10,10 @@ import { buildProjectPackage, edgeOutputFile, type PackageOutput } from "../_lib
 import type { AggregatedEdge } from "../_lib/types";
 import ProjectOutputPicker from "./ProjectOutputPicker";
 import { DownloadIcon } from "./DownloadMenu";
-import ProjectOutputExports, { type ProjectInsightsExportProps } from "./ProjectOutputExports";
+import dynamic from "next/dynamic";
+import type { ProjectInsightsExportProps } from "./ProjectOutputExports";
+
+const ProjectOutputExports = dynamic(() => import("./ProjectOutputExports"), { ssr: false });
 
 type Group = { file_count: number; size_bytes: number; available: boolean; status?: string };
 type Inventory = { filename: string; groups: { original: Group; prepared: Group } };
@@ -22,8 +25,9 @@ export type ProjectDownloadData = {
   filteredRows: AggregatedEdge[];
   settings: Record<string, unknown>;
   loading: boolean;
+  contextFailed?: boolean;
 };
-type Props = { projectId?: string; apiBase: string; outputData: ProjectDownloadData };
+type Props = { projectId?: string; apiBase: string; outputData: ProjectDownloadData; onRequestContext: () => void };
 
 function Checkbox({ mixed, ...props }: InputHTMLAttributes<HTMLInputElement> & { mixed?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -33,7 +37,7 @@ function Checkbox({ mixed, ...props }: InputHTMLAttributes<HTMLInputElement> & {
 const DOWNLOAD_ROW_CLASS = "flex min-h-12 items-center gap-3 rounded-lg px-1 py-3 hover:bg-slate-50";
 const DOWNLOAD_LABEL_CLASS = "text-sm font-semibold leading-5";
 
-export default function FileDownloadMenuModal({ projectId, apiBase, outputData }: Props) {
+export default function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContext }: Props) {
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -61,7 +65,7 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData }
 
   useEffect(() => () => requestRef.current?.abort(), [projectId]);
   useEffect(() => {
-    if (open && session?.loading && !outputData.loading) setSession(outputData);
+    if (open && session?.loading && !outputData.loading && !outputData.contextFailed) setSession(outputData);
   }, [open, session?.loading, outputData]);
   useEffect(() => {
     if (!open || !projectId) return;
@@ -140,7 +144,8 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData }
   const selectOutputs = (items: PackageOutput[], checked: boolean) => setOutputSelection(current => ({ ...current, ...Object.fromEntries(items.map(item => [item.id, checked])) }));
   const openPanel = () => {
     if (open) { close(); return; }
-    setSession(outputData); setGeneratedOutputs([]); setOutputSelection({}); setOutputsExpanded(false); setRenderReady(false); setOpen(true);
+    onRequestContext();
+    setSession(outputData.contextFailed ? { ...outputData, loading: true } : outputData); setGeneratedOutputs([]); setOutputSelection({}); setOutputsExpanded(false); setRenderReady(false); setOpen(true);
   };
   const download = async () => {
     if (!inventory || downloading || !projectId || !hasSelection) return;
@@ -201,6 +206,9 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData }
               onSelect={selectOutputs} onFormatChange={setFormat} />
           </div>}
         </>}
+        {session?.loading && outputData.contextFailed && <p role="alert" className="mt-2 text-sm">
+          Could not load visualization data. <button type="button" className="underline" onClick={onRequestContext}>Try again</button>
+        </p>}
         {(error || outputError) && <p role="alert" className="mt-3 text-sm text-rose-700">{error || outputError}</p>}
         {(error || outputError) && !downloading && <button type="button" onClick={() => setRefresh(current => current + 1)} className="mt-2 text-xs font-semibold text-[#1b75a6]">Refresh available files</button>}
         <button type="button" disabled={loading || downloading || !inventory || !hasSelection || (!!selectedOutputs.length && !outputReady)} onClick={() => void download()} className="mt-4 inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#1b75a6] px-4 py-3 text-sm font-bold text-white hover:bg-[#155f87] disabled:cursor-not-allowed disabled:opacity-50"><DownloadIcon />{downloading ? "Preparing ZIP…" : "Download ZIP"}</button>

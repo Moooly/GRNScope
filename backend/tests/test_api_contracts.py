@@ -76,8 +76,9 @@ def test_read_routes_expose_response_schemas() -> None:
     assert "/api/projects/create-pending" in paths
     assert "/api/projects/{project_id}/upload-and-start" in paths
     assert "/api/projects/{project_id}/elastic-net" in paths
-    assert len(paths) == 43
-    assert sum(len(methods) for methods in paths.values()) == 45
+    assert "/api/projects/{project_id}/status" in paths
+    assert len(paths) == 44
+    assert sum(len(methods) for methods in paths.values()) == 46
     expected = [
         "/api/algorithms",
         "/api/algorithms/recommended",

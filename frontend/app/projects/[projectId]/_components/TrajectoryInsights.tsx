@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { FigureSvg } from "./FigureReveal";
+import { playTrajectory } from "./trajectoryMotion";
+import { useCallback, useEffectEvent, useId, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFileDownloads } from "./OutputExportContext";
@@ -557,6 +559,7 @@ function CellTrajectoryChart({
   const bottom = 32;
   const width = CELL_CANVAS_WIDTH;
   const height = CELL_CANVAS_HEIGHT;
+  const totalHeight = height + 150;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -599,10 +602,10 @@ function CellTrajectoryChart({
   const renderedHeight = ySpan / unitsPerPixel;
   const originX = left + (plotWidth - renderedWidth) / 2;
   const originY = top + (plotHeight - renderedHeight) / 2;
-  const xPosition = (value: number) =>
-    originX + ((value - xMin) / xSpan) * renderedWidth;
-  const yPosition = (value: number) =>
-    originY + (1 - (value - yMin) / ySpan) * renderedHeight;
+  const xPosition = useCallback((value: number) =>
+    originX + ((value - xMin) / xSpan) * renderedWidth, [originX, xMin, xSpan, renderedWidth]);
+  const yPosition = useCallback((value: number) =>
+    originY + (1 - (value - yMin) / ySpan) * renderedHeight, [originY, yMin, ySpan, renderedHeight]);
 
   const activeValues = embedding.points
     .map((point) => point.pseudotime[lineageName])
@@ -615,6 +618,12 @@ function CellTrajectoryChart({
     x: xPosition(point.x),
     y: yPosition(point.y),
   }));
+  const maskId = useId();
+  const traceable = activeChartPoints.length > 1;
+  const cells = useMemo(() => embedding.points
+    .filter(point => typeof point.pseudotime[lineageName] === "number")
+    .sort((a, b) => a.pseudotime[lineageName]! - b.pseudotime[lineageName]!),
+  [embedding, lineageName]);
   const activePathData = smoothSvgPath(activeChartPoints);
   const arrowTip = activeChartPoints.at(-1);
   const arrowFrom = activeChartPoints.at(-2) ?? arrowTip;
@@ -629,6 +638,43 @@ function CellTrajectoryChart({
   // Marks are drawn inside the zoomed group, so divide by k to hold their
   // on-screen size steady while zooming.
   const strokeScale = 1 / k;
+  // Panning only changes the outer translation. Reuse the entire dot layer.
+  const cellMarks = useMemo(() => (
+    <g>
+      {embedding.points.map((point) => {
+        if (typeof point.pseudotime[lineageName] === "number") return null;
+        return (
+          <circle
+            key={point.cell}
+            cx={xPosition(point.x)}
+            cy={yPosition(point.y)}
+            r={3.2 * strokeScale}
+            fill="#d6dbe0"
+          >
+            <title>{`${point.cell} · not in ${lineageName}`}</title>
+          </circle>
+        );
+      })}
+      {cells.map(point => {
+        const pseudotime = point.pseudotime[lineageName] as number;
+        const progress =
+          (pseudotime - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin);
+        return (
+          <circle
+            key={point.cell}
+            cx={xPosition(point.x)}
+            cy={yPosition(point.y)}
+            r={4.2 * strokeScale}
+            fill={interpolateColor(progress)}
+            stroke="#ffffff"
+            strokeWidth={0.6 * strokeScale}
+          >
+            <title>{`${point.cell} · pseudotime ${formatAxisValue(pseudotime)}`}</title>
+          </circle>
+        );
+      })}
+    </g>
+  ), [embedding, cells, lineageName, xPosition, yPosition, strokeScale, pseudotimeMin, pseudotimeMax]);
   const activeStrokeDasharray = isFittedSlingshotCurve
     ? undefined
     : `${8 * strokeScale} ${6 * strokeScale}`;
@@ -678,14 +724,22 @@ function CellTrajectoryChart({
     if (!svg) return null;
     const rect = svg.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
-    const scale = Math.min(rect.width / width, rect.height / height);
+    const scale = Math.min(rect.width / width, rect.height / totalHeight);
     const offsetX = rect.left + (rect.width - width * scale) / 2;
-    const offsetY = rect.top + (rect.height - height * scale) / 2;
+    const offsetY = rect.top + (rect.height - totalHeight * scale) / 2;
     return {
       x: (clientX - offsetX) / scale,
       y: (clientY - offsetY) / scale,
     };
   };
+
+  const handleWheel = useEffectEvent((event: WheelEvent) => {
+    if ((!event.ctrlKey && !event.metaKey) || !event.deltaY) return;
+    const point = toViewBox(event.clientX, event.clientY);
+    if (!point || point.y < 0 || point.y > height || point.x < 0 || point.x > width) return;
+    event.preventDefault();
+    applyZoom(Math.exp(-event.deltaY * 0.01), point.x, point.y);
+  });
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -694,17 +748,9 @@ function CellTrajectoryChart({
     // two-finger scrolling does not, and is left alone so the page scrolls.
     // Registered natively because React's synthetic onWheel is passive and
     // cannot preventDefault.
-    const handleWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      if (!event.deltaY) return;
-      event.preventDefault();
-      const point = toViewBox(event.clientX, event.clientY);
-      if (!point) return;
-      applyZoom(Math.exp(-event.deltaY * 0.01), point.x, point.y);
-    };
     svg.addEventListener("wheel", handleWheel, { passive: false });
     return () => svg.removeEventListener("wheel", handleWheel);
-  });
+  }, [lineageName]);
 
   const zoomAboutCentre = (factor: number) =>
     applyZoom(factor, left + plotWidth / 2, top + plotHeight / 2);
@@ -731,7 +777,6 @@ function CellTrajectoryChart({
   const { ticks: pseudotimeTicks, step: pseudotimeStep } = niceTicks(pseudotimeMin, pseudotimeMax, 6);
   const stripX = (value: number) =>
     stripLeft + ((value - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin)) * stripWidth;
-  const totalHeight = height + 150;
 
   const tipLabel = (points: ChartPoint[], name: string, active: boolean) => {
     const tip = points.at(-1);
@@ -757,7 +802,9 @@ function CellTrajectoryChart({
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <svg
+      <FigureSvg
+        key={lineageName}
+        reveal={playTrajectory}
         ref={svgRef}
         viewBox={`0 0 ${width} ${totalHeight}`}
         // Whole figure (map and cell-count strip) stays within one screen: the
@@ -770,7 +817,7 @@ function CellTrajectoryChart({
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           const point = toViewBox(event.clientX, event.clientY);
-          if (!point || point.y > height) return;
+          if (!point || point.y < 0 || point.y > height || point.x < 0 || point.x > width) return;
           panRef.current = {
             pointerId: event.pointerId,
             startX: point.x,
@@ -788,10 +835,10 @@ function CellTrajectoryChart({
           if (!point) return;
           const rawX = pan.originX + (point.x - pan.startX);
           const rawY = pan.originY + (point.y - pan.startY);
-          setTransform((current) => ({
-            ...current,
-            ...clampPan(current.k, rawX, rawY),
-          }));
+          setTransform((current) => {
+            const { x, y } = clampPan(current.k, rawX, rawY);
+            return x === current.x && y === current.y ? current : { k: current.k, x, y };
+          });
         }}
         onPointerUp={(event) => {
           if (panRef.current?.pointerId === event.pointerId) {
@@ -812,41 +859,7 @@ function CellTrajectoryChart({
         <rect width={width} height={totalHeight} fill="#ffffff" />
         <g clipPath="url(#trajectory-plot-clip)">
           <g transform={`translate(${tx} ${ty}) scale(${k})`}>
-            {embedding.points.map((point) => {
-              if (typeof point.pseudotime[lineageName] === "number") return null;
-              return (
-                <circle
-                  key={point.cell}
-                  cx={xPosition(point.x)}
-                  cy={yPosition(point.y)}
-                  r={3.2 * strokeScale}
-                  fill="#d6dbe0"
-                >
-                  <title>{`${point.cell} · not in ${lineageName}`}</title>
-                </circle>
-              );
-            })}
-            {[...embedding.points]
-              .filter((point) => typeof point.pseudotime[lineageName] === "number")
-              .sort((a, b) => (a.pseudotime[lineageName] as number) - (b.pseudotime[lineageName] as number))
-              .map((point) => {
-                const pseudotime = point.pseudotime[lineageName] as number;
-                const progress =
-                  (pseudotime - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin);
-                return (
-                  <circle
-                    key={point.cell}
-                    cx={xPosition(point.x)}
-                    cy={yPosition(point.y)}
-                    r={4.2 * strokeScale}
-                    fill={interpolateColor(progress)}
-                    stroke="#ffffff"
-                    strokeWidth={0.6 * strokeScale}
-                  >
-                    <title>{`${point.cell} · pseudotime ${formatAxisValue(pseudotime)}`}</title>
-                  </circle>
-                );
-              })}
+            {cellMarks}
             {embedding.paths.map((path) => {
               if (path.name === lineageName) return null;
               const chartPoints = path.points.map((point) => ({
@@ -879,25 +892,33 @@ function CellTrajectoryChart({
             })}
             {activePath && activeChartPoints.length ? (
               <>
-                <path
-                  d={activePathData}
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeWidth={6 * strokeScale}
-                  strokeDasharray={activeStrokeDasharray}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity="0.9"
-                />
-                <path
-                  d={activePathData}
-                  fill="none"
-                  stroke={FIG_INK}
-                  strokeWidth={2.6 * strokeScale}
-                  strokeDasharray={activeStrokeDasharray}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
+                {traceable && (
+                  <mask id={maskId} data-ui="" maskUnits="userSpaceOnUse" x={-width} y={-height} width={3 * width} height={3 * height}>
+                    <path d={activePathData} pathLength={1} fill="none" stroke="white"
+                      strokeWidth={10 * strokeScale} strokeLinejoin="round" strokeDasharray="1 1" />
+                  </mask>
+                )}
+                <g data-plot-enter={traceable ? "trace" : undefined}>
+                  <path
+                    d={activePathData}
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={6 * strokeScale}
+                    strokeDasharray={activeStrokeDasharray}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.9"
+                  />
+                  <path
+                    d={activePathData}
+                    fill="none"
+                    stroke={FIG_INK}
+                    strokeWidth={2.6 * strokeScale}
+                    strokeDasharray={activeStrokeDasharray}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </g>
                 <circle
                   cx={activeChartPoints[0].x}
                   cy={activeChartPoints[0].y}
@@ -1002,7 +1023,7 @@ function CellTrajectoryChart({
             {`${lineageName} pseudotime`}
           </text>
         </g>
-      </svg>
+      </FigureSvg>
 
       <div className="absolute right-3 top-3 flex items-center gap-1.5 rounded-xl bg-white/90 p-1 text-xs shadow-sm ring-1 ring-slate-200">
         <button

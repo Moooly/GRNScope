@@ -109,13 +109,20 @@ def project_elastic_net(project_dir: Path, pairs: list[tuple[str, str]], scope_i
     ], separators=(",", ":"))
     key = hashlib.sha256(fingerprint.encode()).hexdigest()
     cache_path = project_dir / "derived" / "elastic_net" / f"{key}.json"
-    # A process handles one fit at a time; concurrent requests reuse its cache.
+    def read_cached_fit() -> dict | None:
+        try:
+            return json.loads(cache_path.read_text())
+        except (ValueError, OSError):
+            return None
+
+    # Cache writes are atomic. A hit can be served during another project's fit.
+    cached = read_cached_fit()
+    if cached is not None:
+        return cached
     with _fit_lock:
-        if cache_path.is_file():
-            try:
-                return json.loads(cache_path.read_text())
-            except (ValueError, OSError):
-                pass
+        cached = read_cached_fit()
+        if cached is not None:
+            return cached
         expression = read_expression_frame(expression_path)
         result = {
             "engine": "sklearn-elastic-net", "version": ENGINE_VERSION,

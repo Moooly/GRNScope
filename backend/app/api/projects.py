@@ -18,6 +18,8 @@ from fastapi import (
     UploadFile,
 )
 
+from starlette.concurrency import run_in_threadpool
+
 from ..algorithm_registry import (
     CELLORACLE_BASE_GRN_OPTIONS,
     CELLORACLE_SPECIES_OPTIONS,
@@ -26,9 +28,9 @@ from ..algorithm_registry import (
     sort_algorithm_ids_by_difficulty,
     validate_selected_algorithm_parameters,
 )
-from ..atomic_io import atomic_write_json
+from ..atomic_io import atomic_write_json, exclusive_file_lock
 from ..config import PROJECTS_ROOT
-from ..matrix_state_detection import detect_matrix_state
+from ..matrix_state_detection import apply_detected_matrix_state
 from ..preprocessing_contract import build_preprocessing_config
 from .client_identity import (
     get_or_create_client_id,
@@ -42,7 +44,7 @@ from ..repositories.project_repository import (
     write_project_manifest,
 )
 from ..storage import save_upload_file
-from ..services.anndata_service import convert_h5ad_to_csv, is_h5ad_filename
+from ..services.anndata_service import is_h5ad_filename
 from ..schemas import (
     CreateProjectResponse,
     UpdateConfidenceRecoveryRankRequest,
@@ -478,6 +480,22 @@ async def upload_project_dataset_and_start(
     project_dir = PROJECTS_ROOT / project_id
     require_project_owner(project_dir, owner_id)
 
+    def receive():
+        with exclusive_file_lock(project_dir / ".dataset-upload.lock"):
+            return _store_project_dataset(
+                project_dir, project_id, background_tasks, expression_matrix,
+                pseudotime, ground_truth, cluster_labels, gene_ordering, custom_tf_list,
+            )
+
+    return await run_in_threadpool(receive)
+
+
+def _store_project_dataset(
+    project_dir: Path, project_id: str, background_tasks: BackgroundTasks,
+    expression_matrix: UploadFile, pseudotime: UploadFile | None,
+    ground_truth: UploadFile | None, cluster_labels: UploadFile | None,
+    gene_ordering: UploadFile | None, custom_tf_list: UploadFile | None,
+):
     try:
         project_manifest = read_project_manifest(project_dir)
         selected_algorithms_list = [
@@ -487,6 +505,13 @@ async def upload_project_dataset_and_start(
         job_id = str(project_manifest.get("latest_job_id") or "")
         if not job_id:
             raise RuntimeError("Project is missing its pending job id.")
+
+        upload_status = project_manifest.get("upload_status")
+        if upload_status != "waiting_for_upload":
+            if upload_status in {"failed", "validation_failed"}:
+                return {"ok": False, "project_id": project_id, "job_id": job_id,
+                        "errors": [project_manifest.get("setup_error_message") or "Dataset setup failed."]}
+            return {"ok": True, "project_id": project_id, "job_id": job_id, "errors": []}
 
         errors: list[str] = []
         expression_filename = Path(
@@ -556,51 +581,13 @@ async def upload_project_dataset_and_start(
             expression_source_path = project_dir / f"expression__{expression_filename}"
             expression_path = project_dir / f"expression__{Path(expression_filename).stem}.csv"
             save_upload_file(expression_matrix, expression_source_path)
-            try:
-                convert_h5ad_to_csv(
-                    source_path=expression_source_path,
-                    destination_path=expression_path,
-                    matrix_key=str(
-                        project_manifest.get("expression_matrix_layer") or "X"
-                    ),
-                )
-            except Exception:
-                expression_source_path.unlink(missing_ok=True)
-                expression_path.unlink(missing_ok=True)
-                raise
         else:
             expression_path = project_dir / f"expression__{expression_filename}"
             save_upload_file(expression_matrix, expression_path)
 
         preprocessing_config = project_manifest.setdefault("preprocessing", {})
-        matrix_state_selection = preprocessing_config.setdefault(
-            "matrix_state_selection",
-            {
-                "source": "user_override",
-                "selected_state": preprocessing_config.get("matrix_state"),
-            },
-        )
-        try:
-            server_detection = detect_matrix_state(expression_path)
-        except Exception as exc:
-            server_detection = {
-                "version": 1,
-                "detected_state": None,
-                "confidence": "low",
-                "reasons": [f"Automatic detection could not be completed: {exc}"],
-            }
-        matrix_state_selection["server_detection"] = server_detection
-        detected_state = server_detection.get("detected_state")
-        if (
-            matrix_state_selection.get("source") == "automatic"
-            and detected_state in {"raw", "normalized", "log_normalized"}
-        ):
-            preprocessing_config["matrix_state"] = detected_state
-            matrix_state_selection["selected_state"] = detected_state
-        matrix_state_selection["agrees_with_server"] = (
-            detected_state is None
-            or detected_state == preprocessing_config.get("matrix_state")
-        )
+        if not expression_is_h5ad:
+            apply_detected_matrix_state(preprocessing_config, expression_path)
 
         pseudotime_path: Path | None = None
         if pseudotime:
@@ -680,6 +667,7 @@ async def upload_project_dataset_and_start(
                 project_manifest.get("expression_matrix_layer") or "X"
             )
             project_manifest["expression_format"] = "h5ad"
+            project_manifest["h5ad_conversion_status"] = "queued"
         else:
             project_manifest.pop("expression_source_path", None)
             project_manifest["expression_matrix_layer"] = "X"
@@ -811,26 +799,18 @@ async def mark_project_upload_failed(
     project_dir = PROJECTS_ROOT / project_id
     require_project_owner(project_dir, owner_id)
 
+    def record_failure():
+        with exclusive_file_lock(project_dir / ".dataset-upload.lock"):
+            manifest = read_project_manifest(project_dir)
+            job_id = manifest.get("latest_job_id")
+            if not job_id:
+                raise RuntimeError("Project is missing its pending job id.")
+            if manifest.get("upload_status") == "waiting_for_upload":
+                mark_upload_failure(project_dir, job_id, message)
+            return {"ok": True, "project_id": project_id, "job_id": job_id, "errors": []}
+
     try:
-        project_manifest = read_project_manifest(project_dir)
-        job_id = str(project_manifest.get("latest_job_id") or "")
-        if not job_id:
-            raise RuntimeError("Project is missing its pending job id.")
-
-        project_manifest["upload_status"] = "failed"
-        write_project_manifest(project_dir, project_manifest)
-
-        metadata_path = project_dir / "metadata.json"
-        if metadata_path.exists():
-            metadata_manifest = json.loads(metadata_path.read_text(encoding="utf-8"))
-            metadata_manifest["upload_status"] = "failed"
-            metadata_path.write_text(
-                json.dumps(metadata_manifest, indent=2),
-                encoding="utf-8",
-            )
-
-        mark_upload_failure(project_dir, job_id, message)
-        return {"ok": True, "project_id": project_id, "job_id": job_id, "errors": []}
+        return await run_in_threadpool(record_failure)
     except Exception as exc:
         return {"ok": False, "project_id": project_id, "errors": [str(exc)]}
 

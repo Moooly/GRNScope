@@ -319,7 +319,7 @@ function ProjectsPageContent() {
         const responses = await Promise.all(
           activeProjectIds.map(async (projectId) => {
             try {
-              const response = await apiFetch(`${API_BASE}/projects/${projectId}`, { signal });
+              const response = await apiFetch(`${API_BASE}/projects/${projectId}/status`, { signal });
               if (!response.ok) return null;
               const data = await response.json();
               return {

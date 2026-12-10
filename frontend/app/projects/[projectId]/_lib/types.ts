@@ -23,6 +23,7 @@ export type ProjectManifest = {
   selected_algorithms?: string[];
   ensemble_enabled?: boolean | string;
   preprocessing?: PreprocessingConfig;
+  h5ad_conversion_status?: string | null;
   preprocessing_status?: string | null;
   preprocessing_result?: PreprocessingResult | null;
   ranked_edges_per_target_limit?: number | string | null;

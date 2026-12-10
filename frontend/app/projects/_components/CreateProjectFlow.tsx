@@ -11,8 +11,8 @@ import {
   registerPendingProjectUpload,
   startPendingProjectUpload,
 } from "../_lib/pendingProjectUpload";
+import { inspectExpressionFile } from "../_lib/inspectExpressionFile";
 import {
-  inspectExpressionMatrix,
   type ExpressionMatrixFormat,
   type ExpressionMatrixOption,
   type ExpressionMatrixInspection,
@@ -44,6 +44,7 @@ type BackendAlgorithmEntry = {
   parameters: AlgorithmParameter[];
 };
 
+const MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024;
 const MAX_PREPROCESSED_GENES = 8000;
 const RANKED_EDGES_HARD_MAX = 100;
 const DEFAULT_MAX_EDGES_PER_TARGET = "20";
@@ -73,6 +74,12 @@ type SpeciesInferencePayload = {
   } | null;
 };
 
+type H5ADDetection = {
+  detected_state: MatrixStateDetection["detectedState"];
+  confidence: MatrixStateDetection["confidence"];
+  reasons: string[];
+};
+
 type H5ADInspectionPayload = {
   ok?: boolean;
   errors?: string[];
@@ -80,14 +87,14 @@ type H5ADInspectionPayload = {
   gene_count?: number;
   cell_count?: number;
   gene_names?: string[];
-  detection?: MatrixStateDetection;
+  detection?: H5ADDetection;
   matrices?: Array<{
     key: string;
     label: string;
     gene_count: number;
     cell_count: number;
     gene_names: string[];
-    detection: MatrixStateDetection;
+    detection: H5ADDetection;
     default?: boolean;
   }>;
 };
@@ -209,6 +216,7 @@ export default function CreateProjectFlow({
   const [geneCount, setGeneCount] = useState<number | null>(null);
   const [cellCount, setCellCount] = useState<number | null>(null);
   const [matrixState, setMatrixState] = useState("");
+  const matrixStateSource = useRef<"automatic" | "user_override">("automatic");
   const [matrixStateDetection, setMatrixStateDetection] =
     useState<MatrixStateDetection | null>(null);
   const [isMatrixStateDetecting, setIsMatrixStateDetecting] = useState(false);
@@ -224,7 +232,8 @@ export default function CreateProjectFlow({
   const [clusterLabelsFileName, setClusterLabelsFileName] = useState("");
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    matrixStateSource.current = "automatic";
 
     if (!expressionFile) {
       setExpressionMatrixDimensions(null);
@@ -266,14 +275,22 @@ export default function CreateProjectFlow({
       speciesSelectionSourceRef.current = null;
       setDatasetSpecies("");
     }
+    if (expressionFile.size > MAX_FILE_SIZE_BYTES) {
+      setExpressionMatrixDimensions("File exceeds the 500 MB upload limit.");
+      setIsExpressionMatrixInspecting(false);
+      setIsMatrixStateDetecting(false);
+      setIsSpeciesDetecting(false);
+      return;
+    }
     const inspectUploadedExpression = async (): Promise<ExpressionMatrixInspection> => {
-      if (!isH5AD) return inspectExpressionMatrix(expressionFile);
+      if (!isH5AD) return inspectExpressionFile(expressionFile, controller.signal);
 
       const formData = new FormData();
       formData.append("expression_matrix", expressionFile);
       const response = await apiFetch(`${API_BASE}/uploads/inspect-expression`, {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
       const payload = (await response.json()) as H5ADInspectionPayload;
       if (!response.ok || !payload.ok) {
@@ -291,7 +308,11 @@ export default function CreateProjectFlow({
           geneCount: matrix.gene_count,
           cellCount: matrix.cell_count,
           geneNames: matrix.gene_names,
-          detection: matrix.detection,
+          detection: {
+            detectedState: matrix.detection.detected_state,
+            confidence: matrix.detection.confidence,
+            reasons: matrix.detection.reasons,
+          },
           default: matrix.default,
         }),
       );
@@ -313,7 +334,7 @@ export default function CreateProjectFlow({
 
     void inspectUploadedExpression()
       .then(async (inspection) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
 
         setExpressionMatrixDimensions(inspection.label);
         setExpressionMatrixFormat(inspection.format ?? "csv");
@@ -326,6 +347,7 @@ export default function CreateProjectFlow({
         // low-confidence guess is left blank so the user must confirm it — a
         // wrong guess here would double-log and silently corrupt the run.
         if (
+          matrixStateSource.current === "automatic" &&
           inspection.detection.detectedState &&
           inspection.detection.confidence !== "low"
         ) {
@@ -340,10 +362,11 @@ export default function CreateProjectFlow({
               "Content-Type": "application/json",
             },
             body: JSON.stringify({ gene_names: inspection.geneNames }),
+            signal: controller.signal,
           });
           const payload = (await response.json()) as SpeciesInferencePayload;
           if (
-            !cancelled &&
+            !controller.signal.aborted &&
             response.ok &&
             payload.inference?.species &&
             speciesSelectionSourceRef.current !== "manual" &&
@@ -356,11 +379,11 @@ export default function CreateProjectFlow({
           // Species remains a compact manual selection when inference is
           // unavailable or inconclusive.
         } finally {
-          if (!cancelled) setIsSpeciesDetecting(false);
+          if (!controller.signal.aborted) setIsSpeciesDetecting(false);
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setExpressionMatrixDimensions("Dimensions unavailable");
           setGeneCount(null);
           setCellCount(null);
@@ -373,14 +396,14 @@ export default function CreateProjectFlow({
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setIsMatrixStateDetecting(false);
           setIsExpressionMatrixInspecting(false);
         }
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [API_BASE, expressionFile]);
 
@@ -391,6 +414,7 @@ export default function CreateProjectFlow({
       );
       if (!selected) return;
 
+      matrixStateSource.current = "automatic";
       setExpressionMatrixLayer(selected.key);
       setExpressionMatrixDimensions(
         `${selected.geneCount.toLocaleString()} genes × ${selected.cellCount.toLocaleString()} cells`,
@@ -813,10 +837,7 @@ export default function CreateProjectFlow({
     const formData = new FormData();
     formData.append("project_name", projectName);
     formData.append("matrix_state", matrixState);
-    formData.append(
-      "matrix_state_source",
-      "automatic",
-    );
+    formData.append("matrix_state_source", matrixStateSource.current);
     formData.append("dataset_species", datasetSpecies);
     formData.append(
       "enabled_gene_selection_stages",
@@ -901,7 +922,6 @@ export default function CreateProjectFlow({
 
   const handleStartAnalysis = async () => {
     const validationErrors: string[] = [];
-    const maxFileSize = 500 * 1024 * 1024;
     const compatibleAlgorithmIds = new Set(
       compatibleAlgorithms.map((algorithm) => algorithm.id),
     );
@@ -929,7 +949,7 @@ export default function CreateProjectFlow({
           "Expression matrix must be a CSV or AnnData (.h5ad) file.",
         );
       }
-      if (expressionFile.size > maxFileSize) {
+      if (expressionFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Expression matrix file size must be 500 MB or smaller.");
       }
     }
@@ -951,7 +971,7 @@ export default function CreateProjectFlow({
       if (!customTfListFile.name.toLowerCase().endsWith(".csv")) {
         validationErrors.push("Custom TF list must be a CSV file.");
       }
-      if (customTfListFile.size > maxFileSize) {
+      if (customTfListFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Custom TF list file size must be 500 MB or smaller.");
       }
     }
@@ -959,7 +979,7 @@ export default function CreateProjectFlow({
       if (!pseudotimeFile.name.toLowerCase().endsWith(".csv")) {
         validationErrors.push("Pseudotime file must be a CSV file.");
       }
-      if (pseudotimeFile.size > maxFileSize) {
+      if (pseudotimeFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Pseudotime file size must be 500 MB or smaller.");
       }
     }
@@ -967,7 +987,7 @@ export default function CreateProjectFlow({
       if (!groundTruthFile.name.toLowerCase().endsWith(".csv")) {
         validationErrors.push("Ground-truth network must be a CSV file.");
       }
-      if (groundTruthFile.size > maxFileSize) {
+      if (groundTruthFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Ground-truth network file size must be 500 MB or smaller.");
       }
     }
@@ -975,7 +995,7 @@ export default function CreateProjectFlow({
       if (!clusterLabelsFile.name.toLowerCase().endsWith(".csv")) {
         validationErrors.push("Cluster labels file must be a CSV file.");
       }
-      if (clusterLabelsFile.size > maxFileSize) {
+      if (clusterLabelsFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Cluster labels file size must be 500 MB or smaller.");
       }
     }
@@ -1143,7 +1163,10 @@ export default function CreateProjectFlow({
       groundTruthFileName={groundTruthFileName}
       clusterLabelsFileName={clusterLabelsFileName}
       matrixState={matrixState}
-      setMatrixState={setMatrixState}
+      setMatrixState={value => {
+        matrixStateSource.current = "user_override";
+        setMatrixState(value);
+      }}
       isMatrixStateDetecting={isMatrixStateDetecting}
       datasetSpecies={datasetSpecies}
       isSpeciesDetecting={isSpeciesDetecting}

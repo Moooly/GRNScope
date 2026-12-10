@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from ..api_contracts import AlgorithmResultResponse, ProjectResultsResponse
 from ..config import PROJECTS_ROOT
@@ -110,9 +111,9 @@ CLIENT_RESULT_EDGE_FIELDS = {
 
 @lru_cache(maxsize=128)
 def cached_repeat_run_stability(
-    ranked_edge_paths: tuple[tuple[str, str], ...],
+    ranked_edge_files: tuple[tuple[str, str, int, int], ...],
 ) -> dict:
-    return compute_repeat_run_spearman_from_paths(dict(ranked_edge_paths))
+    return compute_repeat_run_spearman_from_paths({run: path for run, path, _, _ in ranked_edge_files})
 
 
 def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
@@ -192,7 +193,8 @@ async def get_visualization_context(
         if value.strip()
     ]
     try:
-        context = build_visualization_context(
+        context = await run_in_threadpool(
+            build_visualization_context,
             project_dir=project_dir,
             requested_genes=requested_genes,
         )
@@ -307,15 +309,17 @@ def compact_result_for_client(result: dict) -> dict:
 
         repeat_run_stability = summary.get("repeat_run_stability")
         if not isinstance(repeat_run_stability, dict) and isinstance(run_paths, dict):
-            normalized_paths = tuple(
-                sorted(
-                    (str(run_id), str(path))
-                    for run_id, path in run_paths.items()
-                    if path
-                )
-            )
-            if normalized_paths:
-                repeat_run_stability = cached_repeat_run_stability(normalized_paths)
+            files = []
+            for run_id, path in run_paths.items():
+                if not path:
+                    continue
+                try:
+                    stat = Path(path).stat()
+                except OSError:
+                    continue
+                files.append((str(run_id), str(path), stat.st_mtime_ns, stat.st_size))
+            if run_paths:
+                repeat_run_stability = cached_repeat_run_stability(tuple(sorted(files)))
 
         early_stopping = summary.get("early_stopping")
         compact_early_stopping = None

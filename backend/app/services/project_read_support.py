@@ -34,6 +34,8 @@ def backfill_dataset_dimensions(
     project_manifest: dict,
     metadata_manifest: dict,
 ) -> tuple[dict, dict]:
+    if project_manifest.get("h5ad_conversion_status") in {"queued", "running", "failed"}:
+        return project_manifest, metadata_manifest
     if metadata_manifest.get("gene_count") and metadata_manifest.get("cell_count"):
         return project_manifest, metadata_manifest
 

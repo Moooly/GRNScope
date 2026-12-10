@@ -1,3 +1,5 @@
+import { RememberProjectAccess } from "../../_components/ProjectAccessPreferences";
+
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DragEvent, ReactNode } from "react";
@@ -560,7 +562,7 @@ export default function CreateProjectModal({
     : isMatrixStateDetecting
       ? "Inspecting the expression matrix…"
       : !matrixState
-        ? "This matrix could not be prepared automatically."
+        ? "Choose the matrix scale under Confirm values to continue."
         : !datasetSpecies
           ? null
           : isLoadingAlgorithms
@@ -1277,6 +1279,7 @@ export default function CreateProjectModal({
         </div>
 
         <div className="-mx-6 -mb-6 mt-5 flex shrink-0 flex-wrap items-center justify-end gap-3 bg-white px-6 py-4 sm:rounded-b-[2rem] lg:-mx-8 lg:-mb-8 lg:px-8">
+          <RememberProjectAccess />
           {/* Say why Start is unavailable instead of leaving a dead button. */}
           {!isSubmitting && startHint ? (
             <p className="mr-auto text-xs font-medium text-slate-500">

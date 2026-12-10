@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Core } from "cytoscape";
@@ -27,10 +28,7 @@ import {
   getSvgExportSize,
   inlineSvgComputedStyles,
 } from "./_lib/svgExport";
-import ResultsInsightsSection, {
-  type VisualizationContext,
-} from "./_components/ResultsInsightsSection";
-import PerturbationAnalysisSection from "./_components/PerturbationAnalysisSection";
+import { useVisualizationContext } from "./_hooks/useVisualizationContext";
 import AnalysisSetupSection from "./_components/AnalysisSetupSection";
 import StopProjectModal from "../_components/StopProjectModal";
 import useProjectDetailData from "./_hooks/useProjectDetailData";
@@ -63,6 +61,10 @@ import {
   signOf,
 } from "./_lib/resultScores";
 import { clamp } from "./_lib/utils";
+
+const loadingView = () => <p role="status" className="p-5 text-sm text-slate-600">Loading view…</p>;
+const ResultsInsightsSection = dynamic(() => import("./_components/ResultsInsightsSection"), { loading: loadingView });
+const PerturbationAnalysisSection = dynamic(() => import("./_components/PerturbationAnalysisSection"), { loading: loadingView });
 
 /** Evidence threshold a project opens with, until the reader changes it. */
 const DEFAULT_EVIDENCE_THRESHOLD = 0.55;
@@ -242,10 +244,10 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const [stopProjectError, setStopProjectError] = useState("");
   const [backgroundActionError, setBackgroundActionError] = useState("");
   const [resultsHubView, setResultsHubView] = useState<ResultsHubView>("network");
-  const [visualizationContext, setVisualizationContext] =
-    useState<VisualizationContext | null>(null);
-  const [isVisualizationContextLoading, setIsVisualizationContextLoading] = useState(false);
   const [trajectoryRequestedGenes, setTrajectoryRequestedGenes] = useState<string[]>([]);
+  const { context: visualizationContext, loading: isVisualizationContextLoading, failed: contextFailed, request: requestContext } =
+    useVisualizationContext(projectId, project, metadata, trajectoryRequestedGenes,
+      !isLoadingCompletedResults && Object.keys(algorithmResults).length > 0);
 
   const seededProjectIdRef = useRef<string | null>(null);
   // Set when the reader changes a Results Setting; only then is it remembered.
@@ -259,35 +261,6 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const demoProjectFlag = project as (ProjectManifest & { is_demo?: boolean; read_only?: boolean }) | null;
   const demoMetadataFlag = metadata as (MetadataManifest & { is_demo?: boolean; read_only?: boolean }) | null;
   const isDemoProject = isDemoRoute || demoProjectFlag?.is_demo === true || demoMetadataFlag?.is_demo === true;
-
-  useEffect(() => {
-    if (!projectId || (!project && !metadata)) {
-      setVisualizationContext(null);
-      return;
-    }
-    const controller = new AbortController();
-    setIsVisualizationContextLoading(true);
-    const query = trajectoryRequestedGenes.length
-      ? `?genes=${encodeURIComponent(trajectoryRequestedGenes.join(","))}`
-      : "";
-    void apiFetch(`${API_BASE}/projects/${projectId}/visualization-context${query}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Visualization context is unavailable.");
-        return response.json() as Promise<VisualizationContext>;
-      })
-      .then((payload) => {
-        if (!controller.signal.aborted) setVisualizationContext(payload);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setVisualizationContext(null);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsVisualizationContextLoading(false);
-      });
-    return () => controller.abort();
-  }, [metadata, project, projectId, trajectoryRequestedGenes]);
 
   useEffect(() => {
     return () => {
@@ -2166,15 +2139,13 @@ useEffect(() => {
           </Link>
           <div className="mt-8 rounded-[1.5rem] border border-rose-200 bg-rose-50 p-6 shadow-sm">
             <p className="text-rose-700">{error}</p>
-            {!isDemoProject ? (
-              <button
-                type="button"
-                onClick={reload}
-                className="mt-4 inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
-              >
-                Try again
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={reload}
+              className="mt-4 inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
+            >
+              Try again
+            </button>
           </div>
         </section>
       </main>
@@ -2226,7 +2197,7 @@ useEffect(() => {
                   ? "Completed analysis"
                   : "Analysis details"}
                 downloadMenu={(
-                  <FileDownloadMenuModal key={projectId} projectId={projectId} apiBase={API_BASE} outputData={{
+                  <FileDownloadMenuModal key={projectId} projectId={projectId} apiBase={API_BASE} onRequestContext={requestContext} outputData={{
                     insights: {
                       projectId: projectId ?? undefined,
                       algorithmEdgeRows: standardizedAlgorithmEdgeRows,
@@ -2254,7 +2225,8 @@ useEffect(() => {
                       trajectory_genes: visualizationContext?.trajectory?.genes ?? [],
                       trajectory_lineage: visualizationContext?.trajectory?.lineages?.[0]?.name,
                     },
-                    loading: isPreparingFinishedResults || isVisualizationContextLoading,
+                    loading: isLoadingCompletedResults || isVisualizationContextLoading,
+                    contextFailed,
                   }} />
                 )}
                 status={(
@@ -2270,6 +2242,7 @@ useEffect(() => {
                     />
                   ) : (
                     <JobProgressBanner
+                      conversionStatus={project?.h5ad_conversion_status}
                       tasks={allJobTasks}
                       algorithmMetaMap={algorithmMetaMap}
                       onStopProject={
@@ -2368,7 +2341,10 @@ useEffect(() => {
             viewSelector={(
               <ResultsHubViewSelector
                 view={resultsHubView}
-                onChange={setResultsHubView}
+                onChange={view => {
+                  if (view === "trajectory" || view === "benchmark") requestContext();
+                  setResultsHubView(view);
+                }}
                 cellOracleReady={cellOracleReady}
                 cellOracleStatus={cellOracleTask?.status}
                 hasTrajectory={
@@ -2384,6 +2360,8 @@ useEffect(() => {
           />
 
           <ResultsHubSection>
+            {contextFailed && (resultsHubView === "trajectory" || resultsHubView === "benchmark") &&
+              <p role="alert">Could not load view data. <button className="underline" onClick={requestContext}>Try again</button></p>}
                 {resultsHubView === "perturbation" && projectId ? (
                   <PerturbationAnalysisSection
                     projectId={projectId}

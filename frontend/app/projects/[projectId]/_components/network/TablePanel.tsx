@@ -44,7 +44,12 @@ type LinkKey = "regulator" | "target" | "evidence" | "confidence" | "methods";
 type GeneKey = "gene" | "targets" | "regulators" | "unknown" | "total";
 type Row = { edge: NetworkEdge; regulator: string; target: string; directed: boolean };
 type GeneRow = { id: string; tf: boolean; targets: number; regulators: number; unknown: number; total: number };
-const LIMIT = 300;
+const ROW_HEIGHT = 36;
+const OVERSCAN = 8;
+
+function tableSpacer(count: number, columns: number) {
+  return count > 0 ? <tr aria-hidden="true"><td colSpan={columns} style={{ height: count * ROW_HEIGHT, padding: 0 }} /></tr> : null;
+}
 
 const pct = (v: number | null | undefined) => typeof v === "number" && Number.isFinite(v) ? `${Math.round(v * 100)}%` : "—";
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -70,12 +75,23 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
   const [view, setView] = useState<View>("overview");
   const [linkSort, setLinkSort] = useState<{ key: LinkKey; desc: boolean }>({ key: "evidence", desc: true });
   const [geneSort, setGeneSort] = useState<{ key: GeneKey; desc: boolean }>({ key: "total", desc: true });
-  const [showAll, setShowAll] = useState(false);
+  const [search, setSearch] = useState("");
+  const filterText = search.trim().toLowerCase();
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(600);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setViewportHeight(body.clientHeight));
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
 
   const tfOf = useMemo(() => new Map(nodes.map(n => [n.id, n.isTF])), [nodes]);
   const degrees = useMemo(() => nodeDegrees(edges), [edges]);
-  const anyDirected = edges.some(hasDirection);
+  const anyDirected = useMemo(() => edges.some(hasDirection), [edges]);
   const selectedEdge = selectedEdgeKey ? edges.find(e => e.key === selectedEdgeKey) ?? null : null;
   const allRows = useMemo(() => edges.map(orient), [edges]);
   const byEvidence = useMemo(() => [...allRows].sort((a, b) => b.edge.score - a.edge.score), [allRows]);
@@ -97,7 +113,11 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
       return (geneSort.desc ? -c : c) || a.id.localeCompare(b.id);
     });
   }, [nodes, degrees, geneSort]);
-  const anyUnknown = genes.some(g => g.unknown > 0);
+  const anyUnknown = useMemo(() => genes.some(g => g.unknown > 0), [genes]);
+  const matchingRows = useMemo(() => filterText ? rows.filter(row =>
+    row.regulator.toLowerCase().includes(filterText) || row.target.toLowerCase().includes(filterText)) : rows, [rows, filterText]);
+  const matchingGenes = useMemo(() => filterText ? genes.filter(gene =>
+    gene.id.toLowerCase().includes(filterText)) : genes, [genes, filterText]);
 
   // Keep the selected link in view when it is chosen in the network.
   useEffect(() => {
@@ -106,7 +126,10 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
   }, [selectedEdgeKey]);
   // A new card starts at its top, and a row that vanished with the old view
   // must not keep its link focused on the canvas.
-  useEffect(() => { bodyRef.current?.scrollTo?.({ top: 0 }); onHoverEdge(null); }, [selectedGene, selectedEdgeKey, view, contextKey, onHoverEdge]);
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    onHoverEdge(null);
+  }, [selectedGene, selectedEdgeKey, view, search, contextKey, onHoverEdge]);
 
   const sortLink = (key: LinkKey) => setLinkSort(s => ({ key, desc: s.key === key ? !s.desc : key !== "regulator" && key !== "target" }));
   const sortGene = (key: GeneKey) => setGeneSort(s => ({ key, desc: s.key === key ? !s.desc : key !== "gene" }));
@@ -147,8 +170,8 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
   const download = (what: "links" | "genes", subset?: Row[], name?: string) => {
     const data = what === "links"
       ? [["regulator", "target", "effect", "direction_resolved", "evidence", "bootstrap_confidence", "methods", "method_names"],
-         ...(subset ?? rows).map(r => [r.regulator, r.target, r.edge.sign === 1 ? "activation" : r.edge.sign === -1 ? "repression" : "unknown", r.directed ? "yes" : "no", r.edge.score.toFixed(3), r.edge.bootstrapVerified ? r.edge.confidence.toFixed(3) : "", String(r.edge.count), r.edge.supportingAlgorithms.join(";")])]
-      : [["gene", "transcription_factor", "targets", "regulators", "direction_unknown", "total_edges"], ...genes.map(g => [g.id, g.tf ? "yes" : "no", String(g.targets), String(g.regulators), String(g.unknown), String(g.total)])];
+         ...(subset ?? matchingRows).map(r => [r.regulator, r.target, r.edge.sign === 1 ? "activation" : r.edge.sign === -1 ? "repression" : "unknown", r.directed ? "yes" : "no", r.edge.score.toFixed(3), r.edge.bootstrapVerified ? r.edge.confidence.toFixed(3) : "", String(r.edge.count), r.edge.supportingAlgorithms.join(";")])]
+      : [["gene", "transcription_factor", "targets", "regulators", "direction_unknown", "total_edges"], ...matchingGenes.map(g => [g.id, g.tf ? "yes" : "no", String(g.targets), String(g.regulators), String(g.unknown), String(g.total)])];
     const url = URL.createObjectURL(new Blob([csv(data)], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = `network-${name ?? what}.csv`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -248,9 +271,12 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
   };
 
   // ---- Tables ----------------------------------------------------------
-  const shownRows = showAll ? rows : rows.slice(0, LIMIT);
-  const linksTable = <>
-    <table className="tp-table">
+  const total = view === "genes" ? matchingGenes.length : matchingRows.length;
+  const visibleCount = Math.ceil(viewportHeight / ROW_HEIGHT) + 2 * OVERSCAN;
+  const start = Math.max(0, Math.min(total - visibleCount, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN));
+  const end = Math.min(total, start + visibleCount);
+  const linksTable = () => <>
+    <table className="tp-table" aria-rowcount={total + 1}>
       <thead><tr>
         <th onClick={() => sortLink("regulator")}>{anyDirected ? "Regulator" : "Gene"}{arrow(linkSort.key === "regulator", linkSort.desc)}</th>
         <th aria-label="Effect" />
@@ -259,14 +285,14 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
         <th className="n" onClick={() => sortLink("confidence")} title="Bootstrap confidence">Conf{arrow(linkSort.key === "confidence", linkSort.desc)}</th>
         <th className="n" onClick={() => sortLink("methods")}>Methods{arrow(linkSort.key === "methods", linkSort.desc)}</th>
       </tr></thead>
-      <tbody>{shownRows.map(r => <tr key={r.edge.key} {...rowEvents(r)} className={r.edge.key === selectedEdgeKey ? "is-sel" : undefined}>
+      <tbody>{tableSpacer(start, 6)}{matchingRows.slice(start, end).map((r, i) => <tr aria-rowindex={start + i + 2} key={r.edge.key} {...rowEvents(r)} className={r.edge.key === selectedEdgeKey ? "is-sel" : undefined}>
         <td>{gene(r.regulator)}</td><td className="tp-gl">{glyph(r)}</td><td>{gene(r.target)}</td>
         <td className="n">{evidence(r.edge.score)}</td><td className="n">{confidence(r.edge)}</td><td className="n">{methodSupport(r.edge.count)}</td>
-      </tr>)}</tbody>
+      </tr>)}{tableSpacer(total - end, 6)}</tbody>
     </table>
-    {rows.length > LIMIT && !showAll && <button type="button" className="tp-more" onClick={() => setShowAll(true)}>Show all {rows.length.toLocaleString()} edges</button>}
   </>;
-  const genesTable = <table className="tp-table">
+  const geneColumns = 2 + (anyDirected ? 2 + Number(anyUnknown) : 0);
+  const genesTable = () => <table className="tp-table" aria-rowcount={total + 1}>
     <thead><tr>
       <th onClick={() => sortGene("gene")}>Gene{arrow(geneSort.key === "gene", geneSort.desc)}</th>
       {anyDirected && <th className="n" onClick={() => sortGene("targets")} title="Genes it regulates">Targets{arrow(geneSort.key === "targets", geneSort.desc)}</th>}
@@ -274,13 +300,13 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
       {anyDirected && anyUnknown && <th className="n" onClick={() => sortGene("unknown")} title="Edges with no resolved direction">Unknown{arrow(geneSort.key === "unknown", geneSort.desc)}</th>}
       <th className="n" onClick={() => sortGene("total")}>Edges{arrow(geneSort.key === "total", geneSort.desc)}</th>
     </tr></thead>
-    <tbody>{genes.map(g => <tr key={g.id} className={g.id === selectedGene ? "is-sel" : undefined} onClick={() => onSelectGene(g.id === selectedGene ? null : g.id)}>
+    <tbody>{tableSpacer(start, geneColumns)}{matchingGenes.slice(start, end).map((g, i) => <tr aria-rowindex={start + i + 2} key={g.id} className={g.id === selectedGene ? "is-sel" : undefined} onClick={() => onSelectGene(g.id === selectedGene ? null : g.id)}>
       <td><span className="tp-gene">{geneGlyph(g.id, 12)}<em>{g.id}</em></span></td>
       {anyDirected && <td className="n tp-num">{g.targets}</td>}
       {anyDirected && <td className="n tp-num">{g.regulators}</td>}
       {anyDirected && anyUnknown && <td className="n tp-num">{g.unknown}</td>}
       <td className="n tp-num">{g.total}</td>
-    </tr>)}</tbody>
+    </tr>)}{tableSpacer(total - end, geneColumns)}</tbody>
   </table>;
 
   const card = selectedEdge ? linkCard(selectedEdge) : selectedGene && tfOf.has(selectedGene) ? geneCard(selectedGene) : null;
@@ -300,11 +326,14 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
     </div>
     {filter && <div className="tp-filter">{filter}</div>}
     {contextHeader}
-    <div className="tp-body" ref={bodyRef} onMouseLeave={() => onHoverEdge(null)}>
-      {card ?? (view === "overview" ? overviewContent ?? overview() : view === "links" ? linksTable : genesTable)}
+    {!card && view !== "overview" && <input type="search" aria-label="Filter by gene name" placeholder="Filter by gene name" value={search}
+      className="mx-3 mb-2 rounded-md border border-slate-200 bg-white px-2 py-1 text-sm"
+      onChange={event => setSearch(event.target.value)} />}
+    <div className="tp-body" ref={bodyRef} onScroll={event => { setScrollTop(event.currentTarget.scrollTop); }} onMouseLeave={() => onHoverEdge(null)}>
+      {card ?? (view === "overview" ? overviewContent ?? overview() : view === "links" ? linksTable() : genesTable())}
     </div>
     {!card && view !== "overview" && <div className="tp-foot">
-      <span>{view === "links" ? `${plural(rows.length, "edge")}${edgeHoverHint ? " · hover a row to see it on the network" : ""}` : plural(genes.length, "gene")}</span>
+      <span>{view === "links" ? `${plural(matchingRows.length, "edge")}${edgeHoverHint ? " · hover a row to see it on the network" : ""}` : plural(matchingGenes.length, "gene")}</span>
       <button type="button" className="tp-link" onClick={() => download(view)}>⤓ CSV</button>
     </div>}
   </aside>;

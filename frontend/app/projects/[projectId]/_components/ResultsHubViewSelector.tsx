@@ -86,7 +86,7 @@ export default function ResultsHubViewSelector({
 
   return (
     <div
-      className="flex flex-wrap items-end gap-x-6 gap-y-3"
+      className="grn-result-tabs flex flex-wrap items-end gap-x-6 gap-y-3"
       role="tablist"
       aria-label="Result views"
     >

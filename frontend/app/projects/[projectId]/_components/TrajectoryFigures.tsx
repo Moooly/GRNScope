@@ -1,5 +1,7 @@
 "use client";
 
+import { FigureSvg } from "./FigureReveal";
+
 /**
  * Journal-style gene-trend figures for the Trajectory tab:
  *  - CascadeHeatmap: smoothed trends as rows, pseudotime as columns, each row
@@ -166,7 +168,7 @@ export function CascadeHeatmap({
 
   return (
     <div ref={measure} className="min-w-0 overflow-x-auto">
-      <svg
+      <FigureSvg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
         width={W}
@@ -203,27 +205,29 @@ export function CascadeHeatmap({
                 ) : null}
                 {lineage.name}
               </text>
-              {rows.map((row, r) => {
-                const values = lineage.expression[row.gene] ?? [];
-                // One scale per gene across every lineage: a gene that is off
-                // in this lineage stays pale here instead of being stretched.
-                const [lo, hi] = rowScale[row.gene] ?? [0, 1];
-                const y = top + r * rowH;
-                return (
-                  <g key={row.gene}>
-                    {values.map((value, i) => (
-                      <rect
-                        key={i}
-                        x={x0 + i * colW}
-                        y={y}
-                        width={colW + 0.4}
-                        height={rowH - 1}
-                        fill={blues((value - lo) / Math.max(1e-9, hi - lo))}
-                      />
-                    ))}
-                  </g>
-                );
-              })}
+              <g data-plot-enter="fade">
+                {rows.map((row, r) => {
+                  const values = lineage.expression[row.gene] ?? [];
+                  // One scale per gene across every lineage: a gene that is off
+                  // in this lineage stays pale here instead of being stretched.
+                  const [lo, hi] = rowScale[row.gene] ?? [0, 1];
+                  const y = top + r * rowH;
+                  return (
+                    <g key={row.gene}>
+                      {values.map((value, i) => (
+                        <rect
+                          key={i}
+                          x={x0 + i * colW}
+                          y={y}
+                          width={colW + 0.4}
+                          height={rowH - 1}
+                          fill={blues((value - lo) / Math.max(1e-9, hi - lo))}
+                        />
+                      ))}
+                    </g>
+                  );
+                })}
+              </g>
               {/* Pseudotime axis: the colour key with ticks. */}
               {Array.from({ length: n }, (_, i) => (
                 <rect key={i} x={x0 + i * colW} y={top + plotH + 3} width={colW + 0.4} height={9} fill={viridis(i / Math.max(1, n - 1))} />
@@ -309,7 +313,7 @@ export function CascadeHeatmap({
             </g>
           );
         })()}
-      </svg>
+      </FigureSvg>
     </div>
   );
 }
@@ -339,7 +343,7 @@ export function GeneTrendPlot({
   const xTicks = [0, tMax / 2, tMax].map((t) => Math.round(t));
   const yTicks = [0, yMax / 2, yMax];
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", maxWidth: W }} fontFamily={FONT} role="img" aria-label={`${gene} trend in each lineage`}>
+    <FigureSvg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", maxWidth: W }} fontFamily={FONT} role="img" aria-label={`${gene} trend in each lineage`}>
       <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
       {lineages.map((lineage, li) => (
         <g key={lineage.name} transform={`translate(${left + li * 120} 8)`}>
@@ -364,22 +368,24 @@ export function GeneTrendPlot({
       <text transform={`translate(10 ${top + ph / 2}) rotate(-90)`} fontSize="10.5" textAnchor="middle" fill={MUTED}>
         {expressionLabel.replace(/ expression$/i, "")}
       </text>
-      {lineages.map((lineage, li) => {
-        const values = lineage.expression[gene];
-        if (!values?.length) return null;
-        const d = values.map((v, i) => `${i ? "L" : "M"}${sx(lineage.pseudotime[i]).toFixed(1)} ${sy(v).toFixed(1)}`).join("");
-        return (
-          <path
-            key={lineage.name}
-            d={d}
-            fill="none"
-            stroke={LINEAGE_COLORS[li % LINEAGE_COLORS.length]}
-            strokeWidth="2"
-            strokeDasharray={LINEAGE_DASH[li % LINEAGE_DASH.length]}
-          />
-        );
-      })}
-    </svg>
+      <g data-plot-enter="sweep">
+        {lineages.map((lineage, li) => {
+          const values = lineage.expression[gene];
+          if (!values?.length) return null;
+          const d = values.map((v, i) => `${i ? "L" : "M"}${sx(lineage.pseudotime[i]).toFixed(1)} ${sy(v).toFixed(1)}`).join("");
+          return (
+            <path
+              key={lineage.name}
+              d={d}
+              fill="none"
+              stroke={LINEAGE_COLORS[li % LINEAGE_COLORS.length]}
+              strokeWidth="2"
+              strokeDasharray={LINEAGE_DASH[li % LINEAGE_DASH.length]}
+            />
+          );
+        })}
+      </g>
+    </FigureSvg>
   );
 }
 
@@ -603,7 +609,7 @@ export function RegulatorPathFigure({
           </option>
         ))}
       </select>
-      <svg
+      <FigureSvg
         viewBox={`0 0 ${W} ${H}`}
         width={W}
         height={H}
@@ -696,15 +702,18 @@ export function RegulatorPathFigure({
         ))}
         <text x={left + pw / 2} y={top + ph + 38} fontSize="13" textAnchor="middle" fill={INK}>{`${lineage.name} pseudotime`}</text>
         <text transform={`translate(${left - 42} ${top + ph / 2}) rotate(-90)`} fontSize="13" textAnchor="middle" fill={INK}>Scaled expression</text>
-        {ghost ? <path d={pathOf(ghost)} fill="none" stroke={colorOf(ghost)} strokeWidth="1.6" strokeDasharray="5 3" opacity="0.8" /> : null}
-        {curves.map((gene) => (
-          <g key={gene} opacity={hoverGene && hoverGene !== gene && gene !== target && plotted.includes(hoverGene) ? 0.35 : 1}>
-            <path d={pathOf(gene)} fill="none" stroke={colorOf(gene)} strokeWidth={gene === target ? 2.6 : 2} />
-            {onsets[gene] !== undefined ? (
-              <circle cx={sx(onsets[gene])} cy={sy(0.5)} r="3.4" fill="#ffffff" stroke={colorOf(gene)} strokeWidth="1.5" />
-            ) : null}
-          </g>
-        ))}
+        <g data-plot-enter="sweep">
+          {ghost ? <path d={pathOf(ghost)} fill="none" stroke={colorOf(ghost)} strokeWidth="1.6" strokeDasharray="5 3" opacity="0.8" /> : null}
+          {curves.map((gene) => (
+            <g key={gene} data-chart-series="curve"
+              data-muted={hoverGene && hoverGene !== gene && gene !== target && plotted.includes(hoverGene) ? "" : undefined}>
+              <path d={pathOf(gene)} fill="none" stroke={colorOf(gene)} strokeWidth={gene === target ? 2.6 : 2} />
+              {onsets[gene] !== undefined ? (
+                <circle cx={sx(onsets[gene])} cy={sy(0.5)} r="3.4" fill="#ffffff" stroke={colorOf(gene)} strokeWidth="1.5" />
+              ) : null}
+            </g>
+          ))}
+        </g>
         {labels.map((label) => (
           <g key={label.gene}>
             <line x1={label.x} x2={label.x} y1={top - 1} y2={label.y + 3} stroke={colorOf(label.gene)} strokeWidth="0.8" />
@@ -713,7 +722,7 @@ export function RegulatorPathFigure({
             </text>
           </g>
         ))}
-      </svg>
+      </FigureSvg>
       </div>
     </div>
   );

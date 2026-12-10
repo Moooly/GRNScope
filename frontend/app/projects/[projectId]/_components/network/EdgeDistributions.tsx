@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FigureLayer } from "../FigureReveal";
 import type { NetworkEdge } from "../networkGraphTypes";
 import { displayEndpoints, hasDirection } from "../networkVisualEncoding";
 import { downloadSvg, downloadSvgPng } from "../../_lib/downloads";
@@ -62,18 +63,20 @@ export default function EdgeDistributions({ edges, onHighlightEdges, onSelectEdg
             const y = bottom - v / axis.max * plotHeight;
             return <g key={v}><line x1={left} x2={right} y1={y} y2={y} stroke="#dce4e9" strokeWidth="0.8"/><text x={left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#6b7a86">{v}</text></g>;
           })}
-          {!status && d.bins.map((bin, i) => {
-            if (!bin.length) return null;
-            const key = `${d.key}:${i}`, h = bin.length / axis.max * plotHeight;
-            const label = `${d.name} ${interval(d.domain, i)}: ${bin.length} ${"edges"}`;
-            return <g key={key}>
-              <rect x={left + i * slot + 1} y={bottom - h} width={Math.max(1, slot - 2)} height={h} fill={active === key ? "#153f55" : d.color} data-export-fill={d.color}/>
-              <rect className="ed-hit" data-ui="" x={left + i * slot} y={top} width={slot} height={plotHeight} fill="transparent" role="button" tabIndex={0} aria-label={label} aria-pressed={pinned === key}
-                onMouseEnter={() => setHovered(key)} onFocus={() => setHovered(key)} onBlur={() => setHovered(null)}
-                onClick={() => { setHovered(null); setPinned(p => p === key ? null : key); }}
-                onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setHovered(null); setPinned(p => p === key ? null : key); } }}><title data-ui="">{label}</title></rect>
-            </g>;
-          })}
+          <FigureLayer>
+            {!status && d.bins.map((bin, i) => {
+              if (!bin.length) return null;
+              const key = `${d.key}:${i}`, h = bin.length / axis.max * plotHeight;
+              const label = `${d.name} ${interval(d.domain, i)}: ${bin.length} ${"edges"}`;
+              return <g key={key}>
+                <rect className="grn-histogram-bar" data-plot-enter="up" x={left + i * slot + 1} y={bottom - h} width={Math.max(1, slot - 2)} height={h} fill={active === key ? "#153f55" : d.color} data-export-fill={d.color}/>
+                <rect className="ed-hit" data-ui="" x={left + i * slot} y={top} width={slot} height={plotHeight} fill="transparent" role="button" tabIndex={0} aria-label={label} aria-pressed={pinned === key}
+                  onMouseEnter={() => setHovered(key)} onFocus={() => setHovered(key)} onBlur={() => setHovered(null)}
+                  onClick={() => { setHovered(null); setPinned(p => p === key ? null : key); }}
+                  onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setHovered(null); setPinned(p => p === key ? null : key); } }}><title data-ui="">{label}</title></rect>
+              </g>;
+            })}
+          </FigureLayer>
           {status && <text x={(left + right) / 2} y={top + plotHeight / 2} textAnchor="middle" fontSize="11" fill="#6b7a86">{status}</text>}
           {[d.domain[0], (d.domain[0] + d.domain[1]) / 2, d.domain[1]].map((v, i) => <text key={i} x={left + i / 2 * (right - left)} y={bottom + 17} textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"} fontSize="11" fill="#6b7a86">{v}</text>)}
           <text x={(left + right) / 2} y={bottom + 35} textAnchor="middle" fontSize="11" fill="#6b7a86">{"Score"}</text>

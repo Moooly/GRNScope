@@ -21,12 +21,9 @@ export async function loadCompletedAlgorithmResults(
   options: {
     onProgress?: (results: Record<string, AlgorithmStoredResult>) => void;
     signal?: AbortSignal;
-    limit?: number;
     coordinateSpecies?: string | null;
   } = {}
 ) {
-  const limitQuery =
-    options.limit && options.limit > 0 ? `?limit=${options.limit}` : "";
   const resultsResponse = await apiFetch(`${API_BASE}/projects/${projectId}/results`, {
     signal: options.signal,
   });
@@ -58,41 +55,22 @@ export async function loadCompletedAlgorithmResults(
 
 
   const missingRows = completedRows.filter((item) => !next[item.algorithm_id]);
-  const payloads = await Promise.all(
-    missingRows.map(async (item) => {
+  // Bound the number of large edge payloads being read and parsed at once.
+  for (let index = 0; index < missingRows.length; index += 4) {
+    const batch = missingRows.slice(index, index + 4);
+    const results = await Promise.all(batch.map(async ({ algorithm_id: id }) => {
       const response = await apiFetch(
-        `${API_BASE}/projects/${projectId}/results/${item.algorithm_id}${limitQuery}`,
-        { signal: options.signal },
+        `${API_BASE}/projects/${projectId}/results/${id}`, { signal: options.signal },
       );
-
-      if (!response.ok) {
-        throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
-      }
-
-      const data = await response.json();
-      const result = data.result as AlgorithmStoredResult;
-      const algorithmId = result?.algorithm_id || item.algorithm_id;
-
-      if (!result || !algorithmId) {
-        throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
-      }
-
-      if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      const normalized = { ...result, algorithm_id: algorithmId };
-      // A first-paint preview must never count as a complete cached result.
-      if (!options.limit) resultRevisions.set(normalized, revisions.get(item.algorithm_id)!);
+      if (!response.ok) throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
+      const { result } = await response.json() as { result?: AlgorithmStoredResult };
+      if (!result) throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
+      const normalized = { ...result, algorithm_id: result.algorithm_id || id };
+      resultRevisions.set(normalized, revisions.get(id)!);
       return normalized;
-    })
-  );
-
-  payloads.forEach((result, index) => {
-    const fallbackAlgorithmId = missingRows[index]?.algorithm_id;
-    const algorithmId = result?.algorithm_id || fallbackAlgorithmId;
-
-    if (result && algorithmId) {
-      next[algorithmId] = result;
-    }
-  });
+    }));
+    for (const result of results) next[result.algorithm_id] = result;
+  }
 
   if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const unchanged = Object.keys(next).length === Object.keys(currentResults).length &&

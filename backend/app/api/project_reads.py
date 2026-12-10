@@ -26,7 +26,7 @@ from ..services.project_read_support import (
     load_known_tf_gene_names,
     migrate_legacy_matrix_validation_failure,
 )
-from ..services.pseudotime_service import get_pseudotime_estimation_state
+from ..services.pseudotime_service import STATUS_FILENAME, get_pseudotime_estimation_state
 from .client_identity import (
     get_or_create_client_id,
     project_belongs_to_client,
@@ -133,6 +133,31 @@ async def list_projects(request: Request, response: Response):
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+def detail_revision(project_dir: Path) -> str:
+    stamps = []
+    for name in ("project.json", "metadata.json", STATUS_FILENAME):
+        try:
+            stat = (project_dir / name).stat()
+            stamps.append(f"{stat.st_ino}-{stat.st_mtime_ns}")
+        except FileNotFoundError:
+            stamps.append("-")
+    return "/".join(stamps)
+
+
+@router.get("/api/projects/{project_id}/status")
+def get_project_status(project_id: str, request: Request, response: Response):
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    revision = detail_revision(project_dir)
+    manifest = read_project_manifest(project_dir)
+    jobs = read_jobs_manifest(project_dir)
+    return {
+        "project": {key: manifest.get(key) for key in ("gene_count", "cell_count")},
+        "latest_job": jobs[-1] if jobs else None,
+        "detail_revision": revision,
+    }
+
+
 @router.get(
     "/api/projects/{project_id}",
     response_model=ProjectDetailResponse,
@@ -169,6 +194,7 @@ async def get_project(project_id: str, request: Request, response: Response):
     require_project_owner(project_dir, owner_id)
 
     try:
+        revision = detail_revision(project_dir)
         project_manifest = read_project_manifest(project_dir)
         metadata_manifest = {}
         metadata_path = project_dir / "metadata.json"
@@ -191,6 +217,7 @@ async def get_project(project_id: str, request: Request, response: Response):
 
         return {
             "ok": True,
+            "detail_revision": revision,
             "project": project_manifest,
             "latest_job": latest_job,
             "pseudotime_estimation": get_pseudotime_estimation_state(project_dir),

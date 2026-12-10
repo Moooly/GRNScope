@@ -1,5 +1,7 @@
 "use client";
 
+import { FigureSvg } from "./FigureReveal";
+
 /**
  * Benchmark figures in the style of BEELINE (Pratapa et al., Nature Methods
  * 2020) and the dynbenchmark summary: plain SVG, one unit per pixel, Arial,
@@ -157,7 +159,7 @@ export function SummaryHeatmap({
 
   return (
     <div ref={measure} className="min-w-0 overflow-x-auto">
-    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label="Benchmark summary heatmap">
+    <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label="Benchmark summary heatmap">
       <rect width={W} height={H} fill="#ffffff" />
       {display.map((row, index) =>
         index % 2 === 0 && !row.consensus ? <rect key={row.id} x={0} y={rowY(index)} width={W} height={rowH} fill="#f6f8fa" /> : null,
@@ -218,7 +220,7 @@ export function SummaryHeatmap({
             <text x={nameW} y={y + 4} fontSize="12.5" textAnchor="end" fill={row.consensus ? CONSENSUS : INK} fontWeight={row.consensus || index < 3 ? 700 : 400}>
               {row.consensus ? "Consensus" : row.id}
             </text>
-            <rect x={nameW + 8} y={y - 7} width={barW} height={14} fill={row.consensus ? CONSENSUS : "#3b3b3b"} />
+            <rect data-plot-enter="right" x={nameW + 8} y={y - 7} width={barW} height={14} fill={row.consensus ? CONSENSUS : "#3b3b3b"} />
             <text x={nameW + 14 + barW} y={y + 4} fontSize="11" fill={INK}>{rank.toFixed(1)}</text>
             {columns.map((column, columnIndex) => {
               const value = row[column.key];
@@ -284,7 +286,7 @@ export function SummaryHeatmap({
           </g>
         );
       })}
-    </svg>
+    </FigureSvg>
     </div>
   );
 }
@@ -323,7 +325,7 @@ export function CurveSmallMultiples({
   const series = (row: FigureRow) => (kind === "pr" ? row.pr.slice(1) : row.roc);
   return (
     <div ref={measure} className="min-w-0 overflow-x-auto">
-      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={kind === "pr" ? "Precision–recall curve for each method" : "ROC curve for each method"}>
+      <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={kind === "pr" ? "Precision–recall curve for each method" : "ROC curve for each method"}>
         <rect width={W} height={H} fill="#ffffff" />
         {display.map((row, index) => {
           const ox = left + (index % cols) * (pw + gapX);
@@ -357,7 +359,7 @@ export function CurveSmallMultiples({
               {display.filter((other) => other.id !== row.id).map((other) => (
                 <path key={other.id} d={path(series(other))} fill="none" stroke="#e1e5e9" strokeWidth="1" />
               ))}
-              <path d={path(series(row))} fill="none" stroke={row.consensus ? CONSENSUS : INK} strokeWidth="1.8" />
+              <path data-plot-enter="sweep" d={path(series(row))} fill="none" stroke={row.consensus ? CONSENSUS : INK} strokeWidth="1.8" />
             </g>
           );
         })}
@@ -365,7 +367,7 @@ export function CurveSmallMultiples({
         <text transform={`translate(12 ${top + (rowsCount * (ph + gapY)) / 2}) rotate(-90)`} fontSize="12" textAnchor="middle" fill={INK}>
           {kind === "pr" ? "Precision" : "True-positive rate"}
         </text>
-      </svg>
+      </FigureSvg>
     </div>
   );
 }
@@ -402,7 +404,7 @@ export function MotifHeatmap({ rows, svgRef }: { rows: MotifRow[]; svgRef?: Ref<
   const H = Math.max(top + rows.length * rh + 12, top + 190);
   const color = (v: number) => ramp(DIVERGING, (Math.log2(Math.max(v, 1 / 8)) + 3) / 6);
   return (
-    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label="Motif counts relative to the reference">
+    <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label="Motif counts relative to the reference">
       <rect width={W} height={H} fill="#ffffff" />
       {cols.map(([title, sub], i) => (
         <g key={title}>
@@ -410,35 +412,37 @@ export function MotifHeatmap({ rows, svgRef }: { rows: MotifRow[]; svgRef?: Ref<
           <text x={nameW + 8 + i * cw + cw / 2} y={52} fontSize="10.5" textAnchor="middle" fill={MUTED}>{sub}</text>
         </g>
       ))}
-      {rows.map((row, r) => {
-        const y = top + r * rh;
-        return (
-          <g key={row.id}>
-            <text x={nameW} y={y + rh / 2 + 4} fontSize="12" textAnchor="end" fill={INK}>{row.id}</text>
-            {row.ratios.map((value, i) => {
-              const x = nameW + 8 + i * cw;
-              if (value === null) {
+      <g data-plot-enter="fade">
+        {rows.map((row, r) => {
+          const y = top + r * rh;
+          return (
+            <g key={row.id}>
+              <text x={nameW} y={y + rh / 2 + 4} fontSize="12" textAnchor="end" fill={INK}>{row.id}</text>
+              {row.ratios.map((value, i) => {
+                const x = nameW + 8 + i * cw;
+                if (value === null) {
+                  return (
+                    <g key={i}>
+                      <rect x={x} y={y} width={cw} height={rh} fill="#f1f3f5" stroke="#ffffff" strokeWidth="1.5" />
+                      <text x={x + cw / 2} y={y + rh / 2 + 4} fontSize="11" textAnchor="middle" fill={FAINT}>n/a</text>
+                    </g>
+                  );
+                }
+                const strong = Math.abs(Math.log2(Math.max(value, 1 / 8))) > 1.6;
                 return (
                   <g key={i}>
-                    <rect x={x} y={y} width={cw} height={rh} fill="#f1f3f5" stroke="#ffffff" strokeWidth="1.5" />
-                    <text x={x + cw / 2} y={y + rh / 2 + 4} fontSize="11" textAnchor="middle" fill={FAINT}>n/a</text>
+                    <title>{`${row.id} · ${cols[i][0]}: ${value.toFixed(3)}× the reference`}</title>
+                    <rect x={x} y={y} width={cw} height={rh} fill={color(value)} stroke="#ffffff" strokeWidth="1.5" />
+                    <text x={x + cw / 2} y={y + rh / 2 + 4} fontSize="11.5" textAnchor="middle" fill={strong ? "#ffffff" : INK}>
+                      {value === 0 ? "0" : `${value.toFixed(2)}×`}
+                    </text>
                   </g>
                 );
-              }
-              const strong = Math.abs(Math.log2(Math.max(value, 1 / 8))) > 1.6;
-              return (
-                <g key={i}>
-                  <title>{`${row.id} · ${cols[i][0]}: ${value.toFixed(3)}× the reference`}</title>
-                  <rect x={x} y={y} width={cw} height={rh} fill={color(value)} stroke="#ffffff" strokeWidth="1.5" />
-                  <text x={x + cw / 2} y={y + rh / 2 + 4} fontSize="11.5" textAnchor="middle" fill={strong ? "#ffffff" : INK}>
-                    {value === 0 ? "0" : `${value.toFixed(2)}×`}
-                  </text>
-                </g>
-              );
-            })}
-          </g>
-        );
-      })}
+              })}
+            </g>
+          );
+        })}
+      </g>
       {Array.from({ length: 60 }, (_, i) => (
         <rect key={i} x={keyX} y={top + 150 - ((i + 1) * 150) / 60} width="12" height={150 / 60 + 0.4} fill={ramp(DIVERGING, i / 59)} />
       ))}
@@ -446,7 +450,7 @@ export function MotifHeatmap({ rows, svgRef }: { rows: MotifRow[]; svgRef?: Ref<
       <text x={keyX + 18} y={top + 79} fontSize="11" fill={INK}>1×</text>
       <text x={keyX + 18} y={top + 154} fontSize="11" fill={INK}>≤⅛×</text>
       <text transform={`translate(${keyX + 60} ${top + 75}) rotate(90)`} fontSize="11" textAnchor="middle" fill={INK}>vs reference</text>
-    </svg>
+    </FigureSvg>
   );
 }
 
@@ -511,13 +515,13 @@ export function StackedBars({
   const axisTicks = axis ? [...Array.from({ length: Math.floor(axis.max / axisStep) + 1 }, (_, i) => i * axisStep).filter((v) => axis.max - v >= axisStep * 0.45), axis.max] : [];
   return (
     <div ref={measure} className="min-w-0 overflow-x-auto">
-    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={ariaLabel}>
+    <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={ariaLabel}>
       <rect width={W} height={H} fill="#ffffff" />
       {categories.map((name, i) => {
         const x = legendX + legend[i].x;
         const y = top - 42 - ly + legend[i].y;
         return (
-          <g key={name} opacity={hover && hover.part !== i ? 0.4 : 1}>
+          <g key={name} data-chart-series="legend" data-muted={hover && hover.part !== i ? "" : undefined}>
             <rect x={x} y={y} width="11" height="11" fill={colors[i]} stroke={pale(colors[i]) ? "#c9ced3" : "none"} />
             <text x={x + 16} y={y + 10} fontSize="11" fontWeight={hover?.part === i ? 700 : 400} fill={INK}>{name}</text>
           </g>
@@ -533,7 +537,7 @@ export function StackedBars({
           <g key={row.id}>
             <text x={nameW} y={y + rh / 2 + 4} fontSize="12" textAnchor="end" fill={INK}>{row.id}</text>
             {total ? (
-              row.parts.map((value, i) => {
+              <g data-plot-enter="right">{row.parts.map((value, i) => {
                 const w = (value / scale) * barW;
                 const rect = w > 0 ? (
                   <rect
@@ -545,14 +549,15 @@ export function StackedBars({
                     fill={colors[i]}
                     stroke={pale(colors[i]) ? "#d9dde1" : "none"}
                     strokeWidth="0.6"
-                    opacity={hover && hover.part !== i ? 0.3 : 1}
+                    data-chart-series="bar"
+                    data-muted={hover && hover.part !== i ? "" : undefined}
                     onMouseEnter={() => setHover({ row: r, part: i })}
                     onMouseLeave={() => setHover(null)}
                   />
                 ) : null;
                 x += w;
                 return rect;
-              })
+              })}</g>
             ) : (
               <text x={nameW + 10} y={y + rh / 2 + 4} fontSize="11" fill={FAINT}>none</text>
             )}
@@ -611,7 +616,7 @@ export function StackedBars({
           <text x={nameW + 10 + barW / 2} y={top + rows.length * rh + 38} fontSize="11.5" textAnchor="middle" fill={INK}>{axis.label}</text>
         </g>
       ) : null}
-    </svg>
+    </FigureSvg>
     </div>
   );
 }

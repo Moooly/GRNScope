@@ -16,7 +16,9 @@ from itertools import chain
 from pathlib import Path
 
 from ..algorithm_registry import sort_algorithm_ids_by_difficulty
-from ..atomic_io import atomic_write_json
+from ..atomic_io import atomic_write_json, exclusive_file_lock
+from ..matrix_state_detection import apply_detected_matrix_state
+from .anndata_service import convert_h5ad_to_csv
 from ..config import JOB_FILE_LOCK, PROJECTS_ROOT
 from ..repositories.job_repository import (
     jobs_manifest_lock,
@@ -283,6 +285,45 @@ def load_preprocessing_result(
     }
 
 
+def _prepare_anndata(project_dir: Path, job_id: str) -> bool:
+    # RQ can start several methods for one project on separate workers.
+    with exclusive_file_lock(project_dir / ".h5ad-conversion.lock"):
+        manifest = read_project_manifest(project_dir)
+        status = manifest.get("h5ad_conversion_status")
+        if status not in {"queued", "running"}:
+            return status != "failed"
+        manifest["h5ad_conversion_status"] = "running"
+        write_project_manifest(project_dir, manifest)
+        destination = Path(manifest["expression_path"])
+        partial = destination.with_name(f".{destination.name}.part")
+        try:
+            converted = convert_h5ad_to_csv(
+                source_path=Path(manifest["expression_source_path"]),
+                destination_path=partial,
+                matrix_key=manifest.get("expression_matrix_layer") or "X",
+            )
+            preprocessing = manifest["preprocessing"]
+            apply_detected_matrix_state(preprocessing, partial)
+            partial.replace(destination)
+            metadata_path = project_dir / "metadata.json"
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            dimensions = {key: converted[key] for key in ("cell_count", "gene_count")}
+            metadata.update(preprocessing=preprocessing, **dimensions)
+            atomic_write_json(metadata_path, metadata)
+            manifest = read_project_manifest(project_dir)
+            manifest.update(preprocessing=preprocessing, h5ad_conversion_status="completed", **dimensions)
+            write_project_manifest(project_dir, manifest)
+            return True
+        except Exception as exc:
+            mark_project_setup_failure(project_dir, job_id, str(exc), error_type="anndata_conversion")
+            manifest = read_project_manifest(project_dir)
+            manifest["h5ad_conversion_status"] = "failed"
+            write_project_manifest(project_dir, manifest)
+            return False
+        finally:
+            partial.unlink(missing_ok=True)
+
+
 def prepare_project_dataset_for_algorithms(project_id: str, job_id: str) -> bool:
     """Validate and preprocess the dataset before any algorithm starts."""
 
@@ -291,6 +332,11 @@ def prepare_project_dataset_for_algorithms(project_id: str, job_id: str) -> bool
         project_manifest = read_project_manifest(project_dir)
         if project_manifest.get("dataset_validation_status") == "failed":
             return False
+
+        if project_manifest.get("h5ad_conversion_status") in {"queued", "running", "failed"}:
+            if not _prepare_anndata(project_dir, job_id):
+                return False
+            project_manifest = read_project_manifest(project_dir)
 
         expression_path = project_manifest.get("expression_path")
         if not expression_path:

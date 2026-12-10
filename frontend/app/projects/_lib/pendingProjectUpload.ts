@@ -120,9 +120,6 @@ export function startPendingProjectUpload(projectId: string, apiBase: string) {
   if (record.promise) return record.promise;
 
   record.promise = uploadProjectFilesWithXhr(apiBase, projectId, record.upload)
-    .then(() => {
-      uploads.delete(projectId);
-    })
     .catch(async (error) => {
       const message =
         error instanceof Error && error.message
@@ -133,6 +130,9 @@ export function startPendingProjectUpload(projectId: string, apiBase: string) {
       });
       console.error("Project file upload failed after navigation:", error);
       throw error;
+    })
+    .finally(() => {
+      if (uploads.get(projectId) === record) uploads.delete(projectId);
     });
 
   return record.promise;

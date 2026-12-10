@@ -255,6 +255,7 @@ function classifyMatrixState({
 
 export async function inspectExpressionMatrix(
   file: File,
+  signal?: AbortSignal,
 ): Promise<ExpressionMatrixInspection> {
   const reader = file.stream().getReader();
   const decoder = new TextDecoder();
@@ -339,6 +340,10 @@ export async function inspectExpressionMatrix(
   };
 
   while (true) {
+    if (signal?.aborted) {
+      await reader.cancel();
+      signal.throwIfAborted();
+    }
     const { value, done } = await reader.read();
     pendingText += decoder.decode(value, { stream: !done });
     const lines = pendingText.split("\n");

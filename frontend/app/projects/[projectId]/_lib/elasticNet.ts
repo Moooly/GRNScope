@@ -8,7 +8,7 @@ export function elasticNetPairs(candidates: ElasticNetPair[]) {
   for (const { source, target } of candidates) {
     if (source !== target) pairs.set(elasticPairKey(source, target), { source, target });
   }
-  return [...pairs.values()].sort((a, b) => elasticPairKey(a.source, a.target).localeCompare(elasticPairKey(b.source, b.target)));
+  return [...pairs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, pair]) => pair);
 }
 
 export const betaText = (value: number | null | undefined) => typeof value !== "number" || !Number.isFinite(value) ? "—"

@@ -23,6 +23,7 @@ type JobProgressBannerProps = {
   tasks: JobTask[];
   algorithmMetaMap?: Map<string, { name: string }>;
   onStopProject?: () => void;
+  conversionStatus?: string | null;
   estimationStatus?: PseudotimeEstimation;
 };
 
@@ -34,6 +35,7 @@ export default function JobProgressBanner({
   algorithmMetaMap,
   onStopProject,
   estimationStatus = null,
+  conversionStatus,
 }: JobProgressBannerProps) {
   if (tasks.length === 0) return null;
 
@@ -159,7 +161,10 @@ export default function JobProgressBanner({
   // Pseudotime estimation runs as the job's first step, before any method — surface
   // it here so the user isn't staring at "N methods waiting" with no visible reason.
   const isEstimatingPseudotime = estimationStatus?.status === "Running";
-  const activeWorkSummary = isEstimatingPseudotime
+  const conversionLabel = stopping.length === 0 && (conversionStatus === "queued" || conversionStatus === "running")
+    ? conversionStatus === "running" ? "Converting AnnData to CSV…" : "AnnData conversion queued"
+    : null;
+  const activeWorkSummary = conversionLabel ?? (isEstimatingPseudotime
     ? "Estimating pseudotime…"
     : primaryRunningItem
       ? `Running ${primaryRunningItem.name}${
@@ -169,7 +174,7 @@ export default function JobProgressBanner({
         ? "Waiting for dataset upload"
         : stopping.length > 0
           ? `${stopping.length} ${stopping.length === 1 ? "method" : "methods"} stopping`
-          : `${queued.length} ${queued.length === 1 ? "method" : "methods"} waiting`;
+          : `${queued.length} ${queued.length === 1 ? "method" : "methods"} waiting`);
   const estimationSecondary =
     isEstimatingPseudotime && queued.length > 0
       ? `${queued.length} ${queued.length === 1 ? "method" : "methods"} will run next`

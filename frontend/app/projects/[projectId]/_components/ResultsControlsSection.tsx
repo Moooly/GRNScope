@@ -4,6 +4,37 @@ import type { AlgorithmCatalogItem } from "../_lib/types";
 import ResultsEdgeCount from "./ResultsEdgeCount";
 import { useNetworkViewCounts } from "./networkViewCounts";
 
+function ThresholdInput({ value, min = 0, max, onCommit, label, disabled }: {
+  value: number; min?: number; max: number; onCommit: (value: number) => void; label: string; disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const commit = (text: string) => {
+    clearTimeout(timer.current);
+    setDraft(null);
+    if (!text) return;
+    const next = Math.max(min, Math.min(max, Number(text)));
+    if (next !== value) onCommit(next);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={label} disabled={disabled}
+    className="h-full min-w-0 border-x border-slate-200 bg-white px-0 text-center text-sm font-bold tabular-nums text-slate-900 outline-none disabled:opacity-50"
+    value={draft ?? value}
+    onChange={event => {
+      const text = event.target.value;
+      if (!/^\d*$/.test(text)) return;
+      clearTimeout(timer.current);
+      setDraft(text);
+      if (text) timer.current = setTimeout(() => commit(text), 350);
+    }}
+    onBlur={() => { if (draft !== null) commit(draft); }}
+    onKeyDown={event => {
+      if (event.key === "Enter" && draft !== null) { event.preventDefault(); commit(draft); }
+      if (event.key === "Escape") { clearTimeout(timer.current); setDraft(null); }
+    }}
+  />;
+}
+
 type ResultsControlsSectionProps = {
   completedAlgorithmIds: string[];
   algorithmCatalog?: AlgorithmCatalogItem[];
@@ -256,15 +287,7 @@ export default function ResultsControlsSection({
       >
         -
       </button>
-      <input
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        value={Math.round(value * 100)}
-        onChange={(e) => updatePercent(Number(e.target.value), onChange)}
-        className="h-full min-w-0 border-x border-slate-200 bg-white px-0 text-center text-sm font-bold tabular-nums text-slate-900 outline-none"
-        aria-label={label}
-      />
+      <ThresholdInput value={Math.round(value * 100)} max={100} onCommit={n => updatePercent(n, onChange)} label={label} />
       <span className="flex h-full items-center justify-center border-r border-slate-200 text-xs font-bold text-slate-500">
         %
       </span>
@@ -293,24 +316,8 @@ export default function ResultsControlsSection({
       >
         -
       </button>
-      <input
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        value={safeConsensusThreshold}
-        onChange={(e) => {
-          const inputValue = Number(e.target.value);
-          if (!Number.isFinite(inputValue)) return;
-          const nextValue = Math.min(
-            effectiveMaxConsensusThreshold,
-            Math.max(1, inputValue)
-          );
-          onChangeConsensusThreshold(nextValue);
-        }}
-        disabled={!isConsensusView}
-        className="h-full min-w-0 border-x border-slate-200 bg-white px-0 text-center text-sm font-bold tabular-nums text-slate-900 outline-none disabled:opacity-50"
-        aria-label="Minimum supporting methods"
-      />
+      <ThresholdInput value={safeConsensusThreshold} min={1} max={effectiveMaxConsensusThreshold}
+        disabled={!isConsensusView} onCommit={onChangeConsensusThreshold} label="Minimum supporting methods" />
       <button
         type="button"
         onClick={() => adjustSupportingMethods(1)}

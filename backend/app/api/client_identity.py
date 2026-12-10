@@ -31,14 +31,18 @@ def get_or_create_client_id(request: Request, response: Response) -> str:
     if client_id is None:
         client_id = uuid.uuid4().hex
 
+    if request.cookies.get(CLIENT_COOKIE_NAME) == client_id:
+        return client_id
+
+    remember = request.cookies.get("grnscope_project_access") == "remember"
     response.set_cookie(
         key=CLIENT_COOKIE_NAME,
         value=client_id,
-        max_age=CLIENT_COOKIE_MAX_AGE,
+        max_age=CLIENT_COOKIE_MAX_AGE if remember else None,
         path="/",
         httponly=False,
         samesite="lax",
-        secure=False,
+        secure=request.url.scheme == "https",
     )
 
     return client_id

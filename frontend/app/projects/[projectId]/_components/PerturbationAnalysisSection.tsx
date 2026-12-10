@@ -3796,7 +3796,7 @@ export default function PerturbationAnalysisSection({
 
     const revealResult = () => {
       window.requestAnimationFrame(() => {
-        resultViewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        resultViewRef.current?.scrollIntoView({ block: "start" });
       });
     };
     if (state?.latest_result?.run_id === run.run_id) {
@@ -4138,7 +4138,7 @@ export default function PerturbationAnalysisSection({
       )}
 
       {displayedResult ? (
-        <div ref={resultViewRef} className="scroll-mt-24 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+        <div ref={resultViewRef} className="scroll-mt-2 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
           <SelectedResultHeader
             readOnly={readOnly}
             result={displayedResult}

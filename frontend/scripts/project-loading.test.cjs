@@ -25,6 +25,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
 }).outputText, filename);
 require.extensions['.tsx'] = require.extensions['.ts'];
+require.extensions['.css'] = () => {};
 const useProjectDetailData = require('../app/projects/[projectId]/_hooks/useProjectDetailData.ts').default;
 const { loadCompletedAlgorithmResults } = require('../app/projects/[projectId]/_lib/loadResults.ts');
 const { startPolling } = require('../app/_lib/polling.ts');
@@ -34,23 +35,22 @@ const json = (body) => new Response(JSON.stringify(body), { headers: { 'Content-
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
-test('preview results are upgraded; unchanged results are reused; same-job reruns replace saved edges', async (t) => {
+test('completed networks load once and unchanged results are reused until a rerun', async (t) => {
   let revision = 1, edgeFetches = 0;
   t.mock.method(global, 'fetch', async (url) => {
     if (url.endsWith('/results')) return json({ job_id: 'same-job', results: [{ algorithm_id: 'A', status: 'Completed', completed_at_timestamp: revision }] });
     edgeFetches++;
-    return json({ result: { algorithm_id: 'A', top_edges: url.includes('?limit=') ? [1] : [revision, 2, 3] } });
+    return json({ result: { algorithm_id: 'A', top_edges: [revision, 2, 3] } });
   });
-  const preview = await loadCompletedAlgorithmResults('cache-test', {}, { limit: 1 });
-  const full = await loadCompletedAlgorithmResults('cache-test', preview);
+  const full = await loadCompletedAlgorithmResults('cache-test');
   assert.deepEqual(full.A.top_edges, [1, 2, 3]);
-  assert.equal(edgeFetches, 2);
+  assert.equal(edgeFetches, 1);
   assert.equal(await loadCompletedAlgorithmResults('cache-test', full), full);
-  assert.equal(edgeFetches, 2);
+  assert.equal(edgeFetches, 1);
   revision = 2;
   const rerun = await loadCompletedAlgorithmResults('cache-test', full);
   assert.deepEqual(rerun.A.top_edges, [2, 2, 3]);
-  assert.equal(edgeFetches, 3);
+  assert.equal(edgeFetches, 2);
 });
 
 test('polling waits for a slow request and aborts cleanly on navigation', async (t) => {
@@ -76,18 +76,25 @@ test('the last completed task finishes loading and unchanged polls preserve grap
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const pendingEdge = deferred();
   let completed = false, edgeSignal, state, root;
+  const calls = [];
   const manifest = { project_id: 'finish-test', project_name: 'Test' };
   t.mock.method(global, 'fetch', async (url, init) => {
+    calls.push(url);
+    if (url.endsWith('/status')) return json({ detail_revision: 'v1', latest_job: {
+      job_id: 'job', tasks: [{ algorithm_id: 'A', status: completed ? 'Completed' : 'Running' }],
+    } });
     if (url.endsWith('/algorithms')) return json([]);
     if (url.endsWith('/metadata')) return json({ metadata: { gene_count: 2 } });
     if (url.endsWith('/results')) return json({ job_id: 'job', results: completed ? [{ algorithm_id: 'A', status: 'Completed' }] : [] });
     if (url.includes('/results/A')) { edgeSignal = init.signal; return pendingEdge.promise; }
-    return json({ project: manifest, latest_job: { job_id: 'job', tasks: [{ algorithm_id: 'A', status: completed ? 'Completed' : 'Running' }] } });
+    return json({ detail_revision: 'v1', project: manifest, latest_job: { job_id: 'job', tasks: [{ algorithm_id: 'A', status: completed ? 'Completed' : 'Running' }] } });
   });
   function Harness() { state = useProjectDetailData({ projectId: 'finish-test', isDemoRoute: false }); return null; }
   await act(async () => { root = create(React.createElement(Harness)); });
   const originalProject = state.project, originalMetadata = state.metadata;
+  calls.length = 0;
   await act(async () => { t.mock.timers.tick(5000); });
+  assert.deepEqual(calls.map(url => url.split('/').pop()), ['status']);
   assert.equal(state.project, originalProject);
   assert.equal(state.metadata, originalMetadata);
   completed = true;
@@ -148,18 +155,20 @@ test('a malformed browser cookie recovers instead of breaking every API request'
   assert.match(getClientId(), /^[A-Za-z0-9_-]{16,128}$/);
 });
 
-test('a failed first-paint request recovers using the complete saved result', async (t) => {
+test('a transient failure on first load retries the complete saved result', async (t) => {
   let state, root;
+  let attempts = 0;
   t.mock.method(global, 'fetch', async (url) => {
     if (url.endsWith('/algorithms')) return json([]);
     if (url.endsWith('/metadata')) return json({ metadata: {} });
     if (url.endsWith('/results')) return json({ results: [{ algorithm_id: 'A', status: 'Completed' }] });
-    if (url.includes('?limit=')) return new Response('', { status: 503 });
+    if (url.endsWith('/results/A') && ++attempts === 1) return new Response('', { status: 503 });
     if (url.endsWith('/results/A')) return json({ result: { algorithm_id: 'A', top_edges: ['recovered'] } });
     return json({ project: { project_id: 'preview-retry' }, latest_job: null });
   });
   function Harness() { state = useProjectDetailData({ projectId: 'preview-retry', isDemoRoute: false }); return null; }
   await act(async () => { root = create(React.createElement(Harness)); });
+  assert.equal(attempts, 2);
   assert.deepEqual(state.algorithmResults.A.top_edges, ['recovered']);
   assert.equal(state.completedResultsError, '');
   assert.equal(state.isLoadingCompletedResults, false);
@@ -208,4 +217,305 @@ test('cached results are reannotated when the project species changes within the
   assert.equal(requests, 2);
   assert.equal(await loadCompletedAlgorithmResults('species-cache', mouse, { coordinateSpecies: 'mouse' }), mouse);
   assert.equal(requests, 2);
+});
+
+test('project access stays with the same browser identity when its cookie lifetime changes', () => {
+  const { setAccessPreference, getAccessPreference } = require('../app/_lib/clientIdentity.ts');
+  const id = getClientId();
+  // JSDOM events must belong to the window receiving them.
+  const originalEvent = global.Event;
+  global.Event = window.Event;
+  try {
+    setAccessPreference('remember');
+    assert.equal(getAccessPreference(), 'remember');
+    assert.equal(getClientId(), id);
+    assert.equal(dom.cookieJar.getCookiesSync('http://localhost').find(cookie => cookie.key === 'grnscope_client_id').maxAge, 31536000);
+    setAccessPreference('session');
+    assert.equal(getClientId(), id);
+    assert.equal(dom.cookieJar.getCookiesSync('http://localhost').find(cookie => cookie.key === 'grnscope_client_id').isPersistent(), false);
+  } finally { global.Event = originalEvent; }
+});
+
+test('AnnData layers select the detected scale and preserve an explicit override on submission', async (t) => {
+  let props, root;
+  const mockModule = (path, exports) => {
+    const id = require.resolve(path);
+    const previous = require.cache[id];
+    require.cache[id] = { id, loaded: true, exports };
+    t.after(() => { if (previous) require.cache[id] = previous; else delete require.cache[id]; });
+  };
+  mockModule('../app/projects/_components/CreateProjectModal.tsx', (value) => { props = value; return null; });
+  mockModule('../app/projects/_lib/inspectExpressionFile.ts', {});
+  const Flow = require('../app/projects/_components/CreateProjectFlow.tsx').default;
+  const submissions = [];
+  const matrix = (key, scale) => ({ key, label: key, gene_count: 5, cell_count: 10, gene_names: ['X'],
+    detection: { detected_state: scale, confidence: 'high', reasons: ['Test fixture'] } });
+  t.mock.method(global, 'fetch', async (url, init) => {
+    if (url.endsWith('/algorithms')) return json([{ id: 'PEARSON', name: 'Pearson', docker_image: 'test:1', active: true, recommended: true }]);
+    if (url.endsWith('/inspect-expression')) return json({ ok: true, selected_matrix: 'X', matrices: [matrix('X','log_normalized'),matrix('raw','raw')] });
+    if (url.endsWith('/infer-species')) return json({inference:{species:'human'}});
+    if (url.endsWith('/create-pending')) {
+      submissions.push([init.body.get('matrix_state'), init.body.get('matrix_state_source'), init.body.get('expression_matrix_layer')]);
+      return json({ ok: false, errors: ['Stop after inspecting the submitted configuration.'] });
+    }
+    throw new Error('Unexpected request ' + url);
+  });
+  const initialValues = { projectName: 'scale test', selectedIds: ['PEARSON'] };
+  await act(async () => { root = create(React.createElement(Flow, {open:true, initialValues, onClose() {}})); });
+  try {
+    await act(async () => { props.setExpressionFile(new File(['fixture'], 'test.h5ad')); });
+    assert.equal(props.matrixState, 'log_normalized');
+    await act(async () => props.onExpressionMatrixLayerChange('raw'));
+    assert.equal(props.matrixState, 'raw');
+    await act(async () => { await props.onStartAnalysis(); });
+    await act(async () => props.setMatrixState('normalized'));
+    await act(async () => { await props.onStartAnalysis(); });
+    assert.deepEqual(submissions, [['raw','automatic','raw'], ['normalized','user_override','raw']]);
+  } finally { await act(async () => root.unmount()); }
+});
+
+test('opening a completed 13-method demo fetches one index and one full response per method', async (t) => {
+  clearCachedResults('demo');
+  const ids = Array.from({length:13}, (_,i) => 'method' + i);
+  const reads = [];
+  t.mock.method(global,'fetch',async url => {
+    if (url.endsWith('/algorithms')) return json([]);
+    if (url.endsWith('/metadata')) return json({metadata:{}});
+    if (url.endsWith('/results')) {
+      reads.push(url);
+      return json({ job_id:'demo', results: ids.map(algorithm_id => ({algorithm_id,status:'Completed'})) });
+    }
+    if (url.includes('/results/')) {
+      reads.push(url);
+      return json({result:{algorithm_id:url.split('/').pop(),top_edges:[],genome_reference:{species:'human'}}});
+    }
+    return json({project:{project_id:'demo'},latest_job:{job_id:'demo',tasks:[]}});
+  });
+  let root, state;
+  function Demo() { state = useProjectDetailData({projectId:'demo',isDemoRoute:true}); return null; }
+  await act(async () => { root = create(React.createElement(Demo)); });
+  try {
+    assert.deepEqual(Object.keys(state.algorithmResults), ids);
+    assert.equal(reads.length,14);
+    assert.equal(new Set(reads).size,14);
+  } finally { await act(async () => root.unmount()); clearCachedResults('demo'); }
+});
+
+test('idle context loading yields to an explicit request and revisiting a gene selection reuses it', async t => {
+  const { useVisualizationContext } = require('../app/projects/[projectId]/_hooks/useVisualizationContext.ts');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const project = { project_id: 'views' }, metadata = {};
+  let calls = 0, state, root;
+  t.mock.method(global, 'fetch', async () => json({ revision: ++calls }));
+  function Harness({ genes }) {
+    state = useVisualizationContext('views', project, metadata, genes, true);
+    return null;
+  }
+  await act(async () => { root = create(React.createElement(Harness, { genes: [] })); });
+  assert.equal(calls, 0);
+  await act(async () => state.request());
+  assert.equal(state.context.revision, 1);
+  await act(async () => root.update(React.createElement(Harness, { genes: ['B'] })));
+  assert.equal(state.context.revision, 2);
+  await act(async () => root.update(React.createElement(Harness, { genes: [] })));
+  await act(async () => t.mock.timers.tick(3000));
+  assert.equal(state.context.revision, 1);
+  assert.equal(calls, 2);
+  await act(async () => root.unmount());
+});
+
+test('a network table windows 18351 edges and exports every sorted match', async t => {
+  const Table = require('../app/projects/[projectId]/_components/network/TablePanel.tsx').default;
+  const noop = () => {};
+  const edges = Array.from({ length: 18351 }, (_, i) => ({
+    key: String(i), source: 'Hub', target: 'G' + i, sign: 1, direction: 1,
+    score: i / 18351, count: 1, confidence: 1, supportingAlgorithms: ['A'],
+  }));
+  let root, csvBlob;
+  t.mock.method(URL, 'createObjectURL', blob => { csvBlob = blob; return 'blob:test'; });
+  t.mock.method(window.HTMLAnchorElement.prototype, 'click', noop);
+  await act(async () => { root = create(React.createElement(Table, {
+    edges, nodes: [], methodCount: 1, selectedGene: null, selectedEdgeKey: null,
+    onSelectGene: noop, onSelectEdge: noop, onHoverEdge: noop, onHide: noop, overviewContent: 'Overview',
+  })); });
+  const container = root.container;
+  await act(async () => container.querySelectorAll('[role=tab]')[1].click());
+  const visible = () => [...container.querySelectorAll('[data-key]')];
+  assert.ok(visible().length <= 33);
+  assert.equal(visible()[0].dataset.key, '18350');
+  const body = container.querySelector('.tp-body');
+  await act(async () => { body.scrollTop = edges.length * 36; body.dispatchEvent(new window.Event('scroll')); });
+  assert.equal(visible().at(-1).dataset.key, '0');
+  await act(async () => container.querySelector('.tp-foot button').click());
+  const lines = (await csvBlob.text()).split('\n');
+  assert.equal(lines.length, edges.length + 1);
+  assert.match(lines[1], /^Hub,G18350,/);
+  assert.match(lines.at(-1), /^Hub,G0,/);
+  const search = container.querySelector('input[type=search]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(search, 'G18350');
+    search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  assert.equal(visible().length, 1);
+  await act(async () => root.unmount());
+});
+
+test('threshold drafts commit once after typing, on Enter or blur, and step buttons apply immediately', async t => {
+  const Controls = require('../app/projects/[projectId]/_components/ResultsControlsSection.tsx').default;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const updates = [];
+  function Harness() {
+    const [value, setValue] = React.useState(0.5);
+    return React.createElement(Controls, {
+      completedAlgorithmIds: ['A'], selectedAlgorithmIds: ['A'],
+      onChangeSelectedAlgorithmIds() {}, evidenceThreshold: value,
+      onChangeEvidenceThreshold(next) { updates.push(next); setValue(next); },
+      confidenceThreshold: 0, consensusThreshold: 1, isConsensusView: false,
+    });
+  }
+  let root;
+  await act(async () => { root = create(React.createElement(Harness)); });
+  await act(async () => root.container.querySelector('button[aria-expanded]').click());
+  const input = root.container.querySelector('input[aria-label="Evidence"]');
+  const type = text => act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, text);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await type('8');
+  await type('85');
+  await act(async () => t.mock.timers.tick(349));
+  assert.deepEqual(updates, []);
+  await act(async () => t.mock.timers.tick(1));
+  assert.deepEqual(updates, [0.85]);
+  await type('90');
+  await act(async () => input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  await type('20');
+  await act(async () => input.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })));
+  await act(async () => root.container.querySelector('button[aria-label="Increase Evidence"]').click());
+  await act(async () => t.mock.timers.tick(500));
+  assert.deepEqual(updates, [0.85, 0.9, 0.2, 0.25]);
+  await act(async () => root.unmount());
+});
+
+test('chart marks grow once in view and stay static for exports and reduced motion', async () => {
+  const { FigureSvg } = require('../app/projects/[projectId]/_components/FigureReveal.tsx');
+  const preference = new window.EventTarget();
+  const frames = [];
+  let notify, view, cancelled = false;
+  const ref = React.createRef();
+  const render = (key, className) => React.createElement('div', { className },
+    React.createElement(FigureSvg, { ref, key }, React.createElement('rect', {
+      'data-plot-enter': 'up', height: 80,
+    })));
+  global.IntersectionObserver = class {
+    constructor(callback) { notify = height => callback([{
+      isIntersecting: height > 0, intersectionRect: { height }, boundingClientRect: { height: 100 },
+    }]); }
+    observe() {}
+    disconnect() {}
+  };
+  window.matchMedia = () => preference;
+  window.SVGElement.prototype.animate = keyframes => {
+    frames.push(keyframes);
+    return { finished: Promise.resolve(), cancel() { cancelled = true; } };
+  };
+  try {
+    await act(() => { view = create(render(1, 'grn-results')); });
+    notify(5);
+    assert.equal(frames.length, 0);
+    assert.ok(ref.current.hasAttribute('data-awaiting-view'));
+    notify(60);
+    notify(0);
+    notify(100);
+    assert.deepEqual(frames, [[{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }]]);
+    assert.equal(ref.current.cloneNode(true).firstChild.getAttribute('height'), '80');
+    preference.matches = true;
+    preference.dispatchEvent(new window.Event('change'));
+    assert.ok(cancelled);
+    await act(() => view.update(render(2, 'grn-results')));
+    assert.ok(!ref.current.hasAttribute('data-awaiting-view'));
+    preference.matches = false;
+    await act(() => view.update(render(3, '')));
+    assert.ok(!ref.current.hasAttribute('data-awaiting-view'));
+  } finally {
+    if (view) await act(() => view.unmount());
+    delete window.SVGElement.prototype.animate;
+    delete window.matchMedia;
+    delete global.IntersectionObserver;
+  }
+});
+
+test('only the active trajectory stroke is revealed from start to end', () => {
+  const { playTrajectory } = require('../app/projects/[projectId]/_components/trajectoryMotion.ts');
+  const plot = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  assert.deepEqual(playTrajectory(plot), []);
+  plot.innerHTML = '<mask id="m" data-ui=""><path /></mask><g data-plot-enter="trace"><path /></g><circle /><text />';
+  const calls = [];
+  for (const element of plot.querySelectorAll('*')) {
+    element.animate = (frames, options) => calls.push({ element, frames, options });
+  }
+  playTrajectory(plot);
+  assert.deepEqual(calls.map(call => call.element), [plot.querySelector('g'), plot.querySelector('mask path')]);
+  assert.deepEqual(calls[1].frames.map(frame => frame.strokeDashoffset), ['1', '0']);
+  assert.equal(calls[1].options.duration, 550);
+});
+
+test('a slow history refresh cannot restore a deleted project', async t => {
+  const { loadProjectHistory, writeCachedProjectHistory, readCachedProjectHistory } =
+    require('../app/projects/_lib/projectHistoryCache.ts');
+  const pending = deferred();
+  let calls = 0;
+  t.mock.method(global, 'fetch', () => ++calls === 1 ? pending.promise : Promise.resolve(json({ ok: true, projects: [] })));
+  const loading = loadProjectHistory();
+  writeCachedProjectHistory([]);
+  pending.resolve(json({ ok: true, projects: [{ id: 'deleted' }] }));
+  assert.deepEqual(await loading, []);
+  assert.deepEqual(readCachedProjectHistory(), []);
+});
+
+test('hidden tabs pause polling and refresh once when visible', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let count = 0;
+  const visibility = value => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+    document.dispatchEvent(new window.Event('visibilitychange'));
+  };
+  visibility('hidden');
+  const stop = startPolling(async () => { count++; }, 5000, true);
+  try {
+    t.mock.timers.tick(30000);
+    assert.equal(count, 0);
+    visibility('visible');
+    visibility('hidden');
+    visibility('visible');
+    assert.equal(count, 1);
+    await Promise.resolve();
+    visibility('hidden');
+    t.mock.timers.tick(30000);
+    assert.equal(count, 1);
+    visibility('visible');
+    assert.equal(count, 2);
+  } finally {
+    stop();
+    delete document.visibilityState;
+  }
+});
+
+test('stability points preserve tie order and reuse free columns', () => {
+  const { beeswarmOffsets } = require('../app/projects/[projectId]/_components/beeswarm.ts');
+  assert.deepEqual(beeswarmOffsets([12, 0, 0, 0, 12], 2.3, 10), [0, 0, 5, -5, 5]);
+  assert.deepEqual(beeswarmOffsets([], 2.3, 10), []);
+});
+
+test('blocked cookies keep a consistent temporary project ID within the page', () => {
+  const original = getClientId();
+  Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set() {} });
+  try {
+    const temporary = getClientId();
+    assert.notEqual(temporary, original);
+    assert.equal(getClientId(), temporary);
+  } finally {
+    delete document.cookie;
+  }
+  assert.equal(getClientId(), original);
 });

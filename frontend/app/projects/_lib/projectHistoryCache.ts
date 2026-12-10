@@ -6,6 +6,7 @@ const STORAGE_KEY_PREFIX = "grnscope_project_history";
 
 let memoryClientId: string | null = null;
 let memoryProjects: Project[] | null = null;
+let revision = 0;
 let inFlightRequest: Promise<Project[]> | null = null;
 
 function storageKey(clientId: string) {
@@ -37,7 +38,9 @@ export function readCachedProjectHistory(): Project[] | null {
   }
 
   try {
-    const stored = window.localStorage.getItem(storageKey(clientId));
+    // Older builds included the access identifier in a persistent cache key.
+    window.localStorage.removeItem(storageKey(clientId));
+    const stored = window.sessionStorage.getItem(storageKey(clientId));
     if (!stored) return null;
 
     const parsed = JSON.parse(stored);
@@ -56,10 +59,11 @@ export function writeCachedProjectHistory(projects: Project[]) {
 
   const clientId = getClientId();
   memoryClientId = clientId;
+  revision++;
   memoryProjects = projects;
 
   try {
-    window.localStorage.setItem(storageKey(clientId), JSON.stringify(projects));
+    window.sessionStorage.setItem(storageKey(clientId), JSON.stringify(projects));
   } catch {
     // The in-memory cache still makes client-side returns to the page instant.
   }
@@ -69,19 +73,27 @@ export function loadProjectHistory(): Promise<Project[]> {
   if (inFlightRequest) return inFlightRequest;
 
   inFlightRequest = (async () => {
-    const response = await apiFetch(`${API_BASE}/projects`);
-    if (!response.ok) {
-      throw new Error("Failed to load project history.");
-    }
+    // A create, delete or stop can finish while a refresh is in flight.
+    // Fetch again so an older snapshot cannot undo the local change.
+    for (;;) {
+      const startedAt = revision;
+      const clientId = getClientId();
+      const response = await apiFetch(`${API_BASE}/projects`);
+      if (!response.ok) {
+        throw new Error("Failed to load project history.");
+      }
 
-    const data = await response.json();
-    if (!data.ok || !Array.isArray(data.projects)) {
-      throw new Error("Invalid project history response.");
-    }
+      const data = await response.json();
+      if (!data.ok || !Array.isArray(data.projects)) {
+        throw new Error("Invalid project history response.");
+      }
 
-    const projects = data.projects.map(normalizeProject) as Project[];
-    writeCachedProjectHistory(projects);
-    return projects;
+      if (clientId !== getClientId()) throw new Error("Browser identity changed during refresh.");
+      if (revision !== startedAt) continue;
+      const projects = data.projects.map(normalizeProject) as Project[];
+      writeCachedProjectHistory(projects);
+      return projects;
+    }
   })().finally(() => {
     inFlightRequest = null;
   });
