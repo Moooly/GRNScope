@@ -6,7 +6,9 @@ import type { DragEvent, ReactNode } from "react";
 import type { ProjectAlgorithm } from "../page";
 import AlgorithmStep from "./AlgorithmStep";
 import FileNameDisplay, { formatFileNameForDisplay } from "./FileNameDisplay";
+import { modalDialog } from "../../_lib/modalDialog";
 import { MODAL_EXIT_MS } from "../../_lib/motion";
+import { useEscapeKey } from "../../_lib/useEscapeKey";
 
 const EMPTY_ALGORITHM_PARAMETER_VALUES: Record<string, unknown> = {};
 
@@ -111,7 +113,7 @@ function EditableChip({
 
   if (detecting) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-400">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-500">
         <span className="h-2 w-2 animate-pulse rounded-full bg-slate-300" aria-hidden="true" />
         {unsetLabel === "Confirm values" ? "Inspecting…" : "Detecting…"}
       </span>
@@ -132,8 +134,8 @@ function EditableChip({
         aria-expanded={open}
         className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition ${
           current
-            ? "border-slate-200 bg-white text-slate-700 hover:border-[#1b75a6]/40 hover:text-[#155f87]"
-            : "border-[#1b75a6]/50 bg-[#eef7fc] text-[#1b75a6] hover:bg-[#e2f1fa]"
+            ? "border-slate-200 bg-white text-slate-700 hover:border-brand/40 hover:text-brand-strong"
+            : "border-brand/50 bg-brand-soft text-brand hover:bg-brand-soft"
         }`}
       >
         <span className="truncate">{displayLabel ?? (current ? current.label : unsetLabel)}</span>
@@ -168,7 +170,7 @@ function EditableChip({
                   }}
                   className={`block w-full rounded-lg px-3 py-1.5 text-left text-sm font-medium transition ${
                     option.value === value
-                      ? "bg-[#eef7fc] text-[#155f87]"
+                      ? "bg-brand-soft text-brand-strong"
                       : "text-slate-700 hover:bg-slate-50"
                   }`}
                 >
@@ -553,6 +555,12 @@ export default function CreateProjectModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [cellOracleHelpTopic, handleCloseCellOracleHelp]);
 
+  // With a file chosen, only Cancel or Close discards it.
+  useEscapeKey(
+    isCreateVisible && !cellOracleHelpTopic && !hasExpressionFile,
+    handleOutsideClose,
+  );
+
   if (!isCreateVisible) {
     return null;
   }
@@ -641,24 +649,26 @@ export default function CreateProjectModal({
     >
       <div
         data-create-project-modal
+        ref={modalDialog}
         role="dialog"
         aria-modal="true"
-        aria-label="Start an analysis"
-        className={`relative flex max-h-[calc(100vh-5rem)] w-full max-w-[48rem] flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 transition-[height] duration-300 ease-out lg:p-8 ${
+        aria-label="New project"
+        className={`relative flex max-h-[calc(100vh-5rem)] w-full max-w-[48rem] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 transition-[height] duration-300 ease-out lg:p-8 ${
           isModalClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-6">
           <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-            Start an analysis
+            New project
           </h2>
+          <div className="-mr-2 -mt-1 flex shrink-0 items-center gap-1">
           <a
             href="/samples/grnscope-sample-dataset.zip"
             download
             aria-label="Download sample dataset"
             title="Download sample dataset"
-            className="-mr-1 -mt-1 inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-slate-500 transition hover:bg-[#eef7fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/20"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-brand-soft hover:text-brand max-sm:h-11"
           >
             <svg viewBox="0 0 18 18" className="h-4 w-4" fill="none" aria-hidden="true">
               <path
@@ -672,15 +682,26 @@ export default function CreateProjectModal({
             <span className="hidden sm:inline">Sample dataset</span>
             <span className="sm:hidden">Sample</span>
           </a>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 max-sm:h-11 max-sm:w-11"
+          >
+            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
+              <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
+          </div>
         </div>
 
-        <div className="mt-5 min-h-0 flex-1 scroll-pb-6 space-y-5 overflow-y-auto pb-2 pr-4 [scrollbar-gutter:stable]">
+        <div className="-mx-6 mt-5 min-h-0 flex-1 scroll-pb-6 space-y-5 overflow-y-auto px-6 pb-2 lg:-mx-8 lg:px-8">
           <div>
             {expressionFileName ? (
               <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/60">
                 <div className="relative min-h-28 px-5 py-4">
                   <div className="min-w-0">
-                    <p className="pr-36 text-xs font-semibold uppercase tracking-[0.14em] text-[#1b75a6]">
+                    <p className="pr-36 text-xs font-semibold uppercase tracking-widest text-brand">
                       Expression matrix
                       {expressionMatrixFormat === "h5ad" ? " · AnnData" : ""}
                     </p>
@@ -779,7 +800,7 @@ export default function CreateProjectModal({
                       </div>
                     ) : null}
                     {!datasetSpecies && !isSpeciesDetecting ? (
-                      <p className="mt-2 text-[11px] font-medium leading-4 text-[#1b75a6]">
+                      <p className="mt-2 text-xs font-medium leading-4 text-brand">
                         <span>
                           <span className="font-semibold">Choose a species</span>{" "}
                           to continue to analysis
@@ -788,12 +809,13 @@ export default function CreateProjectModal({
                     ) : null}
                   </div>
                   <div className="absolute right-5 top-4 flex items-center gap-3">
-                    <label className="cursor-pointer text-sm font-semibold text-[#1b75a6] transition hover:text-[#155f87]">
+                    <label className="relative cursor-pointer rounded-lg text-sm font-semibold text-brand transition hover:text-brand-strong">
                       Replace
                       <input
                         type="file"
                         accept=".csv,.h5ad,text/csv,application/x-h5ad"
-                        className="hidden"
+                        aria-label="Replace expression matrix file"
+                        className="sr-only"
                         onChange={(event) => {
                           const file = event.target.files?.[0] ?? null;
                           selectExpressionFile(file);
@@ -849,7 +871,7 @@ export default function CreateProjectModal({
                             Remove
                           </button>
                         ) : null}
-                        <label className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#1b75a6] transition hover:border-[#1b75a6]/35 hover:bg-[#f6fbfe]">
+                        <label className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-brand transition hover:border-brand/35 hover:bg-brand-tint">
                           {customTfListFileName ? "Replace" : "Choose CSV"}
                           <input
                             type="file"
@@ -868,7 +890,7 @@ export default function CreateProjectModal({
                     {isCustomTfHelpOpen ? (
                       <div
                         id="custom-tf-list-format"
-                        className="mt-3 rounded-xl border border-[#1b75a6]/15 bg-[#f7fbfd] px-3.5 py-3"
+                        className="mt-3 rounded-xl border border-brand/15 bg-brand-tint px-3.5 py-3"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <p className="max-w-md text-xs leading-5 text-slate-600">
@@ -885,7 +907,7 @@ export default function CreateProjectModal({
                               CUSTOM_TF_LIST_SAMPLE,
                             )}`}
                             download="custom_tf_list_example.csv"
-                            className="shrink-0 text-xs font-semibold text-[#1b75a6] transition hover:text-[#145b82]"
+                            className="shrink-0 text-xs font-semibold text-brand transition hover:text-brand-strong"
                           >
                             Download sample
                           </a>
@@ -897,7 +919,7 @@ export default function CreateProjectModal({
               </div>
             ) : (
               <label
-                className="relative flex min-h-40 min-w-0 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[#1b75a6]/30 bg-[#f7fbff] px-6 py-6 text-center transition hover:border-[#1b75a6]/50 hover:bg-[#f2f9fc]"
+                className="relative flex min-h-40 min-w-0 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-brand/30 bg-canvas px-6 py-6 text-center transition hover:border-brand/50 hover:bg-brand-tint"
                 onDragEnter={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -911,13 +933,14 @@ export default function CreateProjectModal({
                 <input
                   type="file"
                   accept=".csv,.h5ad,text/csv,application/x-h5ad"
-                  className="hidden"
+                  aria-label="Expression matrix file, CSV or H5AD"
+                  className="sr-only"
                   onChange={(event) => {
                     const file = event.target.files?.[0] ?? null;
                     selectExpressionFile(file);
                   }}
                 />
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#e6f2fa] text-[#1b75a6]">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand">
                   <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
                     <path
                       d="M12 15V4m0 0 4 4m-4-4-4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
@@ -936,7 +959,7 @@ export default function CreateProjectModal({
                   <span className="mt-1.5 block text-xs text-slate-500">
                     or click to browse
                     <SummaryDivider />
-                    <span className="text-slate-400">
+                    <span className="text-slate-500">
                       Rows = genes; columns = cells
                     </span>
                   </span>
@@ -950,7 +973,7 @@ export default function CreateProjectModal({
                   type="button"
                   onClick={onLoadSample}
                   disabled={isSampleLoading}
-                  className="cursor-pointer font-semibold text-[#1b75a6] transition hover:text-[#155f87] hover:underline disabled:opacity-60"
+                  className="cursor-pointer font-semibold text-brand transition hover:text-brand-strong hover:underline disabled:opacity-60"
                 >
                   {isSampleLoading ? "Loading sample data…" : "Load sample data"}
                 </button>
@@ -971,7 +994,7 @@ export default function CreateProjectModal({
                 value={projectName}
                 onChange={(event) => setProjectName(event.target.value)}
                 placeholder="Auto-filled from uploaded expression matrix"
-                className="mt-1.5 w-full border-0 border-b border-slate-200 bg-transparent px-0 py-2.5 text-sm font-medium text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#1b75a6]"
+                className="mt-1.5 w-full border-0 border-b border-slate-200 bg-transparent px-0 py-2.5 text-sm font-medium text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-500 focus:border-brand"
               />
             </label>
           ) : null}
@@ -983,7 +1006,7 @@ export default function CreateProjectModal({
                 if (isCustomizeOpen) setOpenAdvancedSection(null);
                 setIsCustomizeOpen((previous) => !previous);
               }}
-              className="inline-flex w-fit cursor-pointer items-center gap-1 py-1 text-sm font-medium text-slate-500 transition hover:text-slate-700 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
+              className="inline-flex w-fit cursor-pointer items-center gap-1 py-1 text-sm font-medium text-slate-500 transition hover:text-slate-700"
               aria-expanded={isCustomizeOpen}
               aria-controls="create-project-options"
             >
@@ -995,7 +1018,7 @@ export default function CreateProjectModal({
           {isCustomizeOpen && (
             <div
               id="create-project-options"
-              className="rounded-[1.25rem] border border-slate-200 bg-white"
+              className="rounded-2xl border border-slate-200 bg-white"
             >
               <AdvancedAccordionSection
                 title="Gene selection"
@@ -1179,12 +1202,12 @@ export default function CreateProjectModal({
                           aria-controls="confidence-run-strategy-details"
                           className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-right transition hover:bg-slate-50"
                         >
-                          <span className="hidden text-xs font-semibold text-[#1b75a6] sm:block">
+                          <span className="hidden text-xs font-semibold text-brand sm:block">
                             {confidenceRunMode === "fixed"
                               ? `${confidenceBootstrapRuns || "—"} runs`
                               : "Automatic"}
                           </span>
-                          <span className="text-slate-400" aria-hidden="true">
+                          <span className="text-slate-500" aria-hidden="true">
                             <DisclosureChevron open={isConfidenceStrategyOpen} />
                           </span>
                         </button>
@@ -1206,7 +1229,7 @@ export default function CreateProjectModal({
                                 name="confidence-run-mode"
                                 checked={confidenceRunMode === "automatic"}
                                 onChange={() => setConfidenceRunMode("automatic")}
-                                className="h-4 w-4 accent-[#1b75a6]"
+                                className="h-4 w-4 accent-brand"
                               />
                               Automatic
                             </label>
@@ -1216,7 +1239,7 @@ export default function CreateProjectModal({
                                 name="confidence-run-mode"
                                 checked={confidenceRunMode === "fixed"}
                                 onChange={() => setConfidenceRunMode("fixed")}
-                                className="h-4 w-4 accent-[#1b75a6]"
+                                className="h-4 w-4 accent-brand"
                               />
                               Fixed number
                             </label>
@@ -1290,7 +1313,7 @@ export default function CreateProjectModal({
           )}
 
           {errors.length > 0 && (
-            <div className="rounded-[1.5rem] border border-rose-200 bg-rose-50 p-5">
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5">
               <p className="text-sm font-bold text-rose-700">
                 Please fix the following:
               </p>
@@ -1303,7 +1326,7 @@ export default function CreateProjectModal({
           )}
         </div>
 
-        <div className="-mx-6 -mb-6 mt-5 flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-100 bg-white px-6 py-4 sm:rounded-b-[1.5rem] lg:-mx-8 lg:-mb-8 lg:px-8">
+        <div className="-mx-6 -mb-6 mt-5 flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-100 bg-white px-6 py-4 sm:rounded-b-2xl lg:-mx-8 lg:-mb-8 lg:px-8">
           <RememberProjectAccess />
           {/* Say why Start is unavailable, or summarize what will run. */}
           {!isSubmitting && startHint ? (
@@ -1324,7 +1347,7 @@ export default function CreateProjectModal({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+            className="cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
           >
             Cancel
           </button>
@@ -1333,7 +1356,7 @@ export default function CreateProjectModal({
             type="button"
             onClick={onStartAnalysis}
             disabled={startDisabled}
-            className="cursor-pointer rounded-full bg-[#1b75a6] px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#155f87] disabled:cursor-not-allowed disabled:opacity-60"
+            className="cursor-pointer rounded-full bg-brand px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? "Uploading dataset..." : "Start analysis"}
           </button>
@@ -1407,10 +1430,10 @@ function AdvancedAccordionSection({
 }) {
   return (
     <section
-      className={`relative border-b border-slate-200 bg-white first:rounded-t-[1.2rem] first:[&>button]:rounded-t-[1.2rem] last:rounded-b-[1.2rem] last:border-b-0 ${
+      className={`relative border-b border-slate-200 bg-white first:rounded-t-2xl first:[&>button]:rounded-t-2xl last:rounded-b-2xl last:border-b-0 ${
         open
-          ? "last:[&>div]:rounded-b-[1.2rem]"
-          : "last:[&>button]:rounded-b-[1.2rem]"
+          ? "last:[&>div]:rounded-b-2xl"
+          : "last:[&>button]:rounded-b-2xl"
       }`}
     >
       <button
@@ -1425,13 +1448,13 @@ function AdvancedAccordionSection({
       >
         <span className="min-w-0">
           <span className="block text-base font-bold text-slate-950">{title}</span>
-          <span className="mt-1 block truncate text-[13px] font-medium text-slate-500">
+          <span className="mt-1 block truncate text-dense font-medium text-slate-500">
             {summary}
           </span>
         </span>
         <span
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xl leading-none text-slate-400 transition ${
-            open ? "bg-[#f2f9fc] text-[#1b75a6]" : ""
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xl leading-none text-slate-500 transition ${
+            open ? "bg-brand-tint text-brand" : ""
           }`}
           aria-hidden="true"
         >
@@ -1522,8 +1545,8 @@ function FileDropZone({
     <label
       className={`flex min-h-24 cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-3 transition ${
         isDragActive
-          ? "border-[#1b75a6] bg-[#eaf6fc] shadow-sm"
-          : "border-[#1b75a6]/30 bg-white hover:border-[#1b75a6]/55 hover:bg-[#f7fbfd]"
+          ? "border-brand bg-brand-soft shadow-sm"
+          : "border-brand/30 bg-white hover:border-brand/55 hover:bg-brand-tint"
       }`}
       onDragEnter={(event) => {
         event.preventDefault();
@@ -1551,7 +1574,7 @@ function FileDropZone({
           event.currentTarget.value = "";
         }}
       />
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e6f2fa] text-[#1b75a6]">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
         <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden="true">
           <path
             d="M12 15V4m0 0 4 4m-4-4-4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
@@ -1610,15 +1633,15 @@ function GroundTruthInputRow({
         <span className="flex min-w-0 items-center justify-end gap-2">
           <span
             className={`max-w-56 truncate text-xs font-semibold ${
-              fileName ? "text-[#1b75a6]" : "text-slate-400"
+              fileName ? "text-brand" : "text-slate-500"
             }`}
             title={fileName || "Not provided"}
           >
             {fileName ? compactFileName : "Not provided"}
           </span>
           <span
-            className={`text-slate-400 transition ${
-              open ? "text-[#1b75a6]" : ""
+            className={`text-slate-500 transition ${
+              open ? "text-brand" : ""
             }`}
             aria-hidden="true"
           >
@@ -1720,15 +1743,15 @@ function CellOracleInputRow({
         <span className="flex min-w-0 items-center justify-end gap-2">
           <span
             className={`max-w-56 truncate text-xs font-semibold ${
-              configLabel ? "text-[#1b75a6]" : "text-slate-400"
+              configLabel ? "text-brand" : "text-slate-500"
             }`}
             title={configLabel || "Not configured"}
           >
             {configLabel || "Not configured"}
           </span>
           <span
-            className={`text-slate-400 transition ${
-              open ? "text-[#1b75a6]" : ""
+            className={`text-slate-500 transition ${
+              open ? "text-brand" : ""
             }`}
             aria-hidden="true"
           >
@@ -1756,7 +1779,7 @@ function CellOracleInputRow({
                 name="celloracle-base-grn-source"
                 checked={isBuiltInGrn}
                 onChange={() => onBaseGrnSourceChange("built-in")}
-                className="h-4 w-4 accent-[#1b75a6]"
+                className="h-4 w-4 accent-brand"
               />
               Built-in GRN
             </label>
@@ -1766,7 +1789,7 @@ function CellOracleInputRow({
                 name="celloracle-base-grn-source"
                 checked={!isBuiltInGrn}
                 onChange={() => onBaseGrnSourceChange("upload")}
-                className="h-4 w-4 accent-[#1b75a6]"
+                className="h-4 w-4 accent-brand"
               />
               Upload GRN
             </label>
@@ -1784,7 +1807,7 @@ function CellOracleInputRow({
                     : "Choose a supported dataset species above to use a built-in GRN."}
                 </span>
               </span>
-              <span className="flex items-center border-b border-slate-200 py-2 transition focus-within:border-[#1b75a6]">
+              <span className="flex items-center border-b border-slate-200 py-2 transition focus-within:border-brand">
                 <select
                   value={hasBuiltInSpecies ? cellOracleSpecies : ""}
                   disabled
@@ -1799,7 +1822,7 @@ function CellOracleInputRow({
                   ))}
                 </select>
                 <span
-                  className="-ml-5 text-sm text-slate-400"
+                  className="-ml-5 text-sm text-slate-500"
                   aria-hidden="true"
                 >
                   ▾
@@ -1808,13 +1831,13 @@ function CellOracleInputRow({
             </label>
           ) : (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-4">
-              <span className="text-xs font-medium text-slate-400">
+              <span className="text-xs font-medium text-slate-500">
                 Custom base GRN upload is not available yet.
               </span>
               <button
                 type="button"
                 disabled
-                className="cursor-not-allowed rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-400"
+                className="cursor-not-allowed rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-500"
               >
                 Coming soon
               </button>
@@ -1851,7 +1874,7 @@ function CellOracleInputRow({
               <button
                 type="button"
                 onClick={() => clusterLabelsInputRef.current?.click()}
-                className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-[#1b75a6] transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc]"
+                className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-brand transition hover:border-brand/30 hover:bg-brand-tint"
               >
                 {clusterLabelsFileName ? "Replace" : "Choose CSV"}
               </button>
@@ -2073,7 +2096,7 @@ NR5A1,0.05,0.8`}</pre>
                   value="upload"
                   checked={geneOrderingSource === "upload"}
                   onChange={() => onGeneOrderingSourceChange("upload")}
-                  className="h-4 w-4 accent-[#1b75a6]"
+                  className="h-4 w-4 accent-brand"
                 />
                 Upload gene-ordering CSV
               </label>
@@ -2089,7 +2112,7 @@ NR5A1,0.05,0.8`}</pre>
                     }
                     onGeneOrderingSourceChange("calculate");
                   }}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#1b75a6]"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
                 />
                 <span>
                   <span className="block text-sm font-medium">
@@ -2182,7 +2205,7 @@ NR5A1,0.05,0.8`}</pre>
                   />
                 </span>
                 <span
-                  className="shrink-0 text-slate-400"
+                  className="shrink-0 text-slate-500"
                   aria-hidden="true"
                 >
                   <DisclosureChevron open={isFilteringRulesOpen} />
@@ -2193,7 +2216,7 @@ NR5A1,0.05,0.8`}</pre>
             {isFilteringRulesOpen ? (
               <div
                 id="trajectory-filtering-rules"
-                className="ml-2 space-y-4 border-l-2 border-[#1b75a6]/15 bg-white/45 py-4 pl-5 pr-2"
+                className="ml-2 space-y-4 border-l-2 border-brand/15 bg-white/45 py-4 pl-5 pr-2"
               >
                 <div className="grid gap-3 sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center">
                   <span className="text-xs font-semibold text-slate-600">
@@ -2339,9 +2362,9 @@ function GeneSelectionStageRow({
             aria-label={`Enable ${title}`}
           />
           <span
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition peer-focus-visible:ring-4 peer-focus-visible:ring-[#1b75a6]/15 ${
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition peer-focus-visible:ring-4 peer-focus-visible:ring-brand/15 ${
               enabled
-                ? "border-[#1b75a6] bg-[#1b75a6]"
+                ? "border-brand bg-brand"
                 : "border-slate-300 bg-white"
             }`}
             aria-hidden="true"
@@ -2389,13 +2412,13 @@ function GeneSelectionStageRow({
         >
           <span
             className={`hidden text-xs font-semibold sm:block ${
-              enabled ? "text-[#1b75a6]" : "text-slate-400"
+              enabled ? "text-brand" : "text-slate-500"
             }`}
           >
             {enabled ? summary : "Off"}
           </span>
           <span
-            className="text-slate-400"
+            className="text-slate-500"
             aria-hidden="true"
           >
             <DisclosureChevron open={expanded} />
@@ -2452,7 +2475,7 @@ function CompactNumberField({
       aria-label={ariaLabel}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
-      className="w-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-sm font-semibold text-slate-900 outline-none transition [appearance:textfield] focus:border-[#1b75a6]/50 focus:ring-4 focus:ring-[#1b75a6]/10 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      className="w-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-sm font-semibold text-slate-900 outline-none transition [appearance:textfield] focus:border-brand/50 focus:ring-4 focus:ring-brand/10 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
     />
   );
 }
@@ -2476,7 +2499,7 @@ function CellOracleHelpButton({
       aria-label={label}
       aria-expanded={expanded}
       aria-controls={controls}
-      className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-[#1b75a6]/25 bg-[#f2f9fc] text-xs font-bold text-[#1b75a6] transition hover:border-[#1b75a6]/40 hover:bg-[#e8f5fb] focus:outline-none focus:ring-4 focus:ring-[#1b75a6]/10"
+      className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-brand/25 bg-brand-tint text-xs font-bold text-brand transition hover:border-brand/40 hover:bg-brand-soft focus:ring-4 focus:ring-brand/10"
     >
       ?
     </button>
@@ -2511,13 +2534,17 @@ function CellOracleHelpModal({
       }}
     >
       <div
-        className={`max-h-[76vh] w-full max-w-xl overflow-y-auto rounded-[1.75rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
+        ref={modalDialog}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`max-h-[76vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
           isClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
         onClick={(event) => event.stopPropagation()}
       >
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1b75a6]">
+          <p className="text-xs font-bold uppercase tracking-widest text-brand">
             {eyebrow}
           </p>
           <h3 className="mt-2 text-xl font-bold text-slate-950">{title}</h3>
@@ -2586,9 +2613,9 @@ function PreprocessingToggle({
       className="flex cursor-pointer items-center gap-3 text-left"
     >
       <span
-        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border transition ${
           enabled
-            ? "border-[#1b75a6] bg-[#1b75a6]"
+            ? "border-brand bg-brand"
             : "border-slate-300 bg-white"
         }`}
       >

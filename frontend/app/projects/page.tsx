@@ -12,6 +12,7 @@ const CreateProjectFlow = dynamic(
 );
 
 import type { GeneSelectionStage } from "./_components/CreateProjectModal";
+import GettingStarted from "../_components/GettingStarted";
 import ProjectCard, { getProjectStatusLabel } from "./_components/ProjectCard";
 import ProjectsToolbar, {
   type ProjectSortKey,
@@ -548,7 +549,7 @@ function ProjectsPageContent() {
   const showEmptyLibrary = !isLoading && visibleProjectHistory.length === 0;
 
   return (
-    <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+    <main className="min-h-screen bg-canvas text-slate-900">
       <section className="mx-auto max-w-[1180px] px-6 pb-16 pt-8 lg:px-10 lg:pb-20 lg:pt-10">
         <div className="flex items-start justify-between gap-6">
           <div className="min-w-0">
@@ -559,9 +560,9 @@ function ProjectsPageContent() {
           <button
             type="button"
             onClick={openBlankCreateFlow}
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-brand px-5 max-sm:h-11 text-sm font-bold text-white transition hover:bg-brand-strong"
           >
-            + New project
+            New project
           </button>
         </div>
 
@@ -574,7 +575,7 @@ function ProjectsPageContent() {
 
         {isLoading ? (
           <ProjectsLoadingSkeleton />
-        ) : historyError && projectHistory.length === 0 ? null : showEmptyLibrary ? (
+        ) : historyError && visibleProjectHistory.length === 0 ? null : showEmptyLibrary ? (
           <EmptyProjectsLibrary onCreate={openBlankCreateFlow} />
         ) : (
           <>
@@ -670,7 +671,7 @@ function ProjectsPageContent() {
 
 export default function ProjectsPage() {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-[#f7fbff]" />}>
+    <Suspense fallback={<main className="min-h-screen bg-canvas" />}>
       <ProjectsPageContent />
     </Suspense>
   );
@@ -678,7 +679,7 @@ export default function ProjectsPage() {
 
 function NoMatchingProjects({ onClear }: { onClear: () => void }) {
   return (
-    <div className="mt-6 rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+    <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
       <h2 className="text-lg font-bold text-slate-950">No matching projects</h2>
       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
         No projects match your current search and filters.
@@ -686,7 +687,7 @@ function NoMatchingProjects({ onClear }: { onClear: () => void }) {
       <button
         type="button"
         onClick={onClear}
-        className="mt-5 inline-flex h-10 items-center justify-center rounded-full border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+        className="mt-5 inline-flex h-10 items-center justify-center rounded-full border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
       >
         Clear filters
       </button>
@@ -696,26 +697,29 @@ function NoMatchingProjects({ onClear }: { onClear: () => void }) {
 
 function EmptyProjectsLibrary({ onCreate }: { onCreate: () => void }) {
   return (
-    <div className="mt-8 rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-      <h2 className="text-lg font-bold text-slate-950">No projects yet</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
-        Create your first project to upload an expression matrix and run GRN inference algorithms.
+    <div className="mt-6">
+      <p className="mb-4 text-sm leading-6 text-slate-600">
+        No projects yet. Here is how an analysis works:
       </p>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={onCreate}
-          className="inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
-        >
-          Create a project
-        </button>
-        <Link
-          href="/projects/demo"
-          className="inline-flex h-10 items-center rounded-full border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
-        >
-          Open the demo
-        </Link>
-      </div>
+      <GettingStarted
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={onCreate}
+              className="inline-flex h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-strong"
+            >
+              New project
+            </button>
+            <Link
+              href="/projects/demo"
+              className="inline-flex h-11 items-center rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 transition hover:border-brand/40 hover:bg-brand-tint hover:text-brand"
+            >
+              Open the demo
+            </Link>
+          </>
+        }
+      />
     </div>
   );
 }
@@ -726,7 +730,7 @@ function ProjectsLoadingSkeleton() {
       {[0, 1, 2].map((idx) => (
         <div
           key={idx}
-          className="h-[9.75rem] animate-pulse rounded-[1.1rem] border border-slate-200 bg-white p-4"
+          className="h-[9.75rem] animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
         >
           <div className="h-4 w-32 rounded-full bg-slate-100" />
           <div className="mt-3 h-3 w-24 rounded-full bg-slate-100" />

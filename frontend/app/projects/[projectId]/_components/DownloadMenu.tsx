@@ -29,7 +29,7 @@ type DownloadMenuProps = {
 };
 
 export const DOWNLOAD_BUTTON_CLASS =
-  "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-[#1b75a6]/40 hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/10 disabled:cursor-wait disabled:opacity-60";
+  "inline-flex h-9 max-sm:h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-brand/40 hover:bg-brand-soft hover:text-brand disabled:cursor-wait disabled:opacity-60";
 
 export function DownloadIcon() {
   return (
@@ -127,7 +127,7 @@ export default function DownloadMenu({
         aria-label={ariaLabel}
         title={ariaLabel}
         className={variant === "quiet"
-          ? "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold text-slate-600 transition hover:bg-[#eef7fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/25 disabled:cursor-wait disabled:opacity-60"
+          ? "inline-flex h-9 max-sm:h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold text-slate-600 transition hover:bg-brand-soft hover:text-brand disabled:cursor-wait disabled:opacity-60"
           : DOWNLOAD_BUTTON_CLASS}
       >
         {icon ?? <DownloadIcon />}
@@ -165,10 +165,10 @@ export default function DownloadMenu({
               role="menuitem"
               disabled={item.disabled}
               onClick={() => void selectItem(item)}
-              className="group flex w-full items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-left transition hover:bg-[#f2f9fc] disabled:cursor-not-allowed disabled:opacity-45"
+              className="group flex w-full items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-left transition hover:bg-brand-tint disabled:cursor-not-allowed disabled:opacity-45"
             >
               <span className="min-w-0">
-                <span className="block text-sm font-bold text-slate-900 group-hover:text-[#087ead]">
+                <span className="block text-sm font-bold text-slate-900 group-hover:text-brand">
                   {item.label}
                 </span>
                 {item.description ? (
@@ -177,7 +177,7 @@ export default function DownloadMenu({
                   </span>
                 ) : null}
               </span>
-              <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <span className="shrink-0 text-xs font-bold uppercase tracking-widest text-slate-500">
                 {item.format}
               </span>
             </button>
@@ -185,7 +185,7 @@ export default function DownloadMenu({
           {error ? (
             <p
               role="alert"
-              className="mx-1 mb-1 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700"
+              className="mx-1 mb-1 rounded-lg bg-rose-50 px-2.5 py-2 text-xs leading-4 text-rose-700"
             >
               {error}
             </p>

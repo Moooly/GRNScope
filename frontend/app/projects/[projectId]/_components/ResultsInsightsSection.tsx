@@ -24,6 +24,7 @@ import TrajectoryInsights, {
   type TrajectoryData,
 } from "./TrajectoryInsights";
 import DownloadMenu, { DOWNLOAD_BUTTON_CLASS, DownloadIcon } from "./DownloadMenu";
+import ScrollX from "./ScrollX";
 import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
 import { HELP_TRIGGER_CLASS } from "./figureTheme";
 import {
@@ -104,7 +105,7 @@ function RepeatRunStabilityHelpModal({
             <ul className="mt-2 space-y-2">
               <li className="flex gap-3">
                 <span
-                  className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-white bg-[#087ead] shadow-sm"
+                  className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-white bg-brand shadow-sm"
                   aria-hidden="true"
                 />
                 <span>
@@ -116,7 +117,7 @@ function RepeatRunStabilityHelpModal({
               </li>
               <li className="flex gap-3">
                 <span
-                  className="mt-[0.65rem] h-1 w-7 shrink-0 rounded-full bg-[#8fc4d8]"
+                  className="mt-[0.65rem] h-1 w-7 shrink-0 rounded-full bg-brand-line"
                   aria-hidden="true"
                 />
                 <span>
@@ -127,7 +128,7 @@ function RepeatRunStabilityHelpModal({
               </li>
               <li className="flex gap-3">
                 <span
-                  className="mt-1.5 inline-flex h-4 min-w-7 shrink-0 items-center justify-center rounded bg-slate-100 px-1 text-[10px] font-bold text-slate-500"
+                  className="mt-1.5 inline-flex h-4 min-w-7 shrink-0 items-center justify-center rounded bg-slate-100 px-1 text-xs font-bold text-slate-600"
                   aria-hidden="true"
                 >
                   runs
@@ -200,7 +201,7 @@ function RepeatRunStabilityHelpModal({
             </p>
           </section>
 
-          <section className="mt-5 rounded-xl border border-[#cfe5ee] bg-[#f2f9fc] p-4">
+          <section className="mt-5 rounded-xl border border-brand-line bg-brand-tint p-4">
             <h4 className="font-extrabold text-slate-900">Confidence-run strategy</h4>
             <p className="mt-2">
               We construct the network from 2 to 50 bootstrap replicates. Each replicate draws the same
@@ -425,7 +426,7 @@ function MethodAgreementHelpModal({ onClose }: { onClose: () => void }) {
             </p>
           </section>
 
-          <section className="mt-5 rounded-xl border border-[#cfe5ee] bg-[#f2f9fc] p-4">
+          <section className="mt-5 rounded-xl border border-brand-line bg-brand-tint p-4">
             <h4 className="font-extrabold text-slate-900">Top-edge selection</h4>
             <p className="mt-2">
               Within each algorithm, edges are sorted by saved rank and then by
@@ -491,8 +492,8 @@ function ComparisonSettingsMenu({
         title={`Comparison settings: ${settingsSummary}`}
         className={`inline-flex h-10 items-center gap-2 rounded-full border bg-white px-4 text-sm font-semibold transition ${
           isOpen
-            ? "border-[#1b75a6]/40 text-[#1b75a6] ring-4 ring-[#1b75a6]/[0.06]"
-            : "border-slate-200 text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+            ? "border-brand/40 text-brand ring-4 ring-brand/[0.06]"
+            : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
         }`}
       >
         <svg
@@ -572,7 +573,7 @@ function ComparisonSettingsMenu({
             />
           </div>
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-            <span className="text-xs font-medium text-slate-400">
+            <span className="text-xs font-medium text-slate-500">
               Controls this comparison
             </span>
             <button
@@ -583,7 +584,7 @@ function ComparisonSettingsMenu({
                 onMetricChange("jaccard");
                 onModeChange("topology");
               }}
-              className="text-xs font-semibold text-slate-500 transition hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:text-slate-300"
+              className="text-xs font-semibold text-slate-500 transition hover:text-brand disabled:cursor-not-allowed disabled:text-slate-300"
             >
               Restore defaults
             </button>
@@ -607,7 +608,7 @@ function SettingsSegmentGroup({
 }) {
   return (
     <div>
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">
+      <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
         {label}
       </p>
       <div
@@ -624,9 +625,9 @@ function SettingsSegmentGroup({
               role="radio"
               aria-checked={isActive}
               onClick={() => onChange(option.value)}
-              className={`min-w-0 flex-1 rounded-md px-1.5 py-1.5 text-[11px] font-semibold leading-4 transition ${
+              className={`min-w-0 flex-1 rounded-lg px-1.5 py-1.5 text-xs font-semibold leading-4 transition ${
                 isActive
-                  ? "bg-white text-[#1b75a6] shadow-sm"
+                  ? "bg-white text-brand shadow-sm"
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
@@ -952,7 +953,7 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
     for (let t = Math.ceil(yMin / step - 1e-9) * step; t <= yMax + 1e-9; t += step) ticks.push(Number(t.toFixed(2)) || 0);
     const axisY = top + plotH + 4;
     return (
-      <div ref={measure} className="min-w-0 overflow-x-auto">
+      <ScrollX measure={measure} label="Repeat-run stability figure">
           <FigureSvg
             ref={ref}
             viewBox={`0 0 ${width} ${height}`}
@@ -985,7 +986,7 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
               return (
                 <g data-plot-enter="fade" key={row.algorithmId} className="grn-stability-column">
                   <title>{`${row.algorithmId}\nmedian ρ ${stats.med.toFixed(3)} · IQR ${stats.q1.toFixed(3)}–${stats.q3.toFixed(3)}\nrange ${min.toFixed(3)}–${max.toFixed(3)}\n${row.runCount} runs · ${values.length} run pairs · ${outcome}`}</title>
-                  <rect x={cx - slot / 2} y={top} width={slot} height={plotH} fill="#087ead" fillOpacity="0" data-hl-bg="" />
+                  <rect x={cx - slot / 2} y={top} width={slot} height={plotH} fill="#1b75a6" fillOpacity="0" data-hl-bg="" />
                   <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="#eef1f4" />
                   {(() => {
                     const radius = dense ? 1.4 : 2.1;
@@ -1021,7 +1022,7 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
               );
             })}
           </FigureSvg>
-      </div>
+      </ScrollX>
     );
   },
 );
@@ -1238,7 +1239,7 @@ function MethodOutputPanel({
   const shownPage = Math.min(page, totalPages);
   const displayed = sorted.slice((shownPage - 1) * METHOD_OUTPUT_PAGE_SIZE, shownPage * METHOD_OUTPUT_PAGE_SIZE);
 
-  const percent = (value: number | null) => (value === null ? "-" : `${Math.round(value * 100)}%`);
+  const percent = (value: number | null) => (value === null ? "–" : `${Math.round(value * 100)}%`);
   const blank = (value: number | null) => (value === null ? "" : value);
   const handleDownload = () =>
     downloadCsv(`method-output-${current}.csv`, [
@@ -1248,8 +1249,8 @@ function MethodOutputPanel({
         blank(row.confidence), blank(row.selected), blank(row.runs), blank(row.directionConfidence), row.positive, row.negative, blank(row.signConfidence), blank(row.fullRank),
       ]),
     ]);
-  const pageButton = "rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-45";
-  const subLine = "mt-1 text-xs tabular-nums text-slate-400";
+  const pageButton = "rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand disabled:cursor-not-allowed disabled:opacity-45";
+  const subLine = "mt-1 text-xs tabular-nums text-slate-500";
 
   return (
     <Panel
@@ -1298,13 +1299,13 @@ function MethodOutputPanel({
         />
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white">
-        <div className="overflow-x-auto">
+      <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <ScrollX label="Ranked edges" scrollerClassName="max-h-[75vh] overflow-y-auto">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-left text-slate-600 shadow-[0_1px_0_#e2e8f0]">
               <tr>
                 {METHOD_OUTPUT_COLUMNS.map(([key, label]) => (
-                  <th key={key} className="whitespace-nowrap px-4 py-3 align-middle font-medium">
+                  <th key={key} aria-sort={sortKey === key ? (ascending ? "ascending" : "descending") : undefined} className="whitespace-nowrap px-4 py-3 align-middle font-medium">
                     <button
                       type="button"
                       onClick={() => {
@@ -1312,10 +1313,10 @@ function MethodOutputPanel({
                         if (sortKey === key) setAscending((value) => !value);
                         else { setSortKey(key); setAscending(true); }
                       }}
-                      className="group inline-flex items-center gap-2 text-left transition hover:text-[#1b75a6]"
+                      className="tap-target group inline-flex items-center gap-2 text-left transition hover:text-brand"
                     >
-                      <span className="block font-bold text-slate-800 group-hover:text-[#1b75a6]">{label}</span>
-                      {sortKey === key && <span className="text-[#1b75a6]">{ascending ? "↑" : "↓"}</span>}
+                      <span className="block font-bold text-slate-800 group-hover:text-brand">{label}</span>
+                      {sortKey === key && <span aria-hidden="true" className="text-brand">{ascending ? "↑" : "↓"}</span>}
                     </button>
                   </th>
                 ))}
@@ -1331,12 +1332,12 @@ function MethodOutputPanel({
                     <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-slate-700">{row.score.toFixed(3)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                       <div className="font-medium tabular-nums text-slate-700">{percent(row.confidence)}</div>
-                      <div className={subLine}>{row.selected === null || row.runs === null ? "-" : `${row.selected} of ${row.runs} runs`}</div>
+                      <div className={subLine}>{row.selected === null || row.runs === null ? "–" : `${row.selected} of ${row.runs} runs`}</div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-slate-700">{percent(row.directionConfidence)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                      <div className={`font-medium ${row.sign === 1 ? "text-[#0072B2]" : row.sign === -1 ? "text-[#D55E00]" : "text-slate-700"}`}>
-                        {row.sign === 1 ? "positive" : row.sign === -1 ? "negative" : row.positive > 0 ? "mixed" : "unknown"}
+                      <div className={`font-medium ${row.sign === 1 ? "text-[#0072B2]" : row.sign === -1 ? "text-[#b84d00]" : "text-slate-700"}`}>
+                        {row.sign === 1 ? "Activation" : row.sign === -1 ? "Repression" : row.positive > 0 ? "Mixed" : "Unknown"}
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-slate-700">{percent(row.signConfidence)}</td>
@@ -1351,7 +1352,7 @@ function MethodOutputPanel({
               )}
             </tbody>
           </table>
-        </div>
+        </ScrollX>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
@@ -1485,7 +1486,7 @@ function RepeatRunStabilityPanel({
         description={stabilityDescription}
         aside={
           <DownloadMenu
-            ariaLabel="Download repeat-run stability"
+            ariaLabel="Export repeat-run stability"
             items={[
               {
                 label: "Figure",
@@ -1566,6 +1567,7 @@ function AgreementView({
       }),
     [comparisonAlgorithmIds, algorithmMetaMap, mode],
   );
+  const excludesCellOracle = comparisonAlgorithmIds.length < activeAlgorithmIds.length;
   const omittedAlgorithmIds = comparisonAlgorithmIds.filter(
     (algorithmId) => !eligibleAlgorithmIds.includes(algorithmId),
   );
@@ -1858,7 +1860,9 @@ function AgreementView({
   const regulatorDirected = orderedAlgorithmIds.map((id) => algorithmMetaMap.get(id)?.directed ?? true);
   // Both cell grids start at the same x position; the agreement SVG keeps its
   // wider label gutter so method names and exported figures remain unclipped.
-  const matrixAlignmentOffset = regulatorLabelWidth(regulatorRows) - heatmapLayout.left;
+  // The matrix and the regulator figure below it share one column grid.
+  const figureLabelWidth = Math.max(regulatorLabelWidth(regulatorRows), heatmapLayout.left);
+  const matrixAlignmentOffset = figureLabelWidth - heatmapLayout.left;
   const [requestedGene, setRequestedGene] = useState<string | null>(null);
   const selectedRegulator =
     regulatorRows.find((row) => row.gene === requestedGene) ?? regulatorRows[0] ?? null;
@@ -1957,7 +1961,7 @@ function AgreementView({
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <DownloadMenu
-              ariaLabel={`Download method-agreement ${agreementDisplay}`}
+              ariaLabel={`Export method-agreement ${agreementDisplay}`}
               items={
                 agreementDisplay === "matrix"
                   ? [
@@ -2062,9 +2066,9 @@ function AgreementView({
                           : undefined
                       }
                       onClick={() => setAgreementDisplay(option.value)}
-                      className={`relative -mb-px min-h-10 border-b-2 px-0.5 pb-2 text-sm font-bold transition focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30 ${
+                      className={`relative -mb-px min-h-10 border-b-2 px-0.5 pb-2 text-sm font-bold transition ${
                         isActive
-                          ? "border-[#1b75a6] text-[#1b75a6]"
+                          ? "border-brand text-brand"
                           : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
                       }`}
                     >
@@ -2073,8 +2077,11 @@ function AgreementView({
                   );
                 })}
               </div>
-              <p className="hidden pb-2 text-xs font-semibold text-slate-400 sm:block">
+              <p className="hidden pb-2 text-xs font-semibold text-slate-600 sm:block">
                 {plural(eligibleAlgorithmIds.length, "method")}
+                {excludesCellOracle ? (
+                  <span className="font-normal text-slate-500"> · CellOracle not compared</span>
+                ) : null}
               </p>
             </div>
             <div id="method-agreement-view" role="tabpanel">
@@ -2089,11 +2096,11 @@ function AgreementView({
             >
               <div className="min-w-0">
             {shortMethodNote ? (
-              <p className="mb-3 inline-block border-l-[3px] border-[#fd8d3c] bg-[#fff7ef] px-3 py-1.5 text-[12.5px] text-slate-800">
+              <p className="mb-3 inline-block border-l-[3px] border-[#fd8d3c] bg-[#fff7ef] px-3 py-1.5 text-dense text-slate-800">
                 {shortMethodNote}
               </p>
             ) : null}
-            <div className="overflow-x-auto pb-1" style={{ marginLeft: matrixAlignmentOffset }}>
+            <ScrollX label="Method agreement matrix" stickyWidth={heatmapLayout.left} className="pb-1" style={{ marginLeft: matrixAlignmentOffset }}>
               {matrixAlgorithmIds.length > 0 ? (
                 <AgreementHeatmap
                   svgRef={heatmapSvgRef}
@@ -2110,16 +2117,19 @@ function AgreementView({
                   }}
                 />
               ) : null}
-            </div>
+            </ScrollX>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
               <p>
                 Select a cell to compare methods. Mirrored cells show the same score.
+                {excludesCellOracle
+                  ? " CellOracle is left out: it starts from a prior network, so its edges are not directly comparable."
+                  : ""}
               </p>
               <div className="flex flex-wrap items-center gap-4">
                 <div className="inline-flex items-center gap-2">
                   <span className="font-semibold text-slate-500">Order</span>
                   <div
-                    className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold"
+                    className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold"
                     role="group"
                     aria-label="Matrix method order"
                   >
@@ -2134,10 +2144,10 @@ function AgreementView({
                         type="button"
                         aria-pressed={matrixOrder === option.id}
                         onClick={() => setMatrixOrder(option.id)}
-                        className={`rounded-md px-2 py-0.5 transition ${
+                        className={`tap-target rounded-lg px-2 py-0.5 max-sm:px-3 max-sm:py-1.5 transition ${
                           matrixOrder === option.id
                             ? "bg-white text-slate-900 shadow-sm"
-                            : "text-slate-500 hover:text-slate-700"
+                            : "text-slate-600 hover:text-slate-900"
                         }`}
                       >
                         {option.label}
@@ -2151,7 +2161,7 @@ function AgreementView({
                     type="checkbox"
                     checked={showAgreementValues}
                     onChange={(event) => setShowAgreementValues(event.target.checked)}
-                    className="accent-[#1b75a6]"
+                    className="accent-brand"
                   />
                   Show values
                 </label>
@@ -2291,7 +2301,7 @@ function AgreementView({
                               type="button"
                               aria-pressed={upsetByDegree === degree}
                               onClick={() => setUpsetByDegree(degree)}
-                              className={`rounded-md px-2.5 py-1 transition ${upsetByDegree === degree ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+                              className={`rounded-lg px-2.5 py-1 transition ${upsetByDegree === degree ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
                             >
                               {degree ? "number of methods" : "size"}
                             </button>
@@ -2300,7 +2310,7 @@ function AgreementView({
                       </div>
                       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
                         <div className="min-w-0">
-                      <div className="overflow-x-auto">
+                      <ScrollX label="Method overlap figure">
                         <UpSetPlot
                           svgRef={overlapSvgRef}
                           methodOrder={orderedAlgorithmIds}
@@ -2310,7 +2320,7 @@ function AgreementView({
                           selectedKey={selectedIntersection?.key ?? null}
                           onSelect={setSelectedIntersectionKey}
                         />
-                      </div>
+                      </ScrollX>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs leading-5 text-slate-500">
                         <p>Selected group in blue. Click any bar to see its edges.</p>
                         {setIntersections.length > UPSET_INTERSECTION_LIMIT ? (
@@ -2323,7 +2333,7 @@ function AgreementView({
                                   : Math.min(setIntersections.length, upsetVisibleCount + 10),
                               )
                             }
-                            className="font-bold text-[#1b75a6] transition hover:text-[#155d86]"
+                            className="font-bold text-brand transition hover:text-brand-strong"
                           >
                             {upsetVisibleCount >= setIntersections.length
                               ? `Show top ${UPSET_INTERSECTION_LIMIT}`
@@ -2370,7 +2380,7 @@ function AgreementView({
           description={`Each cell is a gene's rank as a regulator in one method's top ${topK.toLocaleString()} edges (1 = most targets). Methods often agree more on which regulators matter than on single edges.`}
           aside={
             <DownloadMenu
-              ariaLabel="Download key regulators"
+              ariaLabel="Export key regulators"
               items={[
                 { label: "Regulator figure", format: "PNG", description: "The figure as shown, at print resolution.", onSelect: () => handleDownloadRegulators("png") },
                 { label: "Regulator figure", format: "SVG", description: "Editable vector version.", onSelect: () => handleDownloadRegulators("svg") },
@@ -2386,8 +2396,9 @@ function AgreementView({
         >
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
             <div className="min-w-0">
-              <div className="overflow-x-auto">
+              <ScrollX label="Key regulators figure" stickyWidth={figureLabelWidth}>
                 <RegulatorHeatmap
+                  labelWidth={figureLabelWidth}
                   svgRef={regulatorSvgRef}
                   methods={orderedAlgorithmIds}
                   directed={regulatorDirected}
@@ -2396,7 +2407,7 @@ function AgreementView({
                   selectedGene={selectedRegulator?.gene ?? null}
                   onSelect={setRequestedGene}
                 />
-              </div>
+              </ScrollX>
               <p className="mt-3 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
                 Darker = ranked higher; blank = no edge in that method&apos;s top {topK.toLocaleString()}. Directed methods rank genes by
                 targets, undirected ones{regulatorDirected.some((value) => !value) ? ` (${orderedAlgorithmIds.filter((_, index) => !regulatorDirected[index]).join(", ")})` : ""} by

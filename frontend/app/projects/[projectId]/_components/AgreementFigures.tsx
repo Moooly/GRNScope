@@ -158,10 +158,17 @@ export function AgreementHeatmap({
     return ` ${low} has only ${few} edge${few === 1 ? "" : "s"}${ceiling}.`;
   };
 
-  let minValue = 1;
-  for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) minValue = Math.min(minValue, similarity(order[i], order[j]));
-  const lo = Math.min(0, Math.floor(minValue * 10) / 10);
-  const scale = (v: number) => (v - lo) / (1 - lo);
+  // Colour spans the scores actually present (to the nearest 0.1), so that
+  // methods which all agree fairly well can still be told apart.
+  let minValue = 1, maxValue = -1;
+  for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) {
+    const v = similarity(order[i], order[j]);
+    minValue = Math.min(minValue, v);
+    maxValue = Math.max(maxValue, v);
+  }
+  const hi = Math.max(-0.9, Math.ceil(maxValue * 10 - 1e-9) / 10);
+  const lo = Math.min(hi - 0.1, Math.floor(minValue * 10 + 1e-9) / 10);
+  const scale = (v: number) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
 
   const valueText = (v: number) => v.toFixed(2);
 
@@ -263,11 +270,11 @@ export function AgreementHeatmap({
           }),
         )}
       </g>
-      <g aria-label={`${metricLabel} color scale: ${Number(lo.toFixed(1))} at the bottom to 1 at the top`}>
+      <g aria-label={`${metricLabel} color scale: ${lo.toFixed(1)} at the bottom to ${hi.toFixed(1)} at the top`}>
         <rect x={legendX} y={legendY} width="7" height={legendHeight} rx="3.5" fill={`url(#${gradientId})`} />
-        <text x={legendX + 15} y={legendY + 4} fontSize="11" fill={MUTED}>1</text>
-        <text x={legendX + 15} y={legendY + legendHeight} fontSize="11" fill={MUTED}>{Number(lo.toFixed(1))}</text>
-        <text transform={`translate(${legendX + 47} ${legendY + legendHeight / 2}) rotate(-90)`} fontSize="10.5" textAnchor="middle" fill={MUTED}>Higher agreement</text>
+        <text x={legendX + 15} y={legendY + 4} fontSize="11" fill={MUTED}>{hi.toFixed(1)}</text>
+        <text x={legendX + 15} y={legendY + legendHeight} fontSize="11" fill={MUTED}>{lo.toFixed(1)}</text>
+        <text transform={`translate(${legendX + 49} ${legendY + legendHeight / 2}) rotate(-90)`} fontSize="10.5" textAnchor="middle" fill={MUTED}>Higher agreement</text>
       </g>
     </FigureSvg>
   );
@@ -674,6 +681,7 @@ export function RegulatorHeatmap({
   directed,
   rows,
   topK,
+  labelWidth,
   selectedGene,
   onSelect,
   svgRef,
@@ -682,6 +690,7 @@ export function RegulatorHeatmap({
   directed: boolean[];
   rows: RegulatorRow[];
   topK: number;
+  labelWidth: number;
   selectedGene: string | null;
   onSelect: (gene: string | null) => void;
   svgRef?: Ref<SVGSVGElement>;
@@ -690,7 +699,7 @@ export function RegulatorHeatmap({
   const n = methods.length;
   const cell = heatmapCellSize(n);
   const rowH = HEATMAP_ROW_HEIGHT;
-  const nameW = regulatorLabelWidth(rows);
+  const nameW = labelWidth;
   const top = regulatorPlotTop(methods);
   const left = nameW;
   const medX = left + n * cell + 12;
@@ -861,23 +870,23 @@ export function AgreementDetailPanel({
     >
       <div className="shrink-0 border-b border-slate-100 px-5 pb-4 pt-5">
         <div className="flex items-start justify-between gap-3">
-          <p className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#087ead]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#087ead]" aria-hidden="true" />
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-brand">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
             {eyebrow}
           </p>
           {onReset ? (
-            <button type="button" onClick={onReset} className="text-[11px] font-semibold text-slate-400 transition hover:text-[#087ead]">
+            <button type="button" onClick={onReset} className="text-xs font-semibold text-slate-500 transition hover:text-brand">
               {resetLabel ?? "Reset"}
             </button>
           ) : null}
         </div>
-        <h4 className="mt-1.5 text-[17px] font-extrabold leading-snug text-slate-950 [text-wrap:balance]">{title}</h4>
+        <h4 className="mt-1.5 text-lg font-extrabold leading-snug text-slate-950 [text-wrap:balance]">{title}</h4>
         {subtitle ? <p className="mt-1 text-xs text-slate-500">{subtitle}</p> : null}
 
         <dl className="mt-4 grid divide-x divide-slate-100" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
           {stats.map((stat, index) => (
             <div key={stat.label} className={index === 0 ? "pr-3" : "px-3"}>
-              <dt className="truncate text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400" title={stat.label}>{stat.label}</dt>
+              <dt className="truncate text-xs font-semibold uppercase tracking-widest text-slate-500" title={stat.label}>{stat.label}</dt>
               <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{stat.value}</dd>
             </div>
           ))}
@@ -890,7 +899,7 @@ export function AgreementDetailPanel({
                 <span key={part.label} className={toneClass[part.tone]} style={{ width: `${(part.count / total) * 100}%` }} />
               ))}
             </div>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
               {proportion.map((part) => (
                 <span key={part.label} className="inline-flex items-center gap-1.5">
                   <span className={`h-2 w-2 rounded-[2px] ${toneClass[part.tone]}`} />
@@ -906,9 +915,9 @@ export function AgreementDetailPanel({
           <dl className="mt-4 grid gap-x-3 border-t border-dashed border-slate-200 pt-3" style={{ gridTemplateColumns: `repeat(${secondaryStats.length}, minmax(0, 1fr))` }}>
             {secondaryStats.map((stat, index) => (
               <div key={stat.label} className={index === 0 ? "pr-3" : "border-l border-slate-100 pl-3"}>
-                <dt className="truncate text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400" title={stat.label}>{stat.label}</dt>
+                <dt className="truncate text-xs font-semibold uppercase tracking-widest text-slate-500" title={stat.label}>{stat.label}</dt>
                 <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{stat.value}</dd>
-                <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{stat.note}</p>
+                <p className="mt-0.5 text-xs leading-4 text-slate-500">{stat.note}</p>
               </div>
             ))}
           </dl>
@@ -926,10 +935,10 @@ export function AgreementDetailPanel({
                 role="tab"
                 aria-selected={on}
                 onClick={() => onGroupChange(item.key)}
-                className={`-mb-px min-w-0 truncate border-b-2 py-2.5 text-xs font-bold transition ${on ? "border-slate-900 text-slate-900" : "border-transparent text-slate-400 hover:text-slate-700"}`}
+                className={`-mb-px min-w-0 truncate border-b-2 py-2.5 text-xs font-bold transition ${on ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700"}`}
                 title={item.label}
               >
-                {item.label} <span className="font-semibold tabular-nums text-slate-400">{item.rows.length}</span>
+                {item.label} <span className="font-semibold tabular-nums text-slate-500">{item.rows.length}</span>
               </button>
             );
           })}
@@ -938,14 +947,14 @@ export function AgreementDetailPanel({
 
       <div className={`max-h-[330px] min-h-[120px] overflow-y-auto overscroll-contain px-5 xl:max-h-none xl:flex-1 ${fitToFigure ? "xl:min-h-0" : ""}`}>
         {group && group.rows.length ? (
-          <table className="w-full table-fixed border-collapse text-[12.5px]">
+          <table className="w-full table-fixed border-collapse text-dense">
             <colgroup>
               <col />
               {extraHeader ? <col style={{ width: "3.75rem" }} /> : null}
               {rankHeaders.map((header) => <col key={header} style={{ width: "4.75rem" }} />)}
             </colgroup>
             <thead className="sticky top-0 bg-white">
-              <tr className="text-[10.5px] uppercase tracking-[0.08em] text-slate-400">
+              <tr className="text-xs uppercase tracking-widest text-slate-500">
                 <th className="py-2 pr-2 text-left font-semibold">{firstHeader}</th>
                 {extraHeader ? <th className="py-2 pl-2 text-center font-semibold">{extraHeader}</th> : null}
                 {rankHeaders.map((header) => (
@@ -956,7 +965,7 @@ export function AgreementDetailPanel({
             <tbody>
               {group.rows.slice(0, limit).map((row) => (
                 <tr key={row.edge} className="border-t border-slate-100">
-                  <td className={`truncate py-1.5 pr-2 text-slate-700 ${monoFirst ? "font-mono text-[12px]" : "font-semibold"}`} title={row.edge}>{row.edge}</td>
+                  <td className={`truncate py-1.5 pr-2 text-slate-700 ${monoFirst ? "font-mono text-xs" : "font-semibold"}`} title={row.edge}>{row.edge}</td>
                   {extraHeader ? (
                     <td className={`whitespace-nowrap py-1.5 pl-2 text-center tabular-nums ${row.extra?.warn ? "font-bold text-amber-700" : "text-slate-500"}`} title={row.extra?.title}>{row.extra?.text ?? "–"}</td>
                   ) : null}
@@ -968,18 +977,18 @@ export function AgreementDetailPanel({
             </tbody>
           </table>
         ) : (
-          <p className="py-8 text-center text-sm text-slate-400">No edges in this group.</p>
+          <p className="py-8 text-center text-sm text-slate-500">No edges in this group.</p>
         )}
       </div>
 
-      <div className="mt-auto flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">
+      <div className="mt-auto flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
         <span>
           {group && group.rows.length > limit
             ? `Showing ${limit} of ${group.rows.length.toLocaleString()} · ${footnote ?? "rank = position in each method's list"}`
             : (footnote ?? "Rank = position in each method's top-ranked list")}
         </span>
         {onDownload ? (
-          <button type="button" onClick={onDownload} className="shrink-0 font-bold text-[#087ead] transition hover:text-[#06688f]">
+          <button type="button" onClick={onDownload} className="tap-target shrink-0 font-bold text-brand transition hover:text-brand-strong">
             CSV
           </button>
         ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { FigureSvg } from "./FigureReveal";
+import ScrollX from "./ScrollX";
 
 /**
  * Benchmark figures in the style of BEELINE (Pratapa et al., Nature Methods
@@ -156,7 +157,7 @@ export function SummaryHeatmap({
   const rowY = (index: number) => top + index * rowH + (consensus && index === display.length - 1 ? consensusGap : 0);
 
   return (
-    <div ref={measure} className="min-w-0 overflow-x-auto">
+    <ScrollX measure={measure} label="Benchmark summary figure" stickyWidth={nameW + 4}>
     <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label="Benchmark summary heatmap">
       <rect width={W} height={H} fill="#ffffff" />
       {display.map((row, index) =>
@@ -312,7 +313,7 @@ export function SummaryHeatmap({
         );
       })}
     </FigureSvg>
-    </div>
+    </ScrollX>
   );
 }
 
@@ -349,7 +350,7 @@ export function CurveSmallMultiples({
   const yMax = kind === "pr" ? Math.min(1, Math.max(0.5, Math.ceil(Math.max(...display.flatMap((row) => row.pr.slice(1).map((p) => p.y))) * 10) / 10)) : 1;
   const series = (row: FigureRow) => (kind === "pr" ? row.pr.slice(1) : row.roc);
   return (
-    <div ref={measure} className="min-w-0 overflow-x-auto">
+    <ScrollX measure={measure} label="Benchmark curves">
       <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={kind === "pr" ? "Precision–recall curve for each method" : "ROC curve for each method"}>
         <rect width={W} height={H} fill="#ffffff" />
         {display.map((row, index) => {
@@ -402,7 +403,7 @@ export function CurveSmallMultiples({
           {kind === "pr" ? "Precision" : "True-positive rate"}
         </text>
       </FigureSvg>
-    </div>
+    </ScrollX>
   );
 }
 
@@ -438,6 +439,7 @@ export function MotifHeatmap({ rows, svgRef }: { rows: MotifRow[]; svgRef?: Ref<
   const H = Math.max(top + rows.length * rh + 12, top + 190);
   const color = (v: number) => ramp(DIVERGING, (Math.log2(Math.max(v, 1 / 8)) + 3) / 6);
   return (
+    <ScrollX label="Network motif figure" stickyWidth={nameW + 4}>
     <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label="Motif counts relative to the reference">
       <rect width={W} height={H} fill="#ffffff" />
       {cols.map(([title, sub], i) => (
@@ -485,6 +487,7 @@ export function MotifHeatmap({ rows, svgRef }: { rows: MotifRow[]; svgRef?: Ref<
       <text x={keyX + 18} y={top + 154} fontSize="11" fill={INK}>≤⅛×</text>
       <text transform={`translate(${keyX + 60} ${top + 75}) rotate(90)`} fontSize="11" textAnchor="middle" fill={INK}>vs reference</text>
     </FigureSvg>
+    </ScrollX>
   );
 }
 
@@ -548,7 +551,7 @@ export function StackedBars({
   const axisStep = axis ? ([1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((step) => axis.max / step <= 5) ?? Math.ceil(axis.max / 4)) : 0;
   const axisTicks = axis ? [...Array.from({ length: Math.floor(axis.max / axisStep) + 1 }, (_, i) => i * axisStep).filter((v) => axis.max - v >= axisStep * 0.45), axis.max] : [];
   return (
-    <div ref={measure} className="min-w-0 overflow-x-auto">
+    <ScrollX measure={measure} label={ariaLabel} stickyWidth={nameW + 4}>
     <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={ariaLabel}>
       <rect width={W} height={H} fill="#ffffff" />
       {categories.map((name, i) => {
@@ -651,7 +654,7 @@ export function StackedBars({
         </g>
       ) : null}
     </FigureSvg>
-    </div>
+    </ScrollX>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Core } from "cytoscape";
 import ProjectHeader from "./_components/ProjectHeader";
@@ -17,6 +17,8 @@ import DatasetPreprocessingSection, {
 import DatasetValidationIssuesSection from "./_components/DatasetValidationIssuesSection";
 import ResultsHubSection from "./_components/ResultsHubSection";
 import ResultsHubViewSelector, {
+  RESULTS_VIEW_LABELS,
+  resultsViewFromParam,
   type ResultsHubView,
 } from "./_components/ResultsHubViewSelector";
 import { exportNetworkFigure, type NetworkFigureContext } from "./_components/networkFigureExport";
@@ -33,7 +35,9 @@ import { coordinateMatchesReference, referenceForProject } from "./_lib/genomeCo
 import { clearCachedResults } from "./_lib/resultsCache";
 import { API_BASE } from "../../_lib/apiConfig";
 import { apiFetch } from "../../_lib/clientIdentity";
+import { modalDialog } from "../../_lib/modalDialog";
 import { MODAL_EXIT_MS } from "../../_lib/motion";
+import { useEscapeKey } from "../../_lib/useEscapeKey";
 import { startPendingProjectUpload } from "../_lib/pendingProjectUpload";
 
 import {
@@ -245,7 +249,19 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const [isStoppingProject, setIsStoppingProject] = useState(false);
   const [stopProjectError, setStopProjectError] = useState("");
   const [backgroundActionError, setBackgroundActionError] = useState("");
-  const [resultsHubView, setResultsHubView] = useState<ResultsHubView>("network");
+  // The open result view lives in the address, so it survives a refresh, can be
+  // linked to, and Back returns to the previous one.
+  const searchParams = useSearchParams();
+  const requestedView = resultsViewFromParam(searchParams.get("view")) ?? "network";
+  const setResultsHubView = useCallback((view: ResultsHubView) => {
+    const params = new URLSearchParams(window.location.search);
+    if (view === "network") params.delete("view");
+    else params.set("view", RESULTS_VIEW_LABELS[view].toLowerCase());
+    const query = params.toString();
+    const { pathname, hash, href } = window.location;
+    const next = `${pathname}${query ? `?${query}` : ""}${hash}`;
+    if (next !== href.slice(window.location.origin.length)) window.history.pushState(null, "", next);
+  }, []);
   const [trajectoryRequestedGenes, setTrajectoryRequestedGenes] = useState<string[]>([]);
   const { context: visualizationContext, loading: isVisualizationContextLoading, failed: contextFailed, request: requestContext } =
     useVisualizationContext(projectId, project, metadata, trajectoryRequestedGenes,
@@ -382,11 +398,31 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     return () => controller.abort();
   }, [cellOracleReady, projectId]);
 
+  // A linked view this project does not have opens the network instead.
+  const hasTrajectory =
+    metadata?.has_pseudotime === true ||
+    visualizationContext?.trajectory?.available === true;
+  const hasGroundTruth =
+    metadata?.has_ground_truth === true ||
+    visualizationContext?.ground_truth?.available === true;
+  const contextUnknown = !visualizationContext && !contextFailed;
+  const resultsHubView: ResultsHubView =
+    (requestedView === "perturbation" && !cellOracleReady) ||
+    (requestedView === "trajectory" && !hasTrajectory && !contextUnknown) ||
+    (requestedView === "benchmark" && !hasGroundTruth && !contextUnknown)
+      ? "network"
+      : requestedView;
+
+  const documentTitle = `${
+    project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Project")
+  } · ${RESULTS_VIEW_LABELS[resultsHubView]} | GRNScope`;
   useEffect(() => {
-    if (!cellOracleReady && resultsHubView === "perturbation") {
-      setResultsHubView("network");
-    }
-  }, [cellOracleReady, resultsHubView]);
+    const previousTitle = document.title;
+    document.title = documentTitle;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [documentTitle]);
 
   const completedTasks = useMemo(
     () => allJobTasks.filter((task) => task.status === "Completed"),
@@ -1781,6 +1817,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     if (isAlgorithmActionSubmitting || isAlgorithmActionModalClosing) return;
     finishAlgorithmActionModal();
   };
+  useEscapeKey(Boolean(pendingAlgorithmAction), closeAlgorithmActionModal);
 
   const confirmAlgorithmAction = async () => {
     if (!pendingAlgorithmAction || !latestJob || !projectId) return;
@@ -2068,12 +2105,12 @@ useEffect(() => {
   const handleOpenPerturbation = useCallback((gene: string) => {
     setPerturbationEntryGene(gene);
     setResultsHubView("perturbation");
-  }, []);
+  }, [setResultsHubView]);
 
   const renderResultsControls = () => (
-    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
-      <label className="relative block w-full sm:w-[185px] lg:w-[205px]">
-        <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400" aria-hidden="true">
+    <div className="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
+      <label className="relative block min-w-0 max-sm:flex-1 sm:w-[185px] lg:w-[205px]">
+        <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-500" aria-hidden="true">
           <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none">
             <circle cx="8.5" cy="8.5" r="5.25" stroke="currentColor" strokeWidth="1.8" />
             <path d="m12.4 12.4 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -2084,14 +2121,14 @@ useEffect(() => {
           onChange={(event) => setTableSearch(event.target.value)}
           placeholder="Search genes"
           aria-label="Search genes"
-          className="h-9 w-full min-w-0 rounded-full border border-slate-200 bg-white pl-9 pr-7 text-[13px] font-semibold text-slate-700 outline-none transition placeholder:font-medium placeholder:text-slate-400 hover:border-[#1b75a6]/30 focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
+          className="h-9 w-full min-w-0 rounded-full border border-slate-200 bg-white max-sm:h-11 max-sm:text-base max-sm:pr-2 pl-9 pr-7 text-dense font-semibold text-slate-700 outline-none transition placeholder:font-medium placeholder:text-slate-500 hover:border-brand/30 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
         />
         {tableSearch ? (
           <button
             type="button"
             onClick={() => setTableSearch("")}
             aria-label="Clear gene search"
-            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" aria-hidden="true">
               <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
@@ -2160,20 +2197,20 @@ useEffect(() => {
 
   if (error) {
     return (
-      <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+      <main className="min-h-screen bg-canvas text-slate-900">
         <section className="mx-auto max-w-[1180px] px-6 py-10 lg:px-10">
           <Link
             href="/projects"
-            className="inline-flex rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+            className="inline-flex rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
           >
             Back to projects
           </Link>
-          <div className="mt-8 rounded-[1.5rem] border border-rose-200 bg-rose-50 p-6 shadow-sm">
+          <div className="mt-8 rounded-2xl border border-rose-200 bg-rose-50 p-6 shadow-sm">
             <p className="text-rose-700">{error}</p>
             <button
               type="button"
               onClick={reload}
-              className="mt-4 inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
+              className="mt-4 inline-flex h-10 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-strong"
             >
               Try again
             </button>
@@ -2185,10 +2222,10 @@ useEffect(() => {
 
   if (isLoadingProject && !project) {
     return (
-      <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+      <main className="min-h-screen bg-canvas text-slate-900">
         <section className="mx-auto flex max-w-[1180px] flex-col items-center justify-center px-6 py-32 lg:px-10">
           <span
-            className="h-9 w-9 animate-spin rounded-full border-[3px] border-slate-200 border-t-[#1b75a6]"
+            className="h-9 w-9 animate-spin rounded-full border-[3px] border-slate-200 border-t-brand"
             aria-hidden="true"
           />
           <p className="mt-4 text-sm font-semibold text-slate-500">Loading project…</p>
@@ -2341,7 +2378,7 @@ useEffect(() => {
         };
 
   return (
-    <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+    <main className="min-h-screen bg-canvas text-slate-900">
       {backgroundActionError ? (
         <div
           role="alert"
@@ -2358,7 +2395,7 @@ useEffect(() => {
           </button>
         </div>
       ) : null}
-      <section className="relative overflow-x-clip overflow-y-visible bg-[#f7fbff]">
+      <section className="relative overflow-x-clip overflow-y-visible bg-canvas">
         {/* Every results view uses the full page width, matching the network
           * view (figure and table side by side). */}
         <div className="relative mx-auto max-w-[2400px] px-5 pb-8 pt-5 sm:px-6 lg:px-10 lg:pt-6">
@@ -2513,7 +2550,7 @@ useEffect(() => {
           />
 
           <div ref={resultTabsRef} className="scroll-mt-[var(--grnscope-header-height)]" aria-hidden="true" />
-          <div className="grn-enter grn-enter-3 top-[var(--grnscope-header-height)] z-[45] -mx-5 mt-3 sm:sticky border-b border-[#213f54]/15 bg-[#f7fbff]/92 px-5 pt-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+          <div className="grn-enter grn-enter-3 top-[var(--grnscope-header-height)] z-[45] -mx-5 mt-3 sm:sticky border-b border-ink/15 bg-canvas/92 px-5 pt-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
             <ResultsHubViewSelector
               view={resultsHubView}
               onChange={view => {
@@ -2532,18 +2569,12 @@ useEffect(() => {
               }}
               cellOracleReady={cellOracleReady}
               cellOracleStatus={cellOracleTask?.status}
-              hasTrajectory={
-                metadata?.has_pseudotime === true ||
-                visualizationContext?.trajectory?.available === true
-              }
-              hasGroundTruth={
-                metadata?.has_ground_truth === true ||
-                visualizationContext?.ground_truth?.available === true
-              }
+              hasTrajectory={hasTrajectory}
+              hasGroundTruth={hasGroundTruth}
             />
           </div>
 
-          <ResultsHubSection>
+          <ResultsHubSection view={resultsHubView}>
             {contextFailed && (resultsHubView === "trajectory" || resultsHubView === "benchmark") &&
               <p role="alert">Could not load view data. <button className="underline" onClick={requestContext}>Try again</button></p>}
                 {resultsHubView === "perturbation" && projectId ? (
@@ -2556,10 +2587,10 @@ useEffect(() => {
                 ) : (
                   <>
                 {isPreparingFinishedResults && (
-                  <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5">
                     <div className="flex flex-wrap items-center gap-3">
                       <span
-                        className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-slate-200 border-t-[#1b75a6]"
+                        className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-slate-200 border-t-brand"
                         aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1">
@@ -2581,7 +2612,7 @@ useEffect(() => {
                 loadedCompletedAlgorithmCount > 0 &&
                 !isPreparingFinishedResults ? (
                   <div
-                    className="rounded-[1.5rem] border border-amber-200 bg-amber-50 p-5"
+                    className="rounded-2xl border border-amber-200 bg-amber-50 p-5"
                     role="alert"
                   >
                     <div className="flex flex-wrap items-center gap-3">
@@ -2605,7 +2636,7 @@ useEffect(() => {
                 ) : null}
 
                 {isPreparingFinishedResults ? null : resultsAvailabilityNotice ? (
-                  <div className="rounded-[1.5rem] border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
                     <p className="text-lg font-bold text-slate-950">{resultsAvailabilityNotice.title}</p>
                     <p className="mt-3 text-sm leading-6 text-slate-600">
                       {resultsAvailabilityNotice.description}
@@ -2614,7 +2645,7 @@ useEffect(() => {
                       <button
                         type="button"
                         onClick={reload}
-                        className="mt-5 inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
+                        className="mt-5 inline-flex h-10 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-strong"
                       >
                         Try again
                       </button>
@@ -2641,9 +2672,9 @@ useEffect(() => {
                       projectId={projectId ?? ""}
                       selectedAlgorithmIds={activeAlgorithmIds}
                       scopeLabel={availableResultScopes.find(scope => scope.id === selectedResultScopeId)?.label ?? selectedResultScopeId}
-                      filterSummary={`Evidence ≥ ${evidenceThreshold.toFixed(2)}; confidence ≥ ${Math.round(confidenceThreshold * 100)}%; direction confidence ≥ ${Math.round(directionConfidenceThreshold * 100)}%; sign confidence ≥ ${Math.round(signConfidenceThreshold * 100)}%; support ≥ ${consensusThreshold}`}
+                      filterSummary={`Evidence ≥ ${Math.round(evidenceThreshold * 100)}%; confidence ≥ ${Math.round(confidenceThreshold * 100)}%; direction confidence ≥ ${Math.round(directionConfidenceThreshold * 100)}%; sign confidence ≥ ${Math.round(signConfidenceThreshold * 100)}%; support ≥ ${consensusThreshold}`}
                       filterChips={<>
-                        {evidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setEvidenceThreshold(0); }}>Evidence ≥ {evidenceThreshold.toFixed(2)} ×</button>}
+                        {evidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setEvidenceThreshold(0); }}>Evidence ≥ {Math.round(evidenceThreshold * 100)}% ×</button>}
                         {confidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setConfidenceThreshold(0); }}>Confidence ≥ {Math.round(confidenceThreshold * 100)}% ×</button>}
                         {directionConfidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setDirectionConfidenceThreshold(0); }}>Direction ≥ {Math.round(directionConfidenceThreshold * 100)}% ×</button>}
                         {signConfidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setSignConfidenceThreshold(0); }}>Sign confidence ≥ {Math.round(signConfidenceThreshold * 100)}% ×</button>}
@@ -2695,12 +2726,16 @@ useEffect(() => {
               onClick={closeAlgorithmActionModal}
             >
               <div
-                className={`w-full max-w-md rounded-[1.75rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
+                ref={modalDialog}
+                role="dialog"
+                aria-modal="true"
+                aria-label={pendingAlgorithmAction.type === "stop" ? "Stop algorithm" : "Run algorithm again"}
+                className={`w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
                   isAlgorithmActionModalClosing ? "animate-modal-panel-out" : "animate-modal-panel"
                 }`}
                 onClick={(event) => event.stopPropagation()}
               >
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#1b75a6]">
+                <p className="text-xs font-bold uppercase tracking-widest text-brand">
                   {pendingAlgorithmAction.type === "stop" ? "Stop algorithm" : "Run again"}
                 </p>
                 <h3 className="mt-3 text-2xl font-bold tracking-tight text-slate-950">
@@ -2739,7 +2774,7 @@ useEffect(() => {
                     className={`rounded-full px-4 py-2 text-sm font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${
                       pendingAlgorithmAction.type === "stop"
                         ? "bg-rose-600 hover:bg-rose-700"
-                        : "bg-[#1b75a6] hover:bg-[#155f87]"
+                        : "bg-brand hover:bg-brand-strong"
                     }`}
                   >
                     {isAlgorithmActionSubmitting

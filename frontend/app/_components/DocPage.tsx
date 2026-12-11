@@ -4,11 +4,11 @@ import { DocumentNavigation } from "./ProjectAccessPreferences";
 /** Plain reading page: Help, About and Privacy. */
 export default function DocPage({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <main className="min-h-[calc(100vh-var(--grnscope-header-height))] bg-[#f7fbff] text-slate-700">
+    <main className="min-h-[calc(100vh-var(--grnscope-header-height))] bg-canvas text-slate-700">
       <div className="mx-auto max-w-3xl px-6 pb-20 pt-4 leading-7 lg:pt-6">
         <DocumentNavigation />
         <h1 className="text-4xl font-bold tracking-tight text-slate-950">{title}</h1>
-        {intro ? <p className="mt-4 text-[1.05rem] leading-8">{intro}</p> : null}
+        {intro ? <p className="mt-4 text-base leading-8">{intro}</p> : null}
         {children}
       </div>
     </main>
@@ -45,4 +45,4 @@ export function DocTable({ head, rows }: { head: string[]; rows: ReactNode[][] }
   );
 }
 
-export const docLink = "font-semibold text-[#1b75a6] underline-offset-4 hover:underline";
+export const docLink = "font-semibold text-brand underline-offset-4 hover:underline";

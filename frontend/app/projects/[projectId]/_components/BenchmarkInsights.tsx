@@ -304,7 +304,7 @@ function BenchmarkSummaryHelpModal({
             </p>
           </section>
           <section className="mt-5 border-t border-slate-100 pt-5">
-            <h4 className="font-extrabold text-slate-900">Reading and downloading the summary</h4>
+            <h4 className="font-extrabold text-slate-900">Reading and exporting the summary</h4>
             <p className="mt-2">
               Methods are ranked by their mean rank over AUPRC ratio, early precision ratio
               and AUROC (the bar on the left). In each column, circle size and shade compare
@@ -413,7 +413,7 @@ function CurvePerformanceHelpModal({
           </section>
 
           <section className="mt-5 border-t border-slate-100 pt-5">
-            <h4 className="font-extrabold text-slate-900">Interaction and downloads</h4>
+            <h4 className="font-extrabold text-slate-900">Interaction and exports</h4>
             <p className="mt-2">
               Each small panel shows one method in black (the consensus in blue) with every
               other method in light grey behind it, so each curve can be read on its own and
@@ -511,7 +511,7 @@ function AdditionalBenchmarkHelpModal({
                   ].map(([label, value]) => (
                     <div key={String(label)} className="rounded-xl border border-sky-100 bg-sky-50/60 p-3">
                       <p className="text-lg font-extrabold tabular-nums text-slate-900">{value}</p>
-                      <p className="text-[11px] font-semibold text-slate-500">{label}</p>
+                      <p className="text-xs font-semibold text-slate-500">{label}</p>
                     </div>
                   ))}
                 </div>
@@ -570,7 +570,7 @@ function AdditionalBenchmarkHelpModal({
               </section>
 
               <section className="mt-5 border-t border-slate-100 pt-5">
-                <h4 className="font-extrabold text-slate-900">Reading and downloading the bars</h4>
+                <h4 className="font-extrabold text-slate-900">Reading and exporting the bars</h4>
                 <p className="mt-2">
                   Each bar is normalized to 100% of that method&apos;s selected predictions;
                   segment width is its share of the bar, from exact reference edges (black)
@@ -1056,7 +1056,7 @@ export default function BenchmarkInsights({
       direction: directionSvgRef,
     };
     const svg = refs[key].current;
-    if (!svg) throw new Error("The figure is not available to download.");
+    if (!svg) throw new Error("The figure is not available to export.");
     if (format === "svg") downloadSvg(svg, `${filename}.svg`);
     else await downloadSvgPng(svg, `${filename}.png`, 3);
   };
@@ -1128,7 +1128,7 @@ export default function BenchmarkInsights({
         description="How well each method recovers the uploaded reference network, ranked; values no better than random are grey."
         aside={
           <DownloadMenu
-            ariaLabel="Download benchmark summary"
+            ariaLabel="Export benchmark summary"
             items={[
               ...figureItems("summary", "benchmark-summary"),
               {
@@ -1259,14 +1259,14 @@ export default function BenchmarkInsights({
                   type="button"
                   aria-pressed={curveKind === kind}
                   onClick={() => setCurveKind(kind)}
-                  className={`rounded-md px-3 py-1.5 transition ${curveKind === kind ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+                  className={`tap-target rounded-lg px-3 py-1.5 transition ${curveKind === kind ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
                 >
                   {kind === "pr" ? "Precision–recall" : "ROC"}
                 </button>
               ))}
             </div>
             <DownloadMenu
-              ariaLabel="Download precision-recall and ROC curves"
+              ariaLabel="Export precision-recall and ROC curves"
               items={[
                 ...figureItems("curve", curveKind === "pr" ? "precision-recall-curves" : "roc-curves"),
                 {
@@ -1302,7 +1302,7 @@ export default function BenchmarkInsights({
                 {helpButton(() => setAdditionalBenchmarkHelp("motif"), "How to read motif counts", "additional-benchmark-help-title")}
               </div>
               <DownloadMenu
-                ariaLabel="Download motif counts"
+                ariaLabel="Export motif counts"
                 items={[
                   ...figureItems("motif", "motif-counts"),
                   {
@@ -1322,7 +1322,7 @@ export default function BenchmarkInsights({
                 ]}
               />
             </div>
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 min-w-0">
               <MotifHeatmap
                 svgRef={motifSvgRef}
                 rows={byAuprc.map((row) => ({
@@ -1342,7 +1342,7 @@ export default function BenchmarkInsights({
                 <h3 className="text-lg font-extrabold text-slate-950">Direction and sign of recovered edges</h3>
               </div>
               <DownloadMenu
-                ariaLabel="Download direction and sign"
+                ariaLabel="Export direction and sign"
                 items={[
                   ...figureItems("direction", "direction-and-sign"),
                   {
@@ -1364,7 +1364,7 @@ export default function BenchmarkInsights({
                 ]}
               />
             </div>
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 min-w-0">
               <StackedBars
                 svgRef={directionSvgRef}
                 ariaLabel="Direction and sign of predicted edges on reference gene pairs"
@@ -1392,7 +1392,7 @@ export default function BenchmarkInsights({
                 {helpButton(() => setAdditionalBenchmarkHelp("path"), "How to read top-prediction paths", "additional-benchmark-help-title")}
               </div>
               <DownloadMenu
-                ariaLabel="Download top-prediction path context"
+                ariaLabel="Export top-prediction path context"
                 items={[
                   ...figureItems("path", "top-prediction-path-context"),
                   {
@@ -1420,7 +1420,7 @@ export default function BenchmarkInsights({
               Each method&apos;s {`top ${benchmark.eligibleReferenceEdges} predictions`}: exact reference edges, and for wrong ones the length of the
               shortest reference path between the two genes (short paths are near misses).
             </p>
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 min-w-0">
               <StackedBars
                 svgRef={pathSvgRef}
                 ariaLabel="Top predictions by distance in the reference network"

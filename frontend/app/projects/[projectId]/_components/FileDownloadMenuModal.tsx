@@ -32,7 +32,7 @@ type Props = { projectId?: string; apiBase: string; outputData: ProjectDownloadD
 function Checkbox({ mixed, ...props }: InputHTMLAttributes<HTMLInputElement> & { mixed?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (ref.current) ref.current.indeterminate = !!mixed; }, [mixed]);
-  return <input {...props} ref={ref} type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[#1b75a6] disabled:cursor-not-allowed" />;
+  return <input {...props} ref={ref} type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand disabled:cursor-not-allowed" />;
 }
 const DOWNLOAD_ROW_CLASS = "flex min-h-12 items-center gap-3 rounded-lg px-1 py-3 hover:bg-slate-50";
 const DOWNLOAD_LABEL_CLASS = "text-sm font-semibold leading-5";
@@ -131,7 +131,7 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData, 
       id: file.id, label: file.label, group: "perturbations" as const,
       build: async (_format: "svg" | "png", signal: AbortSignal) => {
         const response = await apiFetch(`${apiBase}/projects/${projectId}/${file.url}`, { signal });
-        if (!response.ok) throw new Error(`${file.label} is no longer available. Reopen Download to refresh the list.`);
+        if (!response.ok) throw new Error(`${file.label} is no longer available. Reopen Export to refresh the list.`);
         return [{ filename: file.path, blob: await response.blob() }];
       },
     }))];
@@ -165,7 +165,7 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData, 
       downloadBlob(blob, inventory.filename.replace(/_data\.zip$/, "_project.zip"));
       setOpen(false); triggerRef.current?.focus();
     } catch (caught) {
-      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "Download failed. Please try again.");
+      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "Export failed. Please try again.");
     } finally {
       if (!controller.signal.aborted) { setDownloading(false); setProgress(""); }
       if (requestRef.current === controller) requestRef.current = null;
@@ -173,13 +173,13 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData, 
   };
 
   return <div ref={rootRef} className="relative shrink-0">
-    <button ref={triggerRef} type="button" disabled={!projectId || downloading} aria-label="Export project files" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} onClick={openPanel} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-[#1b75a6]/35 hover:bg-[#eef6fb]/60 hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 disabled:opacity-60"><DownloadIcon />Export project</button>
+    <button ref={triggerRef} type="button" disabled={!projectId || downloading} aria-label="Export project files" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} onClick={openPanel} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-brand/35 hover:bg-brand-soft/60 hover:text-brand disabled:opacity-60"><DownloadIcon />Export project</button>
     {open && <>
       {session && !session.loading && <ProjectOutputExports insights={session.insights} networkEdges={session.filteredRows} onChange={receiveOutputs} onReady={markReady} />}
-      <div ref={panelRef} tabIndex={-1} id={panelId} role="dialog" aria-label="Download project" aria-busy={loading || downloading} style={placement} className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl shadow-slate-900/15">
-        <h3 className="mb-3 shrink-0 py-1 text-base font-bold">Download project</h3>
+      <div ref={panelRef} tabIndex={-1} id={panelId} role="dialog" aria-label="Export project" aria-busy={loading || downloading} style={placement} className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl shadow-slate-900/15">
+        <h3 className="mb-3 shrink-0 py-1 text-base font-bold">Export project</h3>
         {loading ? <p role="status" className="py-4 text-sm text-slate-500">Checking project files…</p> : inventory && <>
-          <label className={`${DOWNLOAD_ROW_CLASS} ${inputsAvailable ? "cursor-pointer" : "text-slate-400"}`}>
+          <label className={`${DOWNLOAD_ROW_CLASS} ${inputsAvailable ? "cursor-pointer" : "text-slate-500"}`}>
             <Checkbox aria-label="Inputs" checked={inputsSelected && inputsAvailable} disabled={!inputsAvailable || downloading} onChange={event => setInputsSelected(event.target.checked)} />
             <span className={DOWNLOAD_LABEL_CLASS}>Inputs</span>
           </label>
@@ -194,7 +194,7 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData, 
             <button type="button" aria-label={`${outputsExpanded ? "Collapse" : "Expand"} analysis outputs`}
               aria-expanded={outputsExpanded} aria-controls={`${panelId}-outputs`}
               disabled={!outputReady || downloading || !outputs.length} onClick={() => setOutputsExpanded(current => !current)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 disabled:opacity-50">
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-50">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
                 className={`h-4 w-4 ${outputsExpanded ? "rotate-90" : ""}`}>
                 <path d="m9 6 6 6-6 6" />
@@ -210,8 +210,8 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData, 
           Could not load visualization data. <button type="button" className="underline" onClick={onRequestContext}>Try again</button>
         </p>}
         {(error || outputError) && <p role="alert" className="mt-3 text-sm text-rose-700">{error || outputError}</p>}
-        {(error || outputError) && !downloading && <button type="button" onClick={() => setRefresh(current => current + 1)} className="mt-2 text-xs font-semibold text-[#1b75a6]">Refresh available files</button>}
-        <button type="button" disabled={loading || downloading || !inventory || !hasSelection || (!!selectedOutputs.length && !outputReady)} onClick={() => void download()} className="mt-4 inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#1b75a6] px-4 py-3 text-sm font-bold text-white hover:bg-[#155f87] disabled:cursor-not-allowed disabled:opacity-50"><DownloadIcon />{downloading ? "Preparing ZIP…" : "Download ZIP"}</button>
+        {(error || outputError) && !downloading && <button type="button" onClick={() => setRefresh(current => current + 1)} className="mt-2 text-xs font-semibold text-brand">Refresh available files</button>}
+        <button type="button" disabled={loading || downloading || !inventory || !hasSelection || (!!selectedOutputs.length && !outputReady)} onClick={() => void download()} className="mt-4 inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-4 py-3 text-sm font-bold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50"><DownloadIcon />{downloading ? "Preparing ZIP…" : "Export ZIP"}</button>
         {downloading && <p role="status" className="mt-2 text-xs text-slate-500">{progress}</p>}
       </div>
     </>}

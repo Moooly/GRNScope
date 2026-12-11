@@ -44,7 +44,7 @@ export default function ViewJumpBar({
               <span key={item.id} className="inline-flex items-center">
                 {index > 0 ? (
                   <span
-                    className="mx-1.5 text-slate-300 select-none"
+                    className="mx-1.5 text-slate-400 select-none max-sm:hidden"
                     aria-hidden="true"
                   >
                     ·
@@ -52,10 +52,10 @@ export default function ViewJumpBar({
                 ) : null}
                 <a
                   href={`#${item.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[12.5px] font-semibold text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
+                  className="tap-target inline-flex items-center gap-1.5 rounded-lg max-sm:min-h-9 px-1.5 py-0.5 text-dense font-semibold text-slate-600 transition hover:bg-brand-soft hover:text-brand"
                 >
                   {item.badge ? (
-                    <span className="text-[10.5px] font-bold text-slate-400">
+                    <span className="text-xs font-bold text-slate-500">
                       {item.badge}
                     </span>
                   ) : null}
@@ -66,14 +66,14 @@ export default function ViewJumpBar({
           </nav>
         ) : null}
         {meta ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
             {items.length > 0 ? (
               <span className="hidden h-3.5 w-px bg-slate-200 md:inline-block" aria-hidden="true" />
             ) : null}
             {meta}
           </div>
         ) : !items.length && summary ? (
-          <p className="text-[12.5px] leading-5 text-slate-500">{summary}</p>
+          <p className="text-dense leading-5 text-slate-500">{summary}</p>
         ) : null}
       </div>
 

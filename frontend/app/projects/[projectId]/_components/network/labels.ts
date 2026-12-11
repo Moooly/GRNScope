@@ -2,14 +2,18 @@ import type { Core, NodeSingular } from "cytoscape";
 
 export type Rect = { x1: number; x2: number; y1: number; y2: number };
 export type LabelCandidate = { id: string; x: number; y: number; radius: number; width: number; height: number; priority: number; degree: number };
-type Placement = { rect: Rect; side: "center" };
+export type LabelSide = "center" | "right" | "left" | "bottom" | "top";
+type Placement = { rect: Rect; side: LabelSide };
+/** Clear space between a circle's rim and a name beside it, in screen px. */
+export const LABEL_GAP = 3;
 export const labelsOverlap = (a: Rect, b: Rect) => a.x1 < b.x2 + 4 && b.x1 < a.x2 + 4 && a.y1 < b.y2 + 3 && b.y1 < a.y2 + 3;
 
-/** Names sit centred inside their node and may overflow its rim. Placement
- * only decides *which* names are shown: a name is dropped rather than printed
- * over another name or across another gene's disc. With `always`, every name
- * in the budget is shown (small networks, where each gene must be named). */
-export function planLabels(candidates: LabelCandidate[], width: number, height: number, budget: number, reserved: Rect[] = [], always = false): Map<string, Placement> {
+/** A name that fits inside its circle sits there; any other goes beside the
+ * circle, on the side where it covers the fewest links, genes and names. In a
+ * crowded network a name with no clear side is dropped rather than printed
+ * over another name or gene. With `always`, every name in the budget is shown
+ * on its best side (small networks, where each gene must be named). */
+export function planLabels(candidates: LabelCandidate[], width: number, height: number, budget: number, reserved: Rect[] = [], always = false, links: Segment[] = []): Map<string, Placement> {
   const placed = new Map<string, Placement>();
   const grid = new Map<string, LabelCandidate[]>();
   let maxRadius = 0;
@@ -34,13 +38,30 @@ export function planLabels(candidates: LabelCandidate[], width: number, height: 
   for (const n of ordered) {
     if (placed.size >= budget) break;
     if (n.x < 0 || n.x > width || n.y < 0 || n.y > height) continue;
-    const rect = { x1: n.x-n.width/2, x2: n.x+n.width/2, y1: n.y-n.height/2, y2: n.y+n.height/2 };
-    const fits = always || (!reserved.some(other => labelsOverlap(rect,other))
-      && ![...placed.values()].some(p => labelsOverlap(rect, p.rect))
-      && (n.priority >= 5 || !touchesNode(rect,n.id)));  // a pinned name may cross a disc, never another name
-    if (fits) placed.set(n.id, { side: "center", rect });
+    let best: (Placement & { cost: number }) | null = null;
+    const spots = n.width <= n.radius * 1.9 ? (["center"] as const) : (["right", "left", "bottom", "top"] as const);
+    for (const [order, side] of spots.entries()) {
+      const rect = sideRect(n, side);
+      const overReserved = reserved.some(other => labelsOverlap(rect, other));
+      const overName = [...placed.values()].some(p => labelsOverlap(rect, p.rect));
+      const overGene = touchesNode(rect, n.id);
+      // A pinned name may cross a circle, never another name.
+      if (!always && (overReserved || overName || (overGene && n.priority < 5))) continue;
+      const outside = Math.max(0, -rect.x1) + Math.max(0, rect.x2 - width) + Math.max(0, -rect.y1) + Math.max(0, rect.y2 - height);
+      const covered = links.reduce((sum, s) => sum + lengthInside(s, rect.x1, rect.y1, n.width, n.height), 0);
+      const cost = (overName ? 1000 : 0) + (overGene ? 400 : 0) + (overReserved ? 300 : 0) + outside * 4 + covered + order * 2;
+      if (!best || cost < best.cost) best = { rect, side, cost };
+    }
+    if (best) placed.set(n.id, { side: best.side, rect: best.rect });
   }
   return placed;
+}
+
+function sideRect(n: LabelCandidate, side: LabelSide): Rect {
+  const reach = n.radius + LABEL_GAP;
+  const cx = side === "right" ? n.x + reach + n.width / 2 : side === "left" ? n.x - reach - n.width / 2 : n.x;
+  const cy = side === "bottom" ? n.y + reach + n.height / 2 : side === "top" ? n.y - reach - n.height / 2 : n.y;
+  return { x1: cx - n.width / 2, x2: cx + n.width / 2, y1: cy - n.height / 2, y2: cy + n.height / 2 };
 }
 
 export function applyLabelBudget(cy: Core) {
@@ -70,10 +91,26 @@ export function applyLabelBudget(cy: Core) {
     const rect=element.getBoundingClientRect();
     return { x1: rect.left-bounds.left, x2: rect.right-bounds.left, y1: rect.top-bounds.top, y2: rect.bottom-bounds.top };
   }) : [];
-  const placements = planLabels(candidates, cy.width(), cy.height(), budget, reserved, always);
+  // Link crossings only matter (and are only affordable) in a readable figure.
+  const links: Segment[] = [];
+  if (cy.edges().length <= 400) cy.edges().forEach(e => {
+    if (e.data("effectHidden")) return;
+    const p = e.source().renderedPosition(), q = e.target().renderedPosition();
+    links.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y });
+  });
+  const placements = planLabels(candidates, cy.width(), cy.height(), budget, reserved, always, links);
   cy.batch(() => nodes.forEach(n => {
     const p = placements.get(n.id());
-    const data = { label: p ? n.data("fullLabel") : "", labelHalign: "center", labelValign: "center", labelOffsetX: 0, labelOffsetY: 0 };
+    const side = p?.side ?? "center", gap = LABEL_GAP / zoom;
+    const data = {
+      label: p ? n.data("fullLabel") : "",
+      labelHalign: side === "left" || side === "right" ? side : "center",
+      labelValign: side === "top" || side === "bottom" ? side : "center",
+      labelOffsetX: side === "right" ? gap : side === "left" ? -gap : 0,
+      labelOffsetY: side === "bottom" ? gap : side === "top" ? -gap : 0,
+      // A thin white edge keeps a name readable where a link still passes under it.
+      labelOutline: side === "center" ? 0 : 2 / zoom,
+    };
     if (Object.entries(data).some(([key,value]) => n.data(key) !== value)) n.data(data);
   }));
 }

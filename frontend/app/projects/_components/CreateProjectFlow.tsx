@@ -181,7 +181,7 @@ export type CreateProjectPrefill = {
 /**
  * Self-contained state machine for the "create project" modal flow. Owns
  * every piece of state and every side effect needed between the user clicking
- * a "Start an analysis" button and the project being created on the backend.
+ * a "New project" button and the project being created on the backend.
  *
  * Both the workspace page (`/projects`) and the landing page (`/`) render this
  * component so that the modal behaves identically regardless of where the user
@@ -574,7 +574,7 @@ export default function CreateProjectFlow({
         throw new Error(
           response.status >= 500
             ? "The analysis service is temporarily unavailable."
-            : `Failed to load algorithms (${response.status}).`,
+            : "The algorithm list could not be loaded. Please try again.",
         );
       }
       const data = (await response.json()) as BackendAlgorithmEntry[];
@@ -585,7 +585,7 @@ export default function CreateProjectFlow({
       );
     } catch (error) {
       setAlgorithmLoadError(
-        error instanceof Error ? error.message : "Failed to load algorithms.",
+        error instanceof Error ? error.message : "The algorithm list could not be loaded. Please try again.",
       );
       setAlgorithms([]);
     } finally {

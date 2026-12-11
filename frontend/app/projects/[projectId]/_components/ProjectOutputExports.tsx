@@ -25,7 +25,7 @@ function NetworkDistributionExports({ edges, methodCount }: { edges: AggregatedE
   };
   return <>
     <NetworkTablePanel edges={edges} nodes={[]} methodCount={methodCount} selectedGene={null} selectedEdgeKey={null} onSelectGene={noop} onSelectEdge={noop} onHoverEdge={noop} onHide={noop} onExportFigure={setFigure} />
-    <DownloadMenu ariaLabel="Download evidence and confidence" items={[
+    <DownloadMenu ariaLabel="Export evidence and confidence" items={[
       { label: "Figure", format: "PNG", onSelect: () => chart("png") },
       { label: "Figure", format: "SVG", onSelect: () => chart("svg") },
       { label: "Distribution table", format: "CSV", onSelect: () => {

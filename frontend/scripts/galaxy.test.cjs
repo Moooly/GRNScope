@@ -265,10 +265,10 @@ test("opacity encodes bootstrap confidence only: bridges, zoom and missing value
   try {
     cy.scratch("galaxyFitZoom",1); cy.edges().data("crossNeighborhood",true); applyPresentation(cy,true);
     const ink=id=>cy.$id(id).data("inkOpacity");
-    assert.equal(ink("high"),1); assert.equal(ink("mid"),0.45); assert.equal(ink("low"),0.15);
+    assert.equal(ink("high"),1); assert.equal(ink("mid"),0.6); assert.equal(ink("low"),0.35);
     assert.equal(ink("none"),1,"an unverified relationship is drawn solid, not penalised");
     cy.zoom(2); applyPresentation(cy,true);
-    assert.equal(ink("mid"),0.45,"zoom must not change the confidence channel");
+    assert.equal(ink("mid"),0.6,"zoom must not change the confidence channel");
     assert.ok(cy.$id("high").data("zIndex")>cy.$id("low").data("zIndex"),"confident relationships draw on top");
   } finally {cy.destroy();}
   const reserved={x1:0,x2:300,y1:0,y2:100};

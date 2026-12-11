@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Project } from "../_types/project";
+import { modalDialog } from "../../_lib/modalDialog";
 import { useEscapeKey } from "../../_lib/useEscapeKey";
 
 interface RenameProjectModalProps {
@@ -58,16 +59,17 @@ export default function RenameProjectModal({
       onMouseDown={onCancel}
     >
       <form
+        ref={modalDialog}
         role="dialog"
         aria-modal="true"
         aria-label="Rename project"
         onSubmit={handleSubmit}
         onMouseDown={(event) => event.stopPropagation()}
-        className={`w-full max-w-md rounded-[2rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
+        className={`w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
           isClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
       >
-        <p className="text-sm font-bold uppercase tracking-[0.22em] text-[#1b75a6]">
+        <p className="text-sm font-bold uppercase tracking-widest text-brand">
           Rename project
         </p>
         <h3 className="mt-4 text-2xl font-bold tracking-tight text-slate-950">
@@ -79,7 +81,7 @@ export default function RenameProjectModal({
         </p>
 
         <label className="mt-6 block">
-          <span className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+          <span className="mb-2 block text-xs font-bold uppercase tracking-widest text-slate-500">
             Project name
           </span>
           <input
@@ -90,7 +92,7 @@ export default function RenameProjectModal({
             maxLength={200}
             disabled={isSaving}
             aria-invalid={Boolean(error)}
-            className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 outline-none transition focus:border-[#087ead] focus:ring-4 focus:ring-[#087ead]/10 disabled:opacity-60"
+            className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10 disabled:opacity-60"
           />
         </label>
 
@@ -103,14 +105,14 @@ export default function RenameProjectModal({
             type="button"
             onClick={onCancel}
             disabled={isSaving}
-            className="rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand disabled:cursor-not-allowed disabled:opacity-60"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={!canSubmit}
-            className="rounded-full bg-[#1b75a6] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#155f87] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+            className="rounded-full bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
           >
             {isSaving ? "Saving..." : "Save name"}
           </button>

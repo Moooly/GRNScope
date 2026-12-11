@@ -37,7 +37,7 @@ export default function ProjectHeader({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1
-              className="min-w-0 max-w-full text-2xl font-bold tracking-[-0.025em] text-slate-950 sm:text-[1.75rem] sm:leading-tight"
+              className="min-w-0 max-w-full text-2xl font-bold tracking-tight text-slate-950 sm:text-2xl sm:leading-tight"
               title={projectName}
             >
               <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
@@ -47,10 +47,10 @@ export default function ProjectHeader({
 
             {projectId ? (
               <span
-                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500"
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-white/85 px-2.5 py-0.5 text-xs font-semibold text-slate-500"
                 title={`Project ID: ${projectId}`}
               >
-                <span className="uppercase tracking-[0.12em] text-slate-400">ID</span>
+                <span className="uppercase tracking-widest text-slate-500">ID</span>
                 <span className="min-w-0 select-all overflow-hidden text-ellipsis whitespace-nowrap font-mono text-slate-700">
                   {projectId}
                 </span>
@@ -86,7 +86,7 @@ export default function ProjectHeader({
           aria-valuenow={progressPercent}
         >
           <div
-            className="h-full rounded-full bg-[#1b75a6] transition-[width] duration-500 ease-out"
+            className="h-full rounded-full bg-brand transition-[width] duration-500 ease-out"
             style={{ width: `${progressPercent}%` }}
           />
         </div>

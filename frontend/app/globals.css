@@ -1,19 +1,31 @@
 @import "tailwindcss";
 
-:root {
-  --background: #f7fbff;
-  --foreground: #0f172a;
-  --surface: #ffffff;
-  --accent: #1b75a6;
-  --accent-hover: #155f87;
-  --accent-soft: #eef6fb;
-  --border-subtle: #e2e8f0;
-  --radius-card: 16px;
-  --radius-modal: 24px;
+/*
+ * Design tokens. Use these (bg-brand, text-ink, text-dense, ...) instead of
+ * arbitrary hex values or pixel sizes.
+ *   Type:   text-xs (12) · text-dense (13, data tables) · text-sm (14) · text-base (16)
+ *           · text-lg (18) · text-2xl (24) · text-4xl (36). Nothing below 12px
+ *           outside figures, whose SVG text follows journal sizes.
+ *   Radius: rounded-lg controls · rounded-xl menus · rounded-2xl cards
+ *           · rounded-3xl dialogs · rounded-full pills.
+ *   Text on white: slate-500 or darker.
+ */
+@theme static {
+  --color-brand: #1b75a6;
+  --color-brand-strong: #155f87;
+  --color-brand-soft: #eef6fb;
+  --color-brand-tint: #f2f9fc;
+  --color-brand-line: #cfe5ee;
+  --color-canvas: #f7fbff;
+  --color-ink: #213f54;
+  --text-dense: 0.8125rem;
+  --text-dense--line-height: 1.25rem;
 }
 
 html {
   scroll-padding-top: 76px;
+  /* Opening a dialog hides the scrollbar; keep its width so nothing shifts. */
+  scrollbar-gutter: stable;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -21,8 +33,8 @@ html {
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--color-canvas);
+  color: #0f172a;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   margin: 0;
@@ -51,14 +63,46 @@ body {
   }
 }
 
+/* One visible keyboard focus style. Unlayered, so no utility can hide it. */
+:is(a, button, summary, label, [role="button"], [role="tab"], [tabindex="0"]):focus-visible,
+input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+/* A file input is visually hidden inside its label; the label shows the focus. */
+label:has(> input[type="file"]:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+:is(input, select, textarea):focus-visible {
+  border-color: var(--color-brand);
+}
+[role="dialog"]:focus-visible {
+  outline: none;
+}
+
+/* Small controls keep their size but take a 44px touch on a phone or tablet. */
+@media (pointer: coarse) {
+  .tap-target { position: relative; }
+  .tap-target::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
 /*
  * Shared table-header treatment. Applied to both semantic <thead> elements
  * and grid-based tables so data surfaces use the same visual language.
  */
 .grn-table-header,
 .grn-table-header-grid {
-  color: #64748b;
-  font-size: 0.6875rem;
+  color: #475569;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.25rem;
@@ -192,73 +236,6 @@ body {
   }
 }
 
-.animate-inspector-panel {
-  animation: inspectorPanelIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes inspectorPanelIn {
-  from {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-/* The regulatory atlas uses a quiet paper-like surface that stays consistent
- * with the surrounding project page while preserving dense metric structure. */
-.network-inspector {
-  color: #475569;
-  scrollbar-color: rgb(100 116 139 / 0.28) transparent;
-}
-
-.network-inspector .bg-white {
-  background-color: #ffffff;
-}
-
-.network-inspector .bg-slate-50,
-.network-inspector .bg-slate-100 {
-  background-color: #f1f5f9;
-}
-
-.network-inspector .border-slate-200,
-.network-inspector .border-slate-300 {
-  border-color: #dce5ed;
-}
-
-.network-inspector .text-slate-950,
-.network-inspector .text-slate-900,
-.network-inspector .text-slate-800 {
-  color: #0f172a;
-}
-
-.network-inspector .text-slate-700,
-.network-inspector .text-slate-600 {
-  color: #475569;
-}
-
-.network-inspector .text-slate-500 {
-  color: #64748b;
-}
-
-.network-inspector .text-slate-400 {
-  color: #94a3b8;
-}
-
-.network-inspector .text-\[\#1b75a6\] {
-  color: #1b75a6;
-}
-
-.network-inspector .bg-\[\#f2f9fc\] {
-  background-color: #f2f9fc;
-}
-
-.network-inspector button:not(:disabled):hover {
-  border-color: rgb(27 117 166 / 0.3);
-}
-
 .network-atlas-controls input[aria-label="Search genes"] {
   border-color: #dce5ed;
   background: #ffffff;
@@ -266,52 +243,12 @@ body {
 }
 
 .network-atlas-controls input[aria-label="Search genes"]::placeholder {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .network-atlas-controls input[aria-label="Search genes"]:focus {
   border-color: rgb(27 117 166 / 0.42);
   box-shadow: 0 0 0 4px rgb(27 117 166 / 0.1);
-}
-
-.network-help-modal {
-  border-color: #dce5ed;
-  background: #ffffff;
-  color: #475569;
-  scrollbar-color: rgb(100 116 139 / 0.28) transparent;
-}
-
-.network-help-modal header,
-.network-help-modal .border-slate-100,
-.network-help-modal .border-slate-200 {
-  border-color: #e2e8f0;
-}
-
-.network-help-modal .bg-white {
-  background-color: #ffffff;
-}
-
-.network-help-modal .bg-slate-50 {
-  background-color: #f8fafc;
-}
-
-.network-help-modal .text-slate-950,
-.network-help-modal .text-slate-900,
-.network-help-modal .text-slate-800 {
-  color: #0f172a;
-}
-
-.network-help-modal .text-slate-600 {
-  color: #475569;
-}
-
-.network-help-modal .text-slate-500 {
-  color: #64748b;
-}
-
-.network-help-modal details[open] {
-  border-color: rgb(27 117 166 / 0.22);
-  background-color: #f2f9fc;
 }
 
 .network-settings-menu {
@@ -326,7 +263,7 @@ body {
 .network-settings-menu .bg-white,
 .network-settings-menu .bg-slate-50,
 .network-settings-menu .bg-slate-50\/80,
-.network-settings-menu .bg-\[\#eef3f7\] {
+.network-settings-menu .bg-slate-100 {
   background-color: #f8fafc;
 }
 
@@ -342,18 +279,8 @@ body {
   color: #1e293b;
 }
 
-.network-settings-menu .text-slate-500,
-.network-settings-menu .text-slate-400 {
+.network-settings-menu .text-slate-500 {
   color: #64748b;
-}
-
-.network-settings-menu .text-\[\#1b75a6\] {
-  color: #1b75a6;
-}
-
-.network-settings-menu .bg-\[\#f2f9fc\],
-.network-settings-menu .bg-\[\#e8f5fb\] {
-  background-color: #f2f9fc;
 }
 
 .network-settings-menu input,
@@ -375,19 +302,6 @@ body {
   color: #ffffff;
 }
 
-@media (max-width: 79.999rem) {
-  @keyframes inspectorPanelIn {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .animate-modal-overlay,
   .animate-modal-panel,
@@ -395,7 +309,6 @@ body {
   .animate-modal-panel-out,
   .animate-slide-in-right,
   .animate-slide-out-right,
-  .animate-inspector-panel,
   .animate-slide-in-left,
   .animate-slide-out-left {
     animation: none;

@@ -69,7 +69,8 @@ function matchesBoolean(value: boolean, filter: BinaryFilter) {
 export default function AlgorithmsPage() {
   const [algorithms, setAlgorithms] = useState<AlgorithmEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [pseudotimeFilter, setPseudotimeFilter] = useState<BinaryFilter>("any");
   const [directionFilter, setDirectionFilter] = useState<BinaryFilter>("any");
@@ -84,7 +85,8 @@ export default function AlgorithmsPage() {
       .then(setAlgorithms)
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setLoadError(error instanceof Error ? error.message : "Failed to load algorithms.");
+        console.error("Could not load the algorithm list.", error);
+        setLoadFailed(true);
         setAlgorithms([]);
       })
       .finally(() => {
@@ -92,7 +94,7 @@ export default function AlgorithmsPage() {
       });
 
     return () => controller.abort();
-  }, []);
+  }, [loadAttempt]);
 
   const visibleAlgorithms = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -152,27 +154,43 @@ export default function AlgorithmsPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+    <main className="min-h-screen bg-canvas text-slate-900">
       <section className="mx-auto max-w-[1180px] px-6 pb-16 pt-8 lg:px-10 lg:pb-20 lg:pt-10">
         <div>
-          <h1 className="text-3xl font-bold tracking-[-0.035em] text-slate-950 sm:text-[2.5rem]">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
             Explore algorithms
           </h1>
         </div>
 
-        {loadError ? (
-          <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
-            {loadError}
+        {loadFailed ? (
+          <div role="alert" className="mt-6 flex flex-wrap items-center gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-amber-900">The algorithm list could not be loaded</p>
+              <p className="mt-1 text-sm leading-6 text-amber-800">
+                The server may be busy or restarting. Please try again in a moment.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadFailed(false);
+                setIsLoading(true);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+              className="inline-flex h-10 items-center rounded-full border border-amber-300 bg-white px-5 text-sm font-bold text-amber-900 transition hover:bg-amber-100 max-sm:h-11"
+            >
+              Try again
+            </button>
           </div>
         ) : null}
 
-        {!loadError ? (
+        {!loadFailed ? (
           <>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <div className="relative min-w-0 w-full flex-1 sm:max-w-sm">
                 <svg
                   viewBox="0 0 20 20"
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
                   fill="none"
                   aria-hidden="true"
                 >
@@ -185,14 +203,14 @@ export default function AlgorithmsPage() {
                   onChange={(event) => setSearchQuery(event.target.value)}
                   placeholder="Search algorithms"
                   aria-label="Search algorithms by name or methodology"
-                  className="h-10 w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
+                  className="h-10 w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
                 />
                 {searchQuery ? (
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
                     aria-label="Clear search"
-                    className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                    className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
                   >
                     <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
                       <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -249,17 +267,17 @@ export default function AlgorithmsPage() {
                   type="button"
                   aria-pressed={chip.active}
                   onClick={chip.onClick}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  className={`tap-target rounded-full border px-3 py-1 max-sm:py-2 text-xs font-semibold transition ${
                     chip.active
-                      ? "border-[#1b75a6]/35 bg-[#eef6fb] text-[#1b75a6]"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+                      ? "border-brand/35 bg-brand-soft text-brand"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-brand/30 hover:text-brand"
                   }`}
                 >
                   {chip.label}
                 </button>
               ))}
               {!isLoading ? (
-                <span className="ml-auto text-xs font-medium tabular-nums text-slate-400">
+                <span className="ml-auto text-xs font-medium tabular-nums text-slate-500">
                   {visibleAlgorithms.length} of {algorithms.length} methods
                 </span>
               ) : null}
@@ -292,7 +310,7 @@ export default function AlgorithmsPage() {
                           <button
                             type="button"
                             onClick={clearFilters}
-                            className="mt-4 inline-flex h-9 items-center rounded-full border border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+                            className="mt-4 inline-flex h-9 items-center rounded-full border border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
                           >
                             Clear filters
                           </button>
@@ -341,10 +359,10 @@ function SortDropdown({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Sort algorithms"
-        className={`inline-flex h-10 items-center gap-2 rounded-full border bg-white px-4 text-sm font-semibold transition ${
+        className={`inline-flex h-10 max-sm:h-11 items-center gap-2 max-sm:gap-1.5 rounded-full border bg-white px-4 max-sm:px-3 text-sm font-semibold transition ${
           isOpen
-            ? "border-[#1b75a6]/40 text-[#1b75a6]"
-            : "border-slate-200 text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+            ? "border-brand/40 text-brand"
+            : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
         }`}
       >
         <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
@@ -379,7 +397,7 @@ function SortDropdown({
                   setIsOpen(false);
                 }}
                 className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold transition ${
-                  isActive ? "bg-[#f2f9fc] text-[#1b75a6]" : "text-slate-700 hover:bg-slate-50"
+                  isActive ? "bg-brand-tint text-brand" : "text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 {option.label}
@@ -445,10 +463,10 @@ function FilterMenu({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Filter algorithms"
-        className={`inline-flex h-10 items-center gap-2 rounded-full border bg-white px-4 text-sm font-semibold transition ${
+        className={`inline-flex h-10 max-sm:h-11 items-center gap-2 max-sm:gap-1.5 rounded-full border bg-white px-4 max-sm:px-3 text-sm font-semibold transition ${
           showAccent
-            ? "border-[#1b75a6]/40 text-[#1b75a6]"
-            : "border-slate-200 text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+            ? "border-brand/40 text-brand"
+            : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
         }`}
       >
         <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
@@ -461,7 +479,7 @@ function FilterMenu({
         </svg>
         Filters
         {activeCount > 0 ? (
-          <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[#1b75a6] px-1 text-[11px] font-bold text-white">
+          <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-brand px-1 text-xs font-bold text-white">
             {activeCount}
           </span>
         ) : null}
@@ -501,7 +519,7 @@ function FilterMenu({
             />
           </div>
           <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-            <span className="text-xs font-medium text-slate-400">
+            <span className="text-xs font-medium text-slate-500">
               {activeCount > 0
                 ? `${activeCount} ${activeCount === 1 ? "filter" : "filters"} active`
                 : "No filters"}
@@ -510,7 +528,7 @@ function FilterMenu({
               type="button"
               onClick={onClearAll}
               disabled={activeCount === 0}
-              className="text-xs font-semibold text-slate-500 transition hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:text-slate-300"
+              className="text-xs font-semibold text-slate-500 transition hover:text-brand disabled:cursor-not-allowed disabled:text-slate-300"
             >
               Clear all
             </button>
@@ -534,7 +552,7 @@ function FacetGroup({
 }) {
   return (
     <div>
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">
+      <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
         {label}
       </p>
       <div className="mt-1.5 flex w-full rounded-lg bg-slate-100 p-0.5">
@@ -546,9 +564,9 @@ function FacetGroup({
               type="button"
               onClick={() => onChange(option.value)}
               aria-pressed={isActive}
-              className={`flex-1 rounded-md px-2 py-1.5 text-xs font-semibold transition ${
+              className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
                 isActive
-                  ? "bg-white text-[#1b75a6] shadow-sm"
+                  ? "bg-white text-brand shadow-sm"
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
@@ -569,20 +587,20 @@ function AlgorithmRow({ algorithm }: { algorithm: AlgorithmEntry }) {
     <Link
       href={`/algorithms/${encodeURIComponent(algorithm.id)}`}
       aria-label={`View ${displayName} algorithm details`}
-      className={`group grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-x-4 border-b border-slate-200 px-4 py-4 text-left transition last:border-b-0 hover:bg-[#f8fcfe] focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]/15 md:px-5 ${GRID_TEMPLATE}`}
+      className={`group grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-x-4 border-b border-slate-200 px-4 py-4 text-left transition last:border-b-0 hover:bg-brand-tint md:px-5 ${GRID_TEMPLATE}`}
     >
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2">
-          <h3 className="truncate text-base font-bold leading-6 tracking-[-0.015em] text-slate-950 transition group-hover:text-[#155f87]">
+          <h3 className="truncate text-base font-bold leading-6 tracking-tight text-slate-950 transition group-hover:text-brand-strong">
             {displayName}
           </h3>
           {algorithm.recommended ? (
-            <span className="shrink-0 rounded-full bg-[#e5f5f2] px-2 py-0.5 text-[11px] font-bold text-[#23796f]">
+            <span className="shrink-0 rounded-full bg-[#e5f5f2] px-2 py-0.5 text-xs font-bold text-[#23796f]">
               Recommended
             </span>
           ) : null}
         </div>
-        <p className="mt-1 truncate text-[13px] leading-5 text-slate-600" title={algorithm.tagline}>
+        <p className="mt-1 truncate text-dense leading-5 text-slate-600" title={algorithm.tagline}>
           {algorithm.category}
         </p>
       </div>
@@ -611,7 +629,7 @@ function AlgorithmRow({ algorithm }: { algorithm: AlgorithmEntry }) {
       </dl>
       <svg
         viewBox="0 0 20 20"
-        className="col-start-2 row-start-1 h-5 w-5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-[#1b75a6] md:col-start-6"
+        className="col-start-2 row-start-1 h-5 w-5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand md:col-start-6"
         fill="none"
         aria-hidden="true"
       >
@@ -647,13 +665,13 @@ function AlgorithmProperty({
 }) {
   return (
     <div className="min-w-0 md:block">
-      <dt className="mb-1.5 truncate text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400 md:sr-only">
+      <dt className="mb-1.5 truncate text-xs font-bold uppercase tracking-widest text-slate-500 md:sr-only">
         {label}
       </dt>
       <dd className="md:text-center">
         <span
           title={title}
-          className={`inline-flex max-w-full items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold sm:text-xs ${
+          className={`inline-flex max-w-full items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold sm:text-xs ${
             toneClass ?? TONE_CLASS[tone]
           }`}
         >
@@ -683,7 +701,7 @@ function UndirectedIcon() {
 
 function SignedGlyph() {
   return (
-    <span className="text-[11px] font-bold leading-none" aria-hidden="true">
+    <span className="text-xs font-bold leading-none" aria-hidden="true">
       ±
     </span>
   );
@@ -697,10 +715,10 @@ function AlgorithmRowLoading() {
         <div className="mt-2 h-3 w-36 rounded-full bg-slate-100" />
       </div>
       <div className="col-span-2 grid grid-cols-2 gap-2 sm:grid-cols-4 md:contents">
-        <div className="h-6 w-20 rounded-md bg-slate-100" />
-        <div className="h-6 w-16 rounded-md bg-slate-100" />
-        <div className="h-6 w-14 rounded-md bg-slate-100" />
-        <div className="h-6 w-16 rounded-md bg-slate-100" />
+        <div className="h-6 w-20 rounded-lg bg-slate-100" />
+        <div className="h-6 w-16 rounded-lg bg-slate-100" />
+        <div className="h-6 w-14 rounded-lg bg-slate-100" />
+        <div className="h-6 w-16 rounded-lg bg-slate-100" />
       </div>
       <div className="hidden h-5 w-5 rounded-full bg-slate-100 md:block" />
     </div>

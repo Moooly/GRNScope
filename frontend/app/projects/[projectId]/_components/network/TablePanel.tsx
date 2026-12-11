@@ -327,7 +327,7 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
     {filter && <div className="tp-filter">{filter}</div>}
     {contextHeader}
     {!card && view !== "overview" && <input type="search" aria-label="Filter by gene name" placeholder="Filter by gene name" value={search}
-      className="mx-3 mb-2 rounded-md border border-slate-200 bg-white px-2 py-1 text-sm"
+      className="mx-3 mb-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm"
       onChange={event => setSearch(event.target.value)} />}
     <div className="tp-body" ref={bodyRef} onScroll={event => { setScrollTop(event.currentTarget.scrollTop); }} onMouseLeave={() => onHoverEdge(null)}>
       {card ?? (view === "overview" ? overviewContent ?? overview() : view === "links" ? linksTable() : genesTable())}

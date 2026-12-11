@@ -58,7 +58,7 @@ export default function ResultsGuideModal({
           </div>
         ))}
       </div>
-      <div className="mt-4 rounded-xl border border-[#1b75a6]/15 bg-[#f2f9fc] p-4">
+      <div className="mt-4 rounded-xl border border-brand/15 bg-brand-tint p-4">
         <p className="text-sm leading-5 text-slate-700">
           These controls update only the Network tab. Comparison tools use their
           own clearly labeled settings so an invisible graph filter cannot change

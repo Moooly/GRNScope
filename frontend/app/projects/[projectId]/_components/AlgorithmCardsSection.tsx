@@ -137,7 +137,7 @@ export default function AlgorithmCardsSection({
             <button
               type="button"
               onClick={showDetails}
-              className="text-xs font-semibold text-slate-600 transition hover:text-[#1b75a6] hover:underline"
+              className="text-xs font-semibold text-slate-600 transition hover:text-brand hover:underline"
             >
               {warning ? "Warning details" : "Error details"}
             </button>
@@ -145,7 +145,7 @@ export default function AlgorithmCardsSection({
               <button
                 type="button"
                 onClick={() => onRerunAlgorithm(actionTask)}
-                className="text-xs font-semibold text-[#1b75a6] transition hover:underline"
+                className="text-xs font-semibold text-brand transition hover:underline"
               >
                 Retry
               </button>
@@ -169,7 +169,7 @@ export default function AlgorithmCardsSection({
     return (
       <li
         key={task.algorithm_id}
-        className="flex items-center gap-2.5 px-3 py-[7px] text-[13px]"
+        className="flex items-center gap-2.5 px-3 py-[7px] text-dense"
       >
         {isCompleted ? (
           <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
@@ -198,7 +198,7 @@ export default function AlgorithmCardsSection({
             aria-hidden="true"
           >
             <div
-              className="h-full rounded-full bg-[#1b75a6]/45 transition-all"
+              className="h-full rounded-full bg-brand/45 transition-all"
               style={{ width: `${barPct}%` }}
             />
           </div>
@@ -223,11 +223,11 @@ export default function AlgorithmCardsSection({
   return (
     <section className="text-slate-900">
       <div className="flex items-center justify-between gap-3">
-        <h3 className={compact ? "text-xs font-bold uppercase tracking-[0.14em] text-slate-400" : RESULT_SECTION_HEADING_CLASS}>
+        <h3 className={compact ? "text-xs font-bold uppercase tracking-widest text-slate-500" : RESULT_SECTION_HEADING_CLASS}>
           Algorithms &amp; runtime ({completed.length}/{tasks.length})
         </h3>
         {maxLogRuntime > 0 ? (
-          <span className="text-[10.5px] font-medium text-slate-400">
+          <span className="text-xs font-medium text-slate-500">
             Bars: log scale
           </span>
         ) : null}
@@ -267,7 +267,7 @@ function StatusGlyph({
         title="Run again"
         onClick={onClick}
         disabled={!onClick}
-        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-[#eef6fb] hover:text-[#1b75a6] disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-400"
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-brand-soft hover:text-brand disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-500"
       >
         <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
           <path d="M13 8a5 5 0 1 1-1.35-3.42" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -279,8 +279,8 @@ function StatusGlyph({
   const active = status === "Running";
   const glyph = (
     <span className="relative flex h-3.5 w-3.5 items-center justify-center" aria-hidden="true">
-      {active && <span className="absolute h-3 w-3 animate-ping rounded-full bg-[#1b75a6]/25" />}
-      <span className={`h-2 w-2 rounded-full ${active ? "bg-[#1b75a6]" : "bg-slate-300"}`} />
+      {active && <span className="absolute h-3 w-3 animate-ping rounded-full bg-brand/25" />}
+      <span className={`h-2 w-2 rounded-full ${active ? "bg-brand" : "bg-slate-300"}`} />
     </span>
   );
   if (!onClick) return glyph;

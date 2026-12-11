@@ -60,7 +60,7 @@ export default function ProjectShareLink({ projectId }: { projectId: string }) {
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className={`${PILL} text-[#1b75a6] transition-colors hover:border-[#1b75a6]/40 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/20`}
+        className={`${PILL} text-brand transition-colors hover:border-brand/40 hover:bg-white `}
       >
         Private link
       </button>
@@ -84,7 +84,7 @@ export default function ProjectShareLink({ projectId }: { projectId: string }) {
                   onFocus={(event) => event.currentTarget.select()}
                   className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700"
                 />
-                <button type="button" onClick={copy} className="shrink-0 rounded-lg bg-[#1b75a6] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#155f87]">
+                <button type="button" onClick={copy} className="shrink-0 rounded-lg bg-brand px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-strong">
                   {state === "copied" ? "Copied" : "Copy"}
                 </button>
               </div>
@@ -93,7 +93,7 @@ export default function ProjectShareLink({ projectId }: { projectId: string }) {
               </button>
             </>
           ) : (
-            <button type="button" disabled={state === "busy"} onClick={() => void send("POST")} className="mt-3 rounded-lg bg-[#1b75a6] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#155f87] disabled:opacity-50">
+            <button type="button" disabled={state === "busy"} onClick={() => void send("POST")} className="mt-3 rounded-lg bg-brand px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-strong disabled:opacity-50">
               Create link
             </button>
           )}

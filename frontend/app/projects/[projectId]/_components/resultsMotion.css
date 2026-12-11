@@ -55,7 +55,7 @@
 
 @media screen and (hover: hover) {
   .grn-results .grn-stability-column:hover [data-hl-bg] { fill-opacity: .05; }
-  .grn-results .grn-stability-column:hover [data-box-ink] { stroke: #087ead; }
+  .grn-results .grn-stability-column:hover [data-box-ink] { stroke: var(--color-brand); }
   .grn-results .grn-stability-column:hover rect[data-box-ink] { stroke-width: 1.4; }
-  .grn-results .grn-stability-column:hover [data-name] { fill: #087ead; }
+  .grn-results .grn-stability-column:hover [data-name] { fill: var(--color-brand); }
 }

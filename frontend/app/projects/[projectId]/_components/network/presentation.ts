@@ -66,7 +66,7 @@ export function applyPresentation(cy: Core, force = false) {
       e.data("tipGap", 4 / zoom);
       // A link that passes under an unrelated gene is drawn a little lighter,
       // so it is not mistaken for ending there.
-      e.data("inkOpacity", CONFIDENCE_OPACITY[Number(e.data("confidenceBand")) || 0] * (e.data("occluded") ? 0.55 : 1));
+      e.data("inkOpacity", CONFIDENCE_OPACITY[Number(e.data("confidenceBand")) || 0] * (e.data("occluded") ? 0.75 : 1));
     });
   });
   applyLabelBudget(cy);

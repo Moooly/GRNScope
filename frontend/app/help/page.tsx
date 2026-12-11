@@ -82,7 +82,7 @@ export default function HelpPage() {
           <li><strong>Confidence</strong> (0 to 1) is how often the regulation was found again across the repeated runs.</li>
         </ul>
         <p>Both describe how the methods behave on your data. They are not probabilities that a regulation is real, which needs experimental evidence.</p>
-        <p>Use <strong>Download</strong> on the project page to save networks, figures and tables, with the settings needed to reproduce them.</p>
+        <p>Use <strong>Export project</strong> on the project page to save networks, figures and tables, with the settings needed to reproduce them.</p>
       </DocSection>
 
       <DocSection id="return" title="Coming back and sharing">

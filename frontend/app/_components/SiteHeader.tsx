@@ -12,7 +12,7 @@ const ContactSupportModal = dynamic(() => import("../ContactSupportModal"), {
 });
 
 const navClassName =
-  "rounded-full px-1.5 py-2 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/20 sm:px-4 sm:text-sm";
+  "tap-target rounded-full px-1.5 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm";
 
 export default function SiteHeader() {
   const [isContactOpen, setIsContactOpen] = useState(false);
@@ -61,7 +61,7 @@ export default function SiteHeader() {
         >
           <Link
             href="/"
-            className="flex shrink-0 items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/20"
+            className="flex shrink-0 items-center gap-2.5 rounded-lg"
             aria-label="Go to GRNScope home page"
           >
             <svg viewBox="4 8 56 50" className="h-8 w-9" aria-hidden="true">
@@ -77,7 +77,7 @@ export default function SiteHeader() {
               <circle cx="44.5" cy="47.5" r="6.5" fill="#213f54" />
               <circle cx="17" cy="47" r="4.75" fill="#2fb3a5" />
             </svg>
-            <span className="hidden text-[1.375rem] font-semibold leading-none tracking-[-0.03em] text-[#213f54] sm:block">
+            <span className="hidden text-xl font-semibold leading-none tracking-tight text-ink sm:block">
               GRNScope
             </span>
           </Link>
@@ -88,7 +88,7 @@ export default function SiteHeader() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={`${navClassName} ${
-                  active ? "bg-[#eef6fb] text-[#1b75a6]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  active ? "bg-brand-soft text-brand" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
                 {label}

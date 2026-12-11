@@ -2,12 +2,13 @@
 
 import {
   useCallback,
-  useEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { modalDialog } from "../../../_lib/modalDialog";
+import { useEscapeKey } from "../../../_lib/useEscapeKey";
 import { PANEL_INDEX_CLASS } from "./figureTheme";
 
 export function useContainerWidth() {
@@ -33,7 +34,7 @@ export function InsightEmptyState({
   detail: string;
 }) {
   return (
-    <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/75 px-6 py-12 text-center">
+    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/75 px-6 py-12 text-center">
       <p className="text-base font-bold text-slate-950">{title}</p>
       <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
         {detail}
@@ -124,25 +125,7 @@ export function HelpDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
+  useEscapeKey(true, onClose);
 
   if (typeof document === "undefined") return null;
 
@@ -155,12 +138,13 @@ export function HelpDialog({
       }}
     >
       <section
+        ref={modalDialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={summaryId}
         style={{ maxHeight }}
-        className="flex w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white text-slate-900 shadow-2xl animate-modal-panel"
+        className="flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl animate-modal-panel"
       >
         <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
           <div>
@@ -178,10 +162,9 @@ export function HelpDialog({
             </p>
           </div>
           <button
-            ref={closeButtonRef}
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#1b75a6]/35 hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-brand/35 hover:bg-brand-soft hover:text-brand"
             aria-label={closeLabel}
           >
             ×

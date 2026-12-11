@@ -10,7 +10,7 @@ const DOCUMENT_LINKS = [
   ["/about", "About and citation"],
   ["/privacy", "Privacy"],
 ];
-const LINK_STYLE = "cursor-pointer transition-colors hover:text-[#1b75a6] hover:underline";
+const LINK_STYLE = "cursor-pointer transition-colors hover:text-brand hover:underline";
 
 function subscribe(listener: () => void) {
   window.addEventListener("grnscope:access-preference", listener);
@@ -47,7 +47,7 @@ function CookieChoices({ onChoose }: { onChoose: () => void }) {
       <div className="flex shrink-0 items-center gap-3">
         <button
           type="button"
-          className="rounded-full bg-[#eef6fb] px-3 py-1 text-xs font-semibold text-[#1b75a6] transition hover:bg-[#e1f0f8]"
+          className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand transition hover:bg-brand-soft"
           onClick={() => choose("remember")}
         >
           Remember this browser
@@ -73,7 +73,7 @@ export function DocumentNavigation() {
       <nav aria-label="Documentation" className="flex flex-wrap items-center gap-x-5 gap-y-1">
         {DOCUMENT_LINKS.map(([href, label]) => (
           <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
-            className="border-b-2 border-transparent py-2 hover:text-[#1b75a6] aria-[current=page]:border-[#1b75a6] aria-[current=page]:font-semibold aria-[current=page]:text-[#1b75a6]">
+            className="border-b-2 border-transparent py-2 hover:text-brand aria-[current=page]:border-brand aria-[current=page]:font-semibold aria-[current=page]:text-brand">
             {label}
           </Link>
         ))}
@@ -109,7 +109,7 @@ export default function ProjectAccessPreferences() {
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
         <p>
           GRNScope is free and open with no registration. Documentation and illustrations are licensed under{" "}
-          <a href="https://creativecommons.org/licenses/by/4.0/" rel="license" className="text-[#1b75a6] underline underline-offset-2">
+          <a href="https://creativecommons.org/licenses/by/4.0/" rel="license" className="text-brand underline underline-offset-2">
             CC BY 4.0
           </a>.
         </p>

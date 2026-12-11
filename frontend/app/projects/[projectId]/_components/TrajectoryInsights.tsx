@@ -222,7 +222,7 @@ function TrajectoryHelpModal({
           ? "How cells, pseudotime, lineages, and the trajectory path are displayed."
           : mode === "timing"
             ? "How network edges are placed on the trajectory and how the lag is measured."
-            : "How gene trends are fitted, scaled, ordered, and downloaded."
+            : "How gene trends are fitted, scaled, ordered, and exported."
       }
       closeLabel={`Close ${isCells ? "cell trajectory" : mode === "timing" ? "regulator and target" : "expression timeline"} help`}
       onClose={onClose}
@@ -1048,12 +1048,12 @@ function LineageMenu({
         aria-label={`Select lineage. Current lineage: ${value}`}
         className={`inline-flex h-10 max-w-[18rem] items-center gap-2 rounded-full border bg-white px-4 text-sm font-semibold transition ${
           isOpen
-            ? "border-[#1b75a6]/40 text-[#1b75a6] ring-4 ring-[#1b75a6]/[0.06]"
-            : "border-slate-200 text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+            ? "border-brand/40 text-brand ring-4 ring-brand/[0.06]"
+            : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
         }`}
       >
         <span className="text-slate-500">Lineage</span>
-        <span className="text-slate-300" aria-hidden="true">
+        <span className="text-slate-400" aria-hidden="true">
           ·
         </span>
         <span className="min-w-0 truncate font-bold text-slate-900">{value}</span>
@@ -1095,7 +1095,7 @@ function LineageMenu({
                 }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${
                   isActive
-                    ? "bg-[#f2f9fc] text-[#1b75a6]"
+                    ? "bg-brand-tint text-brand"
                     : "text-slate-700 hover:bg-slate-50"
                 }`}
               >
@@ -1103,8 +1103,8 @@ function LineageMenu({
                   {item.name}
                 </span>
                 <span
-                  className={`shrink-0 text-[11px] font-bold tabular-nums ${
-                    isActive ? "text-[#1b75a6]/75" : "text-slate-400"
+                  className={`shrink-0 text-xs font-bold tabular-nums ${
+                    isActive ? "text-brand/75" : "text-slate-500"
                   }`}
                 >
                   {item.cell_count.toLocaleString()} cells
@@ -1346,7 +1346,7 @@ export default function TrajectoryInsights({
     ]);
   const downloadChart = async (panel: PanelKey, format: "svg" | "png") => {
     const svg = chartRefOf(panel).current?.querySelector("svg");
-    if (!svg) throw new Error("The current chart is not available to download.");
+    if (!svg) throw new Error("The current chart is not available to export.");
     if (format === "svg") {
       downloadSvg(svg, `${filenameOf(panel)}.svg`);
     } else {
@@ -1429,7 +1429,7 @@ export default function TrajectoryInsights({
         : "Smoothed gene trends along pseudotime, sorted by when each gene peaks.",
       actions: (
           <div className="relative">
-            <div className="flex h-9 w-56 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-[#1b75a6]/50 focus-within:ring-2 focus-within:ring-[#1b75a6]/10">
+            <div className="flex h-9 w-56 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/10">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
@@ -1444,7 +1444,7 @@ export default function TrajectoryInsights({
                   setIsGeneSearchOpen(true);
                 }}
                 placeholder="Find a gene"
-                className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-slate-800 outline-none placeholder:text-slate-400"
+                className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-slate-800 outline-none placeholder:text-slate-500"
                 aria-label="Find a gene"
               />
             </div>
@@ -1464,10 +1464,10 @@ export default function TrajectoryInsights({
                         setGeneQuery("");
                         setIsGeneSearchOpen(false);
                       }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 transition hover:bg-sky-50 hover:text-[#087ead]"
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 transition hover:bg-sky-50 hover:text-brand"
                     >
                       <span className="italic">{gene}</span>
-                      {cascade.hidden.includes(gene) ? <span className="font-semibold text-slate-400">no clear trend</span> : null}
+                      {cascade.hidden.includes(gene) ? <span className="font-semibold text-slate-500">no clear trend</span> : null}
                     </button>
                   ))
                 ) : (
@@ -1508,20 +1508,20 @@ export default function TrajectoryInsights({
                 >
                   <div className="border-b border-slate-100 px-5 pb-4 pt-5">
                     <div className="flex items-start justify-between gap-3">
-                      <p className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#1b75a6]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#1b75a6]" aria-hidden="true" />
+                      <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-brand">
+                        <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
                         {isDefaultGene ? "Selected · earliest peak" : "Selected gene"}
                       </p>
                       {isDefaultGene ? null : (
-                        <button type="button" onClick={() => setRequestedGene(null)} className="text-[11px] font-semibold text-slate-400 transition hover:text-[#1b75a6]">
+                        <button type="button" onClick={() => setRequestedGene(null)} className="text-xs font-semibold text-slate-500 transition hover:text-brand">
                           Back to first
                         </button>
                       )}
                     </div>
-                    <h4 className="mt-1.5 text-[17px] font-extrabold italic leading-snug text-slate-950">{selectedGene}</h4>
-                    <table className="mt-4 w-full border-collapse text-[12.5px]">
+                    <h4 className="mt-1.5 text-lg font-extrabold italic leading-snug text-slate-950">{selectedGene}</h4>
+                    <table className="mt-4 w-full border-collapse text-dense">
                       <thead>
-                        <tr className="text-[10.5px] uppercase tracking-[0.08em] text-slate-400">
+                        <tr className="text-xs uppercase tracking-widest text-slate-500">
                           <th className="py-1 pr-2 text-left font-semibold">Lineage</th>
                           <th className="py-1 pl-2 text-right font-semibold" title="Highest value of the smoothed trend along this lineage, in expression units">Max</th>
                         </tr>
@@ -1545,7 +1545,7 @@ export default function TrajectoryInsights({
                   <div className="px-4 py-4">
                     <GeneTrendPlot gene={selectedGene} lineages={cascadeLineages} expressionLabel={expressionLabel} />
                   </div>
-                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">
+                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
                     <span>{expressionLabel}, fitted spline</span>
                     <button
                       type="button"
@@ -1557,7 +1557,7 @@ export default function TrajectoryInsights({
                           ),
                         ])
                       }
-                      className="shrink-0 font-bold text-[#1b75a6] transition hover:text-[#155d86]"
+                      className="tap-target shrink-0 font-bold text-brand transition hover:text-brand-strong"
                     >
                       CSV
                     </button>
@@ -1597,7 +1597,7 @@ export default function TrajectoryInsights({
                   onUpstream={toggleUpstream}
                 />
               </div>
-              {elasticNet.error && <p className="mt-3 text-xs text-slate-500" role="status">{elasticNet.error} <button type="button" onClick={elasticNet.retry} className="font-semibold text-[#087ead]">Retry β calculation</button></p>}
+              {elasticNet.error && <p className="mt-3 text-xs text-slate-500" role="status">{elasticNet.error} <button type="button" onClick={elasticNet.retry} className="font-semibold text-brand">Retry β calculation</button></p>}
             </div>
           ) : (
             <EmptyTrajectory
@@ -1683,7 +1683,7 @@ export default function TrajectoryInsights({
             <div className="flex flex-wrap items-center gap-2 lg:justify-end">
               {panel.actions}
               <DownloadMenu
-                ariaLabel={`Download ${panel.title.toLowerCase()}`}
+                ariaLabel={`Export ${panel.title.toLowerCase()}`}
                 items={[
                   { label: "Chart image", format: "PNG", onSelect: () => downloadChart(panel.key, "png") },
                   { label: "Vector chart", format: "SVG", onSelect: () => downloadChart(panel.key, "svg") },

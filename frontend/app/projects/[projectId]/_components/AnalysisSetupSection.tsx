@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { modalDialog } from "../../../_lib/modalDialog";
 import { MODAL_EXIT_MS } from "../../../_lib/motion";
 
 type AnalysisSetupSectionProps = {
@@ -38,7 +39,6 @@ export default function AnalysisSetupSection({
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
-  const drawerRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
 
   const isOpen = controlledOpen ?? uncontrolledOpen;
@@ -81,11 +81,8 @@ export default function AnalysisSetupSection({
         requestClose();
       }
     };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen, requestClose]);
@@ -94,7 +91,7 @@ export default function AnalysisSetupSection({
     tone === "complete"
       ? "bg-emerald-500"
       : tone === "running"
-        ? "bg-[#1b75a6]"
+        ? "bg-brand"
         : tone === "issue"
           ? "bg-amber-500"
           : "bg-slate-400";
@@ -103,8 +100,8 @@ export default function AnalysisSetupSection({
     tone === "issue"
       ? "border-amber-200 bg-amber-50/90 text-amber-900 hover:border-amber-300 hover:bg-amber-50"
       : tone === "running"
-        ? "border-[#1b75a6]/25 bg-[#eef6fb]/80 text-[#155f87] hover:border-[#1b75a6]/45 hover:bg-[#eef6fb]"
-        : "border-slate-200 bg-white text-slate-700 hover:border-[#1b75a6]/35 hover:bg-[#eef6fb]/50 hover:text-[#155f87]";
+        ? "border-brand/25 bg-brand-soft/80 text-brand-strong hover:border-brand/45 hover:bg-brand-soft"
+        : "border-slate-200 bg-white text-slate-700 hover:border-brand/35 hover:bg-brand-soft/50 hover:text-brand-strong";
 
   return (
     <>
@@ -122,11 +119,11 @@ export default function AnalysisSetupSection({
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           title="Open analysis details and method runtimes"
-          className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 ${pillClass}`}
+          className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-bold transition ${pillClass}`}
         >
           <span className="relative flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
             {tone === "running" ? (
-              <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-[#1b75a6]/40" />
+              <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-brand/40" />
             ) : null}
             <span className={`h-2 w-2 rounded-full ${dotClass}`} />
           </span>
@@ -176,7 +173,7 @@ export default function AnalysisSetupSection({
               role="presentation"
             >
               <aside
-                ref={drawerRef}
+                ref={modalDialog}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
@@ -225,7 +222,7 @@ export default function AnalysisSetupSection({
 
                   {tone === "running" && typeof progressPercent === "number" ? (
                     <div
-                      className="absolute inset-x-0 bottom-0 h-[2px] bg-[#e7f0f5]"
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-brand-soft"
                       role="progressbar"
                       aria-label="Overall analysis progress"
                       aria-valuemin={0}
@@ -233,7 +230,7 @@ export default function AnalysisSetupSection({
                       aria-valuenow={progressPercent}
                     >
                       <div
-                        className="h-full bg-[#1b75a6] transition-[width] duration-500 ease-out"
+                        className="h-full bg-brand transition-[width] duration-500 ease-out"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
@@ -245,7 +242,7 @@ export default function AnalysisSetupSection({
                 </div>
 
                 {footer ? (
-                  <footer className="shrink-0 border-t border-slate-100 bg-slate-50/75 px-5 py-3 text-[11.5px] font-medium text-slate-500">
+                  <footer className="shrink-0 border-t border-slate-100 bg-slate-50/75 px-5 py-3 text-xs font-medium text-slate-500">
                     {footer}
                   </footer>
                 ) : null}

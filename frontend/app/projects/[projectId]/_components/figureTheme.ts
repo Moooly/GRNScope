@@ -90,10 +90,10 @@ export function divergingRdBu(value: number, limit: number): string {
 
 /** Shared button & panel-anatomy classes for all five result tabs. */
 export const HELP_TRIGGER_CLASS =
-  "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#1b75a6]/45 hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30";
+  "tap-target inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-extrabold leading-none text-slate-500 transition hover:border-brand/45 hover:bg-brand-soft hover:text-brand";
 
 export const PANEL_INDEX_CLASS =
-  "inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded bg-slate-100 px-1.5 font-sans text-[11px] font-bold tracking-tight text-slate-600";
+  "inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-lg bg-slate-100 px-1.5 font-sans text-xs font-bold tracking-tight text-slate-600";
 
 export const FIGURE_CAPTION_CLASS =
-  "mt-3 border-t border-slate-100 pt-2.5 text-[11.5px] leading-5 text-slate-500";
+  "mt-3 border-t border-slate-100 pt-2.5 text-xs leading-5 text-slate-500";

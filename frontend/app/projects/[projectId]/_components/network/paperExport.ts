@@ -1,7 +1,8 @@
 import type { Core, EdgeSingular, NodeCollection, NodeSingular } from "cytoscape";
 import { PALETTES, DEFAULT_PALETTE, type Palette, type PaletteName } from "./theme";
 import { widthEnds, type EdgeWidthBy, type NodeSizeBy } from "./encoding";
-import { planLabels, type LabelCandidate } from "./labels";
+import { LABEL_GAP, planLabels, type LabelCandidate } from "./labels";
+import { CONFIDENCE_OPACITY } from "./encoding";
 
 /**
  * The network as a journal figure: one double-column panel (183 mm wide) that
@@ -65,13 +66,18 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
 
   const nameMm = PAPER.namePt * PT, keyMm = PAPER.keyPt * PT;
   const netW = PAPER.widthMm - 2 * PAPER.marginMm;
-  // Fit: circles and the names that may run past them stay inside the frame.
+  const PX = 96 / 25.4, gapMm = LABEL_GAP / PX;
+  // Fit: circles and the names beside them stay inside the frame.
   const model = nodes.map(n => ({ n, id: n.id(), p: n.position(), r: Number(n.data("diameter")) / 2, name: String(n.data("fullLabel") ?? n.id()) }));
   let s = 1;
   for (let i = 0; i < 4; i += 1) {
-    const halfX = (m: typeof model[number]) => Math.max(m.r, (textWidth(m.name, nameMm, true) / 2 + 0.4) / s);
+    const halfX = (m: typeof model[number]) => {
+      const name = textWidth(m.name, nameMm, true) + 0.4;
+      return name <= m.r * s * 1.9 ? m.r : m.r + (name + gapMm) / s;
+    };
+    const halfY = (m: typeof model[number]) => m.r + (nameMm * 1.15 + gapMm) / s;
     const x0 = Math.min(...model.map(m => m.p.x - halfX(m))), x1 = Math.max(...model.map(m => m.p.x + halfX(m)));
-    const y0 = Math.min(...model.map(m => m.p.y - Math.max(m.r, nameMm / s))), y1 = Math.max(...model.map(m => m.p.y + Math.max(m.r, nameMm / s)));
+    const y0 = Math.min(...model.map(m => m.p.y - halfY(m))), y1 = Math.max(...model.map(m => m.p.y + halfY(m)));
     s = Math.min(netW / Math.max(1e-6, x1 - x0), PAPER.maxNetworkHeightMm / Math.max(1e-6, y1 - y0));
     if (i === 3) {
       const netH = Math.max(PAPER.minNetworkHeightMm, (y1 - y0) * s);
@@ -121,16 +127,23 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
 
     // Names: every gene in small networks; in large ones, a name is dropped
     // rather than printed over another name (planned at 96 px per inch).
-    const PX = 96 / 25.4;
     const candidates: LabelCandidate[] = model.map(m => {
       const c = pos.get(m.id)!;
       return { id: m.id, x: c.x * PX, y: c.y * PX, radius: (rad.get(m.id) ?? 0) * PX, width: textWidth(m.name, nameMm, true) * PX + 2, height: nameMm * 1.15 * PX, priority: 0, degree: m.n.degree(false) };
     });
-    const placed = planLabels(candidates, PAPER.widthMm * PX, (netH + 2 * PAPER.marginMm) * PX, candidates.length, [], model.length <= 60);
+    const placed = planLabels(candidates, PAPER.widthMm * PX, (netH + 2 * PAPER.marginMm) * PX, candidates.length, [], model.length <= 60,
+      edges.length <= 400 ? (edges.toArray() as EdgeSingular[]).map(e => {
+        const a = pos.get(e.source().id())!, b = pos.get(e.target().id())!;
+        return { x1: a.x * PX, y1: a.y * PX, x2: b.x * PX, y2: b.y * PX };
+      }) : []);
     model.forEach(m => {
-      if (!placed.has(m.id)) return;
-      const c = pos.get(m.id)!;
-      parts.push(`<text x="${f(c.x)}" y="${f(c.y + nameMm * 0.35)}" font-family="${font}" font-style="italic" font-size="${f(nameMm)}" text-anchor="middle" fill="${T.label}">${esc(m.name)}</text>`);
+      const spot = placed.get(m.id);
+      if (!spot) return;
+      const c = { x: (spot.rect.x1 + spot.rect.x2) / 2 / PX, y: (spot.rect.y1 + spot.rect.y2) / 2 / PX };
+      const name = (paint: string) => `<text x="${f(c.x)}" y="${f(c.y + nameMm * 0.35)}" font-family="${font}" font-style="italic" font-size="${f(nameMm)}" text-anchor="middle" ${paint}>${esc(m.name)}</text>`;
+      // A thin white edge keeps a name readable where a link still passes under it.
+      if (spot.side !== "center") parts.push(name(`fill="#ffffff" stroke="#ffffff" stroke-width="0.7" stroke-linejoin="round"`));
+      parts.push(name(`fill="${T.label}"`));
     });
 
     // One-line key, wrapping between groups at the figure width.
@@ -151,7 +164,7 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
     const sizes: Part = { w: k * 3.8, draw: (x, y) => [0.28, 0.43, 0.62].map((r, i) => `<circle cx="${f(x + k * (0.5 + i * 1.3))}" cy="${f(y)}" r="${f(k * r)}" fill="#8a949e"/>`).join("") };
     const sizeLabel = sizeBy === "out" ? "Node size: targets" : sizeBy === "in" ? "Node size: regulators" : "Node size: connections";
     const widths: Part = { w: k * 5.4, draw: (x, y) => PAPER.linkPt.map((pt, i) => `<path d="M${f(x + i * k * 1.35)} ${f(y)}H${f(x + i * k * 1.35 + k)}" stroke="${ink}" stroke-width="${f(pt * PT)}"/>`).join("") };
-    const fades: Part = { w: k * 4, draw: (x, y) => [0.15, 0.45, 1].map((o, i) => `<path d="M${f(x + i * k * 1.35)} ${f(y)}H${f(x + i * k * 1.35 + k)}" stroke="${ink}" stroke-width="${f(PAPER.linkPt[2] * PT)}" opacity="${o}"/>`).join("") };
+    const fades: Part = { w: k * 4, draw: (x, y) => [...CONFIDENCE_OPACITY].reverse().map((o, i) => `<path d="M${f(x + i * k * 1.35)} ${f(y)}H${f(x + i * k * 1.35 + k)}" stroke="${ink}" stroke-width="${f(PAPER.linkPt[2] * PT)}" opacity="${o}"/>`).join("") };
     // Plain ASCII/Latin-1 ends so the standard PDF fonts can set them.
     const [low, high] = widthBy === "support" ? widthEnds(widthBy, methodCount) : ["<0.5", "0.9–1"];
     const groups: Part[][] = [

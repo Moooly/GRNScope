@@ -66,23 +66,23 @@ export default function DatasetValidationIssuesSection({
                 onClick={() => toggleIssue(issue.code)}
                 aria-expanded={isIssueOpen}
                 aria-controls={detailsId}
-                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50/70 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]/10 sm:px-5"
+                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50/70 sm:px-5"
               >
                 <span
                   aria-hidden="true"
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-[10px] font-bold text-rose-500"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-xs font-bold text-rose-500"
                 >
                   !
                 </span>
                 <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">
                   {issue.title}
                 </h3>
-                <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-400">
+                <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-500">
                   {occurrenceCount} {occurrenceCount === 1 ? "location" : "locations"}
                 </span>
                 <svg
                   viewBox="0 0 16 16"
-                  className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition ${isIssueOpen ? "rotate-180 text-[#1b75a6]" : ""}`}
+                  className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition ${isIssueOpen ? "rotate-180 text-brand" : ""}`}
                   fill="none"
                   aria-hidden="true"
                 >
@@ -108,12 +108,12 @@ export default function DatasetValidationIssuesSection({
                             key={`${issue.code}-${location.row ?? "row"}-${location.column ?? index}`}
                             className="flex items-center gap-2 text-xs leading-5"
                           >
-                            <span aria-hidden="true" className="text-slate-300">•</span>
+                            <span aria-hidden="true" className="text-slate-400">•</span>
                             <span className="font-semibold text-slate-800">
                               {location.label || "Affected location"}
                             </span>
                             {location.value && location.value.toLowerCase() !== "blank" ? (
-                              <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-500 ring-1 ring-slate-200/70">
+                              <span className="rounded-lg bg-white px-1.5 py-0.5 font-mono text-xs text-slate-500 ring-1 ring-slate-200/70">
                                 {location.value}
                               </span>
                             ) : null}
@@ -123,7 +123,7 @@ export default function DatasetValidationIssuesSection({
                     ) : null}
 
                     {occurrenceCount > examples.length && examples.length > 0 ? (
-                      <p className="mt-3 text-xs text-slate-400">
+                      <p className="mt-3 text-xs text-slate-500">
                         Showing the first {examples.length} of {occurrenceCount} locations.
                       </p>
                     ) : null}

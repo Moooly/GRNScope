@@ -18,8 +18,8 @@ import { hasDirection } from "../networkVisualEncoding";
 export function fitNetwork(cy: Core) {
   if (cy.destroyed() || cy.nodes().empty()) return;
   const box=cy.nodes().boundingBox({ includeLabels: false, includeOverlays: false });
-  const padding=NETWORK_SCALE.fitPadding;
-  const zoom=Math.max(cy.minZoom(), Math.min(cy.nodes().length <= 40 ? 2.5 : NETWORK_SCALE.maxFitZoom,(cy.width()-2*padding)/Math.max(1,box.w),(cy.height()-2*padding)/Math.max(1,box.h)));
+  const padding=Math.min(NETWORK_SCALE.fitPadding, cy.width()*0.13);
+  const zoom=Math.max(cy.minZoom(), Math.min(cy.nodes().length <= 40 ? 2.5 : NETWORK_SCALE.maxFitZoom,(cy.width()-2*padding)/Math.max(1,box.w),(cy.height()-2*NETWORK_SCALE.fitPadding)/Math.max(1,box.h)));
   cy.viewport({zoom,pan:{x:cy.width()/2-(box.x1+box.w/2)*zoom,y:cy.height()/2-(box.y1+box.h/2)*zoom}});
   cy.scratch("galaxyFitZoom", cy.zoom());
   cy.scratch("galaxyCameraTouched", false);

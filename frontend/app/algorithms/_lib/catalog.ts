@@ -115,7 +115,7 @@ export async function fetchAlgorithmById(
   });
 
   if (!response.ok) {
-    throw new Error(response.status === 404 ? "Algorithm not found." : `Failed to load algorithm: ${response.status}`);
+    throw new Error(response.status === 404 ? "Algorithm not found." : "The algorithm could not be loaded. Please try again in a moment.");
   }
 
   return mapBackendAlgorithm((await response.json()) as BackendAlgorithmEntry);

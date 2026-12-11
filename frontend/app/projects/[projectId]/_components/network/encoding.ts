@@ -45,7 +45,7 @@ export function supportLabels(methodCount: number): string[] {
 
 /** Bootstrap confidence: three coarse bands. A relationship without a verified
  * value is drawn solid rather than being penalised for a missing measurement. */
-export const CONFIDENCE_OPACITY = [1, 0.45, 0.15] as const;
+export const CONFIDENCE_OPACITY = [1, 0.6, 0.35] as const;
 export const CONFIDENCE_LABELS = ["≥ 0.8", "0.5–0.8", "< 0.5"] as const;
 export function confidenceBand(value: number | null | undefined) {
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;

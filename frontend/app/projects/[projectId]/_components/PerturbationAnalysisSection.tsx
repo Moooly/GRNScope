@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ScrollX from "./ScrollX";
 import { createPortal } from "react-dom";
 import type {
   PointerEvent as ReactPointerEvent,
@@ -9,6 +10,7 @@ import type {
 } from "react";
 import { API_BASE } from "../../../_lib/apiConfig";
 import { apiFetch } from "../../../_lib/clientIdentity";
+import { modalDialog } from "../../../_lib/modalDialog";
 import type {
   GeneExpressionDistribution,
   GeneExpressionProfile,
@@ -100,13 +102,24 @@ function formatTimestamp(value?: string | null) {
   });
 }
 
-function formatScientific(value: number) {
-  if (!Number.isFinite(value)) return "0";
-  if (Math.abs(value) >= 0.01 && Math.abs(value) < 1000) {
-    return value.toFixed(3).replace(/\.?0+$/, "");
-  }
-  return value.toExponential(2);
+/** Every number on this page: three decimals, a true minus sign, and powers of
+ * ten only when three decimals would read as zero. */
+function formatNumber(value: number) {
+  if (!Number.isFinite(value) || value === 0) return "0";
+  const size = Math.abs(value);
+  const sign = value < 0 ? "−" : "";
+  if (size >= 1000) return sign + Math.round(size).toLocaleString();
+  if (size >= 0.0005) return sign + size.toFixed(3);
+  const [digits, exponent] = size.toExponential(1).split("e");
+  const power = exponent.replace("+", "").replace(/[-\d]/g, (c) => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(c)]);
+  return `${sign}${digits}×10${power}`;
 }
+
+const formatChange = (value: number) => (value > 0 ? `+${formatNumber(value)}` : formatNumber(value));
+
+/** An expression level the user chose: as short as it was typed. Plain ASCII,
+ * so it can also name a file. */
+const formatLevel = (value: number) => (Number.isFinite(value) ? String(Number(value.toFixed(3))) : "0");
 
 function formatPValue(value: number) {
   if (!Number.isFinite(value)) return "Unavailable";
@@ -117,7 +130,7 @@ function formatPValue(value: number) {
 function formatPerturbation(gene: string, value: number) {
   return value === 0
     ? `${gene} knockout`
-    : `${gene} set to ${formatScientific(value)}`;
+    : `${gene} set to ${formatLevel(value)}`;
 }
 
 function sanitizeFilenamePart(value: string) {
@@ -141,7 +154,7 @@ function cleanPlotSvgContents(svg: SVGSVGElement) {
   clone.querySelector("title")?.remove();
   clone.querySelectorAll("[data-export-ignore]").forEach((node) => node.remove());
   clone.querySelectorAll<SVGGElement>("[data-vector]").forEach((group) => {
-    const color = group.dataset.exportColor ?? "#087ead";
+    const color = group.dataset.exportColor ?? "#1b75a6";
     const opacity = group.dataset.exportOpacity ?? "0.78";
     const strokeWidth = group.dataset.exportStrokeWidth ?? "1.35";
     group.setAttribute("opacity", opacity);
@@ -206,8 +219,8 @@ function buildComparisonFigureSvg({
   <text x="40" y="76" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="16">${escapeXml(subtitle)}</text>
   <g transform="translate(1130 40)" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600" fill="#64748b">
     <circle cx="5" cy="31" r="5" fill="#9fb6c8"/><text x="18" y="36">Cells</text>
-    <line x1="94" y1="31" x2="124" y2="31" stroke="#087ead" stroke-width="2"/>
-    <path d="M 116 25 L 124 31 L 116 37" fill="none" stroke="#087ead" stroke-width="2"/>
+    <line x1="94" y1="31" x2="124" y2="31" stroke="#1b75a6" stroke-width="2"/>
+    <path d="M 116 25 L 124 31 L 116 37" fill="none" stroke="#1b75a6" stroke-width="2"/>
     <text x="136" y="36">Average local shift</text>
   </g>${clusterLegend}
   <text x="${leftX}" y="157" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700">${escapeXml(predictedTitle)}</text>
@@ -259,9 +272,9 @@ function buildDevelopmentFigureSvg({
     <text x="130" y="14" fill="#64748b" font-size="13" font-weight="700" text-anchor="middle">Neutral</text>
     <text x="260" y="14" fill="#64748b" font-size="13" font-weight="700" text-anchor="end">Promotes</text>
     <rect x="0" y="23" width="260" height="10" rx="5" fill="url(#development-alignment-scale)"/>
-    <text x="0" y="52" fill="#94a3b8" font-size="12">${escapeXml(formatScoreLimit(-limit))}</text>
+    <text x="0" y="52" fill="#94a3b8" font-size="12">${escapeXml(formatChange(-limit))}</text>
     <text x="130" y="52" fill="#94a3b8" font-size="12" text-anchor="middle">0</text>
-    <text x="260" y="52" fill="#94a3b8" font-size="12" text-anchor="end">${escapeXml(formatScoreLimit(limit))}</text>
+    <text x="260" y="52" fill="#94a3b8" font-size="12" text-anchor="end">${escapeXml(formatChange(limit))}</text>
   </g>${panelMarkup}
   <text x="40" y="666" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="13">Color shows the inner product of perturbation and developmental flow.</text>
 </svg>`;
@@ -681,7 +694,7 @@ function VectorFieldPlot({
         <svg
           ref={setSvgElement}
           viewBox={`${viewport.x} ${viewport.y} ${viewport.width} ${viewport.height}`}
-          className={`h-auto w-full rounded-xl border border-slate-100 bg-[#f7fbff] ${canPan ? isDragging ? "cursor-grabbing" : "cursor-grab" : ""}`}
+          className={`h-auto w-full rounded-xl border border-slate-100 bg-canvas ${canPan ? isDragging ? "cursor-grabbing" : "cursor-grab" : ""}`}
           role="img"
           aria-label={`${title}. Pinch to zoom. When zoomed in, drag with a mouse to pan.`}
           onPointerDown={handlePointerDown}
@@ -718,7 +731,7 @@ function VectorFieldPlot({
             const leftY = endY - headSize * Math.sin(angle - Math.PI / 6);
             const rightX = endX - headSize * Math.cos(angle + Math.PI / 6);
             const rightY = endY - headSize * Math.sin(angle + Math.PI / 6);
-            const color = isActive ? "#0f172a" : randomized ? "#94a3b8" : "#087ead";
+            const color = isActive ? "#0f172a" : randomized ? "#94a3b8" : "#1b75a6";
             const strokeWidth = isActive ? 2.25 : 1.35;
             return (
               <g
@@ -726,7 +739,7 @@ function VectorFieldPlot({
                 opacity={isActive ? "1" : randomized ? "0.58" : "0.78"}
                 data-vector
                 data-plot-enter="arrow"
-                data-export-color={randomized ? "#94a3b8" : "#087ead"}
+                data-export-color={randomized ? "#94a3b8" : "#1b75a6"}
                 data-export-opacity={randomized ? "0.58" : "0.78"}
                 data-export-stroke-width="1.35"
               >
@@ -773,7 +786,7 @@ function VectorFieldPlot({
             <div className="flex items-center justify-between gap-3">
               <p className="font-bold text-slate-950">Local shift comparison</p>
               {pinnedVectorIndex === activeVectorIndex && (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
                   Pinned
                 </span>
               )}
@@ -781,11 +794,11 @@ function VectorFieldPlot({
             <dl className="mt-2 space-y-1.5 text-slate-600">
               <div className="flex justify-between gap-3">
                 <dt>Predicted</dt>
-                <dd className="font-bold text-[#087ead]">{formatScientific(predictedMagnitude)}</dd>
+                <dd className="font-bold text-brand">{formatNumber(predictedMagnitude)}</dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt>Randomized</dt>
-                <dd className="font-bold text-slate-600">{formatScientific(randomizedMagnitude)}</dd>
+                <dd className="font-bold text-slate-600">{formatNumber(randomizedMagnitude)}</dd>
               </div>
               <div className="flex justify-between gap-3 border-t border-slate-100 pt-1.5">
                 <dt>Ratio</dt>
@@ -823,7 +836,7 @@ function PlotZoomControls({
         type="button"
         onClick={() => onViewportChange(zoomViewportAtPoint(viewport, 1.2, 0.5, 0.5))}
         disabled={isFullyZoomedOut}
-        className="inline-flex w-10 items-center justify-center border-r border-slate-200 text-base font-bold text-slate-700 transition hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600"
+        className="inline-flex w-10 items-center justify-center border-r border-slate-200 text-base font-bold text-slate-700 transition hover:bg-brand-tint hover:text-brand focus-visible:z-10 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600"
         aria-label="Zoom out both plots"
         title="Zoom out"
       >
@@ -833,7 +846,7 @@ function PlotZoomControls({
         type="button"
         onClick={() => onViewportChange(zoomViewportAtPoint(viewport, 0.84, 0.5, 0.5))}
         disabled={isFullyZoomedIn}
-        className={`inline-flex w-10 items-center justify-center text-base font-bold text-slate-700 transition hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600 ${connected ? "border-r border-slate-200" : ""}`}
+        className={`inline-flex w-10 items-center justify-center text-base font-bold text-slate-700 transition hover:bg-brand-tint hover:text-brand focus-visible:z-10 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600 ${connected ? "border-r border-slate-200" : ""}`}
         aria-label="Zoom in both plots"
         title="Zoom in"
       >
@@ -857,8 +870,8 @@ function ExpandComparisonButton({
       aria-label="Expand comparison"
       title="Expand comparison"
       className={connected
-        ? "inline-flex h-full w-10 items-center justify-center bg-white text-slate-700 transition hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10"
-        : "inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10"}
+        ? "inline-flex h-full w-10 items-center justify-center bg-white text-slate-700 transition hover:bg-brand-tint hover:text-brand focus-visible:z-10 "
+        : "inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand "}
     >
       <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
         <path d="M7 3.5H3.5V7M13 3.5h3.5V7M7 16.5H3.5V13M13 16.5h3.5V13" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
@@ -893,7 +906,7 @@ function FigureExportMenu({
         className={DOWNLOAD_BUTTON_CLASS}
       >
         <DownloadIcon />
-        {isExporting ? "Preparing…" : "Download"}
+        {isExporting ? "Preparing…" : "Export"}
         <svg
           viewBox="0 0 16 16"
           className={`h-3.5 w-3.5 transition-transform ${
@@ -915,28 +928,28 @@ function FigureExportMenu({
             type="button"
             role="menuitem"
             onClick={() => onExport("svg")}
-            className="flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-[#f2f9fc]"
+            className="flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-brand-tint"
           >
             <span>
               <span className="block text-sm font-bold text-slate-950">Vector figure</span>
               <span className="mt-0.5 block text-xs leading-5 text-slate-500">Best for papers and editing.</span>
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">SVG</span>
+            <span className="text-xs font-bold uppercase tracking-widest text-slate-500">SVG</span>
           </button>
           <button
             type="button"
             role="menuitem"
             onClick={() => onExport("png")}
-            className="flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-[#f2f9fc]"
+            className="flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-brand-tint"
           >
             <span>
               <span className="block text-sm font-bold text-slate-950">High-resolution image</span>
               <span className="mt-0.5 block text-xs leading-5 text-slate-500">Best for slides and documents.</span>
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">PNG</span>
+            <span className="text-xs font-bold uppercase tracking-widest text-slate-500">PNG</span>
           </button>
           {error && (
-            <p className="mx-2 mb-1 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700" role="alert">
+            <p className="mx-2 mb-1 rounded-lg bg-rose-50 px-2.5 py-2 text-xs leading-4 text-rose-700" role="alert">
               {error}
             </p>
           )}
@@ -948,9 +961,9 @@ function FigureExportMenu({
 
 function ActiveRunCard({ run }: { run: PerturbationRun }) {
   return (
-    <div className="rounded-[1.25rem] border border-sky-200 bg-sky-50/80 p-5">
+    <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-5">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-sky-200 border-t-[#087ead]" />
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-sky-200 border-t-brand" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-slate-950">
             {formatPerturbation(run.gene, run.perturbation_value)} is {run.status.toLowerCase()}
@@ -1020,7 +1033,7 @@ function PerturbationDownloadPopover({
       className="absolute right-0 top-[calc(100%+0.75rem)] z-40 w-[min(28rem,calc(100vw-3rem))] text-slate-900"
       role="dialog"
       aria-modal="false"
-      aria-label="Download perturbation data"
+      aria-label="Export perturbation data"
     >
       <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/20">
         <div className="p-2">
@@ -1029,15 +1042,15 @@ function PerturbationDownloadPopover({
               key={file.filename}
               type="button"
               onClick={() => void save(file.filename)}
-              className="group flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-3 transition hover:bg-[#f2f9fc]"
+              className="group flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-3 transition hover:bg-brand-tint"
             >
               <div>
-                <p className="text-sm font-bold text-slate-950 group-hover:text-[#1b75a6]">
+                <p className="text-sm font-bold text-slate-950 group-hover:text-brand">
                   {file.label}
                 </p>
                 <p className="mt-0.5 text-xs leading-5 text-slate-500">{file.description}</p>
               </div>
-              <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <span className="shrink-0 text-xs font-bold uppercase tracking-widest text-slate-500">
                 CSV
               </span>
             </button>
@@ -1069,7 +1082,7 @@ function PerturbationHistoryStrip({
       className={
         embedded
           ? "min-w-0"
-          : "min-w-0 rounded-[1.1rem] border border-slate-200 bg-white p-4 lg:sticky lg:top-24"
+          : "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 lg:sticky lg:top-24"
       }
       aria-label="Saved perturbation runs"
     >
@@ -1081,7 +1094,7 @@ function PerturbationHistoryStrip({
               Select a run to view its results.
             </p>
           </div>
-          <p className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500 lg:mt-3 lg:inline-flex">
+          <p className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600 lg:mt-3 lg:inline-flex">
             {Math.min(runs.length, 8)} saved {runs.length === 1 ? "run" : "runs"}
           </p>
         </div>
@@ -1095,10 +1108,10 @@ function PerturbationHistoryStrip({
           const cardContent = (
             <>
               <div className="flex items-start justify-between gap-3">
-                <p className={`text-sm font-bold ${isSelected ? "text-[#087ead]" : "text-slate-950"}`}>
+                <p className={`text-sm font-bold ${isSelected ? "text-brand" : "text-slate-950"}`}>
                   {formatPerturbation(run.gene, run.perturbation_value)}
                 </p>
-                <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold ${
                   isSelected
                     ? "border-sky-200 bg-white text-sky-700"
                     : statusClasses(run.status)
@@ -1110,7 +1123,7 @@ function PerturbationHistoryStrip({
                 {run.n_propagation} propagation steps
                 {run.elapsed_seconds ? ` · ${formatElapsed(run.elapsed_seconds)}` : ""}
               </p>
-              <p className="mt-1 text-[11px] font-semibold text-slate-400">
+              <p className="mt-1 text-xs font-semibold text-slate-500">
                 {run.completed_at ? formatTimestamp(run.completed_at) : `Run ${index + 1}`}
               </p>
             </>
@@ -1123,10 +1136,10 @@ function PerturbationHistoryStrip({
               onClick={() => onSelect(run)}
               disabled={Boolean(loadingRunId)}
               aria-pressed={isSelected}
-              className={`relative min-w-[16rem] flex-1 snap-start overflow-hidden rounded-xl border px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 disabled:cursor-wait lg:min-w-0 lg:w-full ${
+              className={`relative min-w-[16rem] flex-1 snap-start overflow-hidden rounded-xl border px-4 py-3 text-left transition disabled:cursor-wait lg:min-w-0 lg:w-full ${
                 isSelected
-                  ? "border-[#087ead]/35 bg-[#f2f9fc] shadow-sm before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-[#087ead]"
-                  : "border-slate-200 bg-white hover:border-[#087ead]/25 hover:bg-slate-50"
+                  ? "border-brand/35 bg-brand-tint shadow-sm before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-brand"
+                  : "border-slate-200 bg-white hover:border-brand/25 hover:bg-slate-50"
               }`}
             >
               {cardContent}
@@ -1168,10 +1181,10 @@ function PerturbationRunActions({
         aria-expanded={historyExpanded}
         aria-controls="perturbation-side-panel"
         aria-label={`Open run history, ${runCount} saved ${runCount === 1 ? "run" : "runs"}`}
-        className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 sm:flex-none ${
+        className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition sm:flex-none ${
           historyExpanded
-            ? "border-[#087ead]/30 bg-[#f2f9fc] text-[#087ead]"
-            : "border-slate-200 bg-white text-slate-700 hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead]"
+            ? "border-brand/30 bg-brand-tint text-brand"
+            : "border-slate-200 bg-white text-slate-700 hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
         }`}
       >
         <svg viewBox="0 0 18 18" className="h-4 w-4" fill="none" aria-hidden="true">
@@ -1181,7 +1194,7 @@ function PerturbationRunActions({
         <span>History</span>
         <span
           aria-hidden="true"
-          className="inline-flex min-w-[1.5rem] items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-500"
+          className="inline-flex min-w-[1.5rem] items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-600"
         >
           {runCount}
         </span>
@@ -1191,7 +1204,7 @@ function PerturbationRunActions({
         onClick={onOpenNewRun}
         aria-expanded={newRunExpanded}
         aria-controls="perturbation-side-panel"
-        className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#087ead] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#066b94] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/20 sm:flex-none"
+        className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-strong sm:flex-none"
       >
         <svg viewBox="0 0 18 18" className="h-4 w-4" fill="none" aria-hidden="true">
           <path d="M9 4v10M4 9h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -1291,28 +1304,25 @@ function SelectedResultHeader({
     {
       label: "Predicted / control",
       value: shiftRatio === null ? "—" : `${shiftRatio.toFixed(2)}×`,
-      primary: true,
     },
     {
       label: "Perturbation score",
-      value: perturbationScore === null ? "—" : formatScientific(perturbationScore),
-      primary: true,
+      value: perturbationScore === null ? "—" : formatNumber(perturbationScore),
     },
     {
-      label: "PS p-value",
+      label: "Score p-value",
       value: perturbationScorePValue === null ? "—" : formatPValue(perturbationScorePValue),
-      primary: true,
     },
     {
       label: "Mean shift",
-      value: meanShift === null ? "—" : formatScientific(meanShift),
+      value: meanShift === null ? "—" : formatNumber(meanShift),
     },
     {
       label: "Randomized control",
-      value: meanRandomShift === null ? "—" : formatScientific(meanRandomShift),
+      value: meanRandomShift === null ? "—" : formatNumber(meanRandomShift),
     },
     {
-      label: "OOD warning",
+      label: "Out-of-range genes",
       value: oodWarningCount === null
         ? "—"
         : `${oodWarningCount.toLocaleString()} ${oodWarningCount === 1 ? "gene" : "genes"}`,
@@ -1322,7 +1332,7 @@ function SelectedResultHeader({
 
   const treatmentLabel = result.perturbation_value === 0
     ? "Knockout"
-    : `Expression set to ${formatScientific(result.perturbation_value)}`;
+    : `Expression set to ${formatLevel(result.perturbation_value)}`;
 
   return (
     <div>
@@ -1330,14 +1340,14 @@ function SelectedResultHeader({
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h2 className="text-2xl font-extrabold italic tracking-[-0.03em] text-slate-950 sm:text-[1.7rem]">
+              <h2 className="text-2xl font-extrabold italic tracking-tight text-slate-950 sm:text-2xl">
                 {result.gene}
               </h2>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
                 {treatmentLabel}
               </span>
               {result.clip_delta_x ? (
-                <span className="rounded-full bg-[#eef8f5] px-2.5 py-1 text-[11px] font-semibold text-[#217a68]">
+                <span className="rounded-full bg-[#eef8f5] px-2.5 py-1 text-xs font-semibold text-[#217a68]">
                   Range clipped
                 </span>
               ) : null}
@@ -1348,7 +1358,7 @@ function SelectedResultHeader({
             {hasSelectableClusters ? (
               <>
                 <label className="block w-full shrink-0 sm:w-[9.5rem]">
-                  <span className="relative flex h-10 w-full items-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 transition focus-within:border-[#087ead] focus-within:ring-4 focus-within:ring-[#087ead]/10">
+                  <span className="relative flex h-10 w-full items-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
                     <select
                       value={resultScope}
                       onChange={(event) => {
@@ -1389,15 +1399,14 @@ function SelectedResultHeader({
       <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {metrics.map((metric) => {
           const isWarning = "warning" in metric && metric.warning;
-          const isPrimary = "primary" in metric && metric.primary;
-          const isOodMetric = metric.label === "OOD warning";
+          const isOodMetric = metric.label === "Out-of-range genes";
           const canInspectOod = isOodMetric && resultScope === "global" && result.ood_warning_gene_count > 0;
           const cardContent = (
             <>
-              <span className={`text-[10px] font-bold uppercase leading-4 tracking-[0.12em] ${isPrimary ? "text-[#087ead]" : "text-slate-500"}`}>
+              <span className="text-xs font-semibold leading-4 text-slate-600">
                 {metric.label}
               </span>
-              <span className={`mt-auto flex items-center gap-1.5 pt-2 font-extrabold ${isPrimary ? "text-2xl text-slate-950" : "text-xl"} ${isWarning ? "text-amber-700" : "text-slate-950"}`}>
+              <span className={`mt-auto flex items-center gap-1.5 pt-2 text-xl font-extrabold tabular-nums ${isWarning ? "text-amber-700" : "text-slate-950"}`}>
                 {metric.value}
               </span>
             </>
@@ -1413,7 +1422,7 @@ function SelectedResultHeader({
                   aria-expanded={isOodDetailsOpen}
                   aria-haspopup="dialog"
                   aria-label={`View details for ${metric.value} outside the observed range`}
-                  className="flex h-full min-h-[84px] w-full cursor-pointer flex-col rounded-xl border border-amber-200/70 bg-amber-50/70 p-3 text-left transition hover:bg-amber-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/15"
+                  className="flex h-full min-h-[84px] w-full cursor-pointer flex-col rounded-xl border border-amber-200/70 bg-amber-50/70 p-3 text-left transition hover:bg-amber-50"
                 >
                   {cardContent}
                 </button>
@@ -1435,7 +1444,7 @@ function SelectedResultHeader({
                           </svg>
                         </span>
                         <h3 className="text-sm font-semibold text-slate-950">Out-of-distribution genes</h3>
-                        <span className="ml-auto rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-amber-700">
+                        <span className="ml-auto rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-700">
                           {result.ood_warning_gene_count.toLocaleString()}
                         </span>
                       </div>
@@ -1454,7 +1463,7 @@ function SelectedResultHeader({
                             <p className="text-sm font-semibold text-slate-950">{row.gene}</p>
                             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
                               <span>{(row.ood_cell_ratio * 100).toFixed(1)}% cells affected</span>
-                              <span aria-hidden="true" className="text-slate-300">·</span>
+                              <span aria-hidden="true" className="text-slate-400">·</span>
                               <span>{(row.max_exceeding_ratio * 100).toFixed(1)}% beyond range</span>
                             </p>
                           </div>
@@ -1463,7 +1472,7 @@ function SelectedResultHeader({
                           <button
                             type="button"
                             onClick={() => setShowAllOodGenes((current) => !current)}
-                            className="flex w-full items-center justify-center border-t border-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-[#087ead]"
+                            className="flex w-full items-center justify-center border-t border-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-brand"
                             aria-expanded={showAllOodGenes}
                           >
                             {showAllOodGenes ? "Show highest 5 only" : `Show all ${oodGenes.length} genes`}
@@ -1503,7 +1512,7 @@ function SelectedResultHeader({
               className={`flex min-h-[84px] flex-col rounded-xl border p-3 ${
                 isWarning
                   ? "border-amber-200/70 bg-amber-50/70"
-                  : "border-transparent bg-[#f8fafc]"
+                  : "border-transparent bg-slate-50"
               }`}
             >
               {cardContent}
@@ -1512,7 +1521,7 @@ function SelectedResultHeader({
         })}
       </div>
 
-      <p className="mt-3 text-[11px] leading-4 text-slate-500">
+      <p className="mt-3 text-xs leading-4 text-slate-500">
         {perturbationScoreAvailable
           ? `Compared with randomized GRN${result.pseudotime_trajectory ? ` · ${result.pseudotime_trajectory}` : ""}`
           : `Perturbation score and p-value unavailable · ${perturbationScoreUnavailableReason ?? "Upload pseudotime and rerun to calculate them."}`}
@@ -1782,7 +1791,7 @@ function renderFlowArrows(vectors: Array<Arrow>, proj: DevProjector, onColor = f
   });
 }
 
-const DEV_SVG_CLASS = "h-auto w-full rounded-xl border border-slate-100 bg-[#f7fbff]";
+const DEV_SVG_CLASS = "h-auto w-full rounded-xl border border-slate-100 bg-canvas";
 
 function InteractiveDevelopmentSvg({
   proj,
@@ -1942,7 +1951,7 @@ function DevelopmentZoomControls({
         type="button"
         onClick={() => onViewportChange(zoomNormalizedViewportAtPoint(viewport, 1.2, 0.5, 0.5))}
         disabled={isFullyZoomedOut}
-        className="inline-flex w-10 items-center justify-center border-r border-slate-200 text-base font-bold text-slate-700 transition hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600"
+        className="inline-flex w-10 items-center justify-center border-r border-slate-200 text-base font-bold text-slate-700 transition hover:bg-brand-tint hover:text-brand focus-visible:z-10 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600"
         aria-label="Zoom out development maps"
         title="Zoom out"
       >
@@ -1952,7 +1961,7 @@ function DevelopmentZoomControls({
         type="button"
         onClick={() => onViewportChange(zoomNormalizedViewportAtPoint(viewport, 0.84, 0.5, 0.5))}
         disabled={isFullyZoomedIn}
-        className={`inline-flex w-10 items-center justify-center text-base font-bold text-slate-700 transition hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600 ${connected ? "border-r border-slate-200" : ""}`}
+        className={`inline-flex w-10 items-center justify-center text-base font-bold text-slate-700 transition hover:bg-brand-tint hover:text-brand focus-visible:z-10 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600 ${connected ? "border-r border-slate-200" : ""}`}
         aria-label="Zoom in development maps"
         title="Zoom in"
       >
@@ -2018,16 +2027,10 @@ function CombinedFieldPlot({
 // Matches the plot's aspect ratio so the two-column layout stays balanced.
 function DevelopmentPlotPlaceholder({ message }: { message: string }) {
   return (
-    <div className="flex aspect-[520/330] w-full items-center justify-center rounded-xl border border-dashed border-slate-200 bg-[#f7fbff] px-6 text-center">
-      <p className="max-w-[16rem] text-xs leading-5 text-slate-400">{message}</p>
+    <div className="flex aspect-[520/330] w-full items-center justify-center rounded-xl border border-dashed border-slate-200 bg-canvas px-6 text-center">
+      <p className="max-w-[16rem] text-xs leading-5 text-slate-500">{message}</p>
     </div>
   );
-}
-
-function formatScoreLimit(value: number): string {
-  const abs = Math.abs(value);
-  const body = abs >= 0.1 ? abs.toFixed(2) : abs >= 0.001 ? abs.toFixed(3) : abs.toExponential(1);
-  return value < 0 ? `−${body}` : `+${body}`;
 }
 
 // Continuous zero-centred color bar with numeric limits (replaces the old
@@ -2035,7 +2038,7 @@ function formatScoreLimit(value: number): string {
 function DirectionalityColorBar({ limit }: { limit: number }) {
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="flex w-44 items-center justify-between text-[11px] font-semibold text-slate-500">
+      <div className="flex w-44 items-center justify-between text-xs font-semibold text-slate-500">
         <span>Blocks</span>
         <span>Neutral</span>
         <span>Promotes</span>
@@ -2047,10 +2050,10 @@ function DirectionalityColorBar({ limit }: { limit: number }) {
             "linear-gradient(to right, rgba(226,75,74,0.92), rgb(226,232,240) 50%, rgba(22,163,120,0.92))",
         }}
       />
-      <div className="flex w-44 items-center justify-between text-[10px] font-medium text-slate-400">
-        <span>{formatScoreLimit(-limit)}</span>
+      <div className="flex w-44 items-center justify-between text-xs font-medium text-slate-500">
+        <span>{formatChange(-limit)}</span>
         <span>0</span>
-        <span>{formatScoreLimit(limit)}</span>
+        <span>{formatChange(limit)}</span>
       </div>
     </div>
   );
@@ -2064,14 +2067,14 @@ function ClusterLegend({ colors, className = "mt-2" }: { colors: Map<string, str
   const shown = entries.slice(0, MAX_SHOWN);
   const extra = entries.length - shown.length;
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium text-slate-500 ${className}`} aria-label="Cluster colors">
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-slate-500 ${className}`} aria-label="Cluster colors">
       {shown.map(([label, color]) => (
         <span key={label} className="inline-flex items-center gap-1">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
           <span className="max-w-[9rem] truncate">{label}</span>
         </span>
       ))}
-      {extra > 0 ? <span className="text-slate-400">+{extra} more</span> : null}
+      {extra > 0 ? <span className="text-slate-500">+{extra} more</span> : null}
     </div>
   );
 }
@@ -2203,7 +2206,7 @@ function DevelopmentImpactPanel({
       });
       const perturbationLabel = result.perturbation_value === 0
         ? "knockout"
-        : `set-${formatScientific(result.perturbation_value)}`;
+        : `set-${formatLevel(result.perturbation_value)}`;
       const filename = [
         "celloracle",
         result.gene,
@@ -2266,7 +2269,7 @@ function DevelopmentImpactPanel({
               type="button"
               onClick={estimatePseudotime}
               disabled={isEstimating}
-              className="inline-flex h-9 items-center rounded-full bg-[#1b75a6] px-4 text-xs font-bold text-white transition hover:bg-[#155f87] disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-9 items-center rounded-full bg-brand px-4 text-xs font-bold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isEstimating ? "Starting…" : "Estimate pseudotime"}
             </button>
@@ -2288,7 +2291,7 @@ function DevelopmentImpactPanel({
           <article className="min-w-0">
             <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-slate-950">Natural development flow</h4>
-              <div className="inline-flex items-center gap-2 rounded-full bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-500" aria-label="Pseudotime runs from early to late">
+              <div className="inline-flex items-center gap-2 rounded-full bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-500" aria-label="Pseudotime runs from early to late">
                 <span>Early</span>
                 <span aria-hidden="true">→</span>
                 <span>Late</span>
@@ -2365,9 +2368,9 @@ function DevelopmentImpactPanel({
           <h4 className="text-sm font-bold text-slate-950">Development comparison</h4>
           {canOverlay ? (
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Layout</span>
+              <span className="text-xs font-bold uppercase tracking-widest text-slate-500">Layout</span>
               <div
-                className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 text-[11px] font-semibold"
+                className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 text-xs font-semibold"
                 role="tablist"
                 aria-label="Development impact layout"
               >
@@ -2406,8 +2409,9 @@ function DevelopmentImpactPanel({
         role="presentation"
       >
         <div
-          className="max-h-[96vh] w-[calc(100vw-2rem)] max-w-[1500px] overflow-y-auto rounded-[1.5rem] border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl shadow-slate-950/25 animate-modal-panel"
+          className="max-h-[96vh] w-[calc(100vw-2rem)] max-w-[1500px] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl shadow-slate-950/25 animate-modal-panel"
           onClick={(event) => event.stopPropagation()}
+          ref={modalDialog}
           role="dialog"
           aria-modal="true"
           aria-label="Expanded development impact comparison"
@@ -2439,7 +2443,7 @@ function DevelopmentImpactPanel({
                   setExportMenu(null);
                   setIsExpanded(false);
                 }}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-950"
                 aria-label="Close expanded development comparison"
                 title="Close"
               >
@@ -2508,7 +2512,7 @@ function GeneExpressionDistributionInspector({
             {describeGeneExpressionResponse(distribution)}
           </p>
         </div>
-        <span className="shrink-0 text-[11px] font-semibold text-slate-500">
+        <span className="shrink-0 text-xs font-semibold text-slate-500">
           {distribution.cell_count.toLocaleString()} modeled cells
         </span>
       </div>
@@ -2524,7 +2528,7 @@ function GeneExpressionDistributionInspector({
               <span
                 key={`${bin.start}-${index}`}
                 className="flex h-full min-w-0 flex-1 items-end justify-center gap-px"
-                title={`${formatScientific(bin.start)}–${formatScientific(bin.end)}: baseline ${bin.baseline_count}, simulated ${bin.simulated_count}`}
+                title={`${formatNumber(bin.start)}–${formatNumber(bin.end)}: baseline ${bin.baseline_count}, simulated ${bin.simulated_count}`}
               >
                 <span
                   className="w-[42%] rounded-t-sm bg-slate-300"
@@ -2536,7 +2540,7 @@ function GeneExpressionDistributionInspector({
                   aria-hidden="true"
                 />
                 <span
-                  className="w-[42%] rounded-t-sm bg-[#1688b4]"
+                  className="w-[42%] rounded-t-sm bg-brand"
                   style={{
                     height: bin.simulated_count
                       ? `${Math.max(2, (bin.simulated_count / maxBinCount) * 78)}px`
@@ -2547,18 +2551,18 @@ function GeneExpressionDistributionInspector({
               </span>
             ))}
           </div>
-          <div className="mt-2 flex items-center justify-between text-[10px] font-semibold text-slate-400">
-            <span>{formatScientific(histogramMinimum)}</span>
+          <div className="mt-2 flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>{formatNumber(histogramMinimum)}</span>
             <span>CellOracle expression</span>
-            <span>{formatScientific(histogramMaximum)}</span>
+            <span>{formatNumber(histogramMaximum)}</span>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-600" aria-label="Distribution legend">
+          <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600" aria-label="Distribution legend">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-slate-300" aria-hidden="true" />
               Baseline
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#1688b4]" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-sm bg-brand" aria-hidden="true" />
               Simulated
             </span>
           </div>
@@ -2566,29 +2570,29 @@ function GeneExpressionDistributionInspector({
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-200 pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
           <div>
-            <dt className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Mean</dt>
+            <dt className="text-xs font-bold uppercase tracking-widest text-slate-500">Mean</dt>
             <dd className="mt-1 text-sm font-bold text-slate-900">
-              {formatScientific(distribution.baseline_mean)} <span className="text-slate-400">→</span> {formatScientific(distribution.simulated_mean)}
+              {formatNumber(distribution.baseline_mean)} <span className="text-slate-500">→</span> {formatNumber(distribution.simulated_mean)}
             </dd>
           </div>
           <div>
-            <dt className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Median</dt>
+            <dt className="text-xs font-bold uppercase tracking-widest text-slate-500">Median</dt>
             <dd className="mt-1 text-sm font-bold text-slate-900">
-              {formatScientific(distribution.baseline_median)} <span className="text-slate-400">→</span> {formatScientific(distribution.simulated_median)}
+              {formatNumber(distribution.baseline_median)} <span className="text-slate-500">→</span> {formatNumber(distribution.simulated_median)}
             </dd>
           </div>
           <div>
-            <dt className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Higher cells</dt>
+            <dt className="text-xs font-bold uppercase tracking-widest text-slate-500">Higher cells</dt>
             <dd className="mt-1 text-sm font-bold text-emerald-700">{increasedPercent}%</dd>
           </div>
           <div>
-            <dt className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Lower cells</dt>
+            <dt className="text-xs font-bold uppercase tracking-widest text-slate-500">Lower cells</dt>
             <dd className="mt-1 text-sm font-bold text-rose-600">{decreasedPercent}%</dd>
           </div>
         </dl>
       </div>
 
-      <p className="mt-3 border-t border-slate-200 pt-3 text-[11px] leading-5 text-slate-500">
+      <p className="mt-3 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500">
         Both distributions use CellOracle&apos;s imputed-expression scale, so their shift is directly comparable.
       </p>
     </div>
@@ -2726,9 +2730,9 @@ function CellFateHelpModal({
             <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/60 p-4 text-xs leading-5">
               <p className="font-extrabold text-slate-900">Current scope</p>
               <p className="mt-1 text-slate-600">
-                Predicted mean shift: <strong>{meanShift === null ? "Unavailable" : formatScientific(meanShift)}</strong>
+                Predicted mean shift: <strong>{meanShift === null ? "Unavailable" : formatNumber(meanShift)}</strong>
                 {" · "}Control mean shift:{" "}
-                <strong>{meanRandomShift === null ? "Unavailable" : formatScientific(meanRandomShift)}</strong>
+                <strong>{meanRandomShift === null ? "Unavailable" : formatNumber(meanRandomShift)}</strong>
                 {" · "}Ratio: <strong>{shiftRatio === null ? "Unavailable" : `${shiftRatio.toFixed(2)}×`}</strong>
               </p>
               <p className="mt-1 text-slate-500">
@@ -2779,7 +2783,7 @@ function CellFateHelpModal({
               </div>
             </div>
             <p className="mt-3 text-xs text-slate-500">
-              Current PS: <strong>{perturbationScore === null ? "Unavailable" : formatScientific(perturbationScore)}</strong>
+              Current PS: <strong>{perturbationScore === null ? "Unavailable" : formatNumber(perturbationScore)}</strong>
               {" · "}Directional paired-Wilcoxon p-value:{" "}
               <strong>{perturbationScorePValue === null ? "Unavailable" : formatPValue(perturbationScorePValue)}</strong>.
               Green and red map colors show the local score. Their symmetric display range
@@ -3029,7 +3033,7 @@ function ResultSummary({
       });
       const perturbationLabel = result.perturbation_value === 0
         ? "knockout"
-        : `set-${formatScientific(result.perturbation_value)}`;
+        : `set-${formatLevel(result.perturbation_value)}`;
       const filename = [
         "celloracle",
         result.gene,
@@ -3132,12 +3136,12 @@ function ResultSummary({
               onClick={() => setIsDownloadDialogOpen((current) => !current)}
               aria-expanded={isDownloadDialogOpen}
               aria-haspopup="dialog"
-              aria-label="Download perturbation data"
-              title="Download perturbation data"
+              aria-label="Export perturbation data"
+              title="Export perturbation data"
               className={DOWNLOAD_BUTTON_CLASS}
             >
               <DownloadIcon />
-              Download
+              Export
               <svg
                 viewBox="0 0 16 16"
                 className={`h-3.5 w-3.5 transition-transform ${
@@ -3167,7 +3171,7 @@ function ResultSummary({
           <>
             <FigureBox name="changes" className="mt-4 grid gap-4 md:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 p-4">
-                <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.06em] text-slate-500">
+                <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-slate-500">
                   <span aria-hidden="true">↑</span> Increases most
                 </h4>
                 {increaseGenes.length > 0 ? (
@@ -3182,16 +3186,16 @@ function ResultSummary({
                         />
                       </span>
                       <span className="shrink-0 font-bold tabular-nums text-emerald-700">
-                        +{formatScientific(row.mean_change)}
+                        {formatChange(row.mean_change)}
                       </span>
                     </div>
                   ))
                 ) : (
-                  <p className="py-2 text-xs text-slate-400">No predicted increases.</p>
+                  <p className="py-2 text-xs text-slate-500">No predicted increases.</p>
                 )}
               </div>
               <div className="rounded-2xl border border-slate-200 p-4">
-                <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.06em] text-slate-500">
+                <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-slate-500">
                   <span aria-hidden="true">↓</span> Decreases most
                 </h4>
                 {decreaseGenes.length > 0 ? (
@@ -3206,12 +3210,12 @@ function ResultSummary({
                         />
                       </span>
                       <span className="shrink-0 font-bold tabular-nums text-rose-600">
-                        {formatScientific(row.mean_change)}
+                        {formatNumber(row.mean_change)}
                       </span>
                     </div>
                   ))
                 ) : (
-                  <p className="py-2 text-xs text-slate-400">No predicted decreases.</p>
+                  <p className="py-2 text-xs text-slate-500">No predicted decreases.</p>
                 )}
               </div>
             </FigureBox>
@@ -3220,13 +3224,13 @@ function ResultSummary({
               type="button"
               onClick={() => setShowAllGenes((current) => !current)}
               aria-expanded={showAllGenes}
-              className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead]"
+              className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
             >
               {showAllGenes ? "Hide full list" : `See all ${rankedChangedGenes.length} genes · inspect distributions`}
             </button>
 
             {showAllGenes && (
-              <div className="mt-4 overflow-x-auto">
+              <ScrollX label="All changed genes" className="mt-4">
           <table className="w-full min-w-[560px] border-collapse text-left text-sm">
             <thead className="grn-table-header">
               <tr className="border-b border-slate-200">
@@ -3247,7 +3251,7 @@ function ResultSummary({
                       onClick={() => setExpandedGene((current) => current === row.gene ? null : row.gene)}
                       className={`cursor-pointer border-b transition ${
                         isExpanded
-                          ? "border-slate-200 bg-[#f4f9fc]"
+                          ? "border-slate-200 bg-brand-tint"
                           : "border-slate-100 hover:bg-slate-50"
                       }`}
                     >
@@ -3258,7 +3262,7 @@ function ResultSummary({
                           aria-expanded={isExpanded}
                           aria-controls={inspectorId}
                           aria-label={`${isExpanded ? "Hide" : "Inspect"} ${row.gene} expression distribution`}
-                          className="inline-flex items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10"
+                          className="inline-flex items-center gap-2 text-left"
                         >
                           <span>{row.gene}</span>
                           <span
@@ -3269,11 +3273,11 @@ function ResultSummary({
                           />
                         </button>
                       </td>
-                      <td className={`px-3 py-3 text-right font-semibold ${row.mean_change < 0 ? "text-rose-600" : "text-emerald-700"}`}>
-                        {row.mean_change > 0 ? "+" : ""}{formatScientific(row.mean_change)}
+                      <td className={`px-3 py-3 text-right tabular-nums font-semibold ${row.mean_change < 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                        {formatChange(row.mean_change)}
                       </td>
-                      <td className="px-3 py-3 text-right text-slate-700">
-                        {formatScientific(row.mean_absolute_change)}
+                      <td className="px-3 py-3 text-right tabular-nums text-slate-700">
+                        {formatNumber(row.mean_absolute_change)}
                       </td>
                     </tr>
                     {isExpanded && (
@@ -3298,7 +3302,7 @@ function ResultSummary({
               )}
             </tbody>
           </table>
-              </div>
+              </ScrollX>
             )}
           </>
         )}
@@ -3314,7 +3318,7 @@ function ResultSummary({
               aria-label="How to read cell fate response"
               aria-haspopup="dialog"
               aria-controls="cell-fate-help-title"
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
+              className="tap-target inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-xs font-extrabold leading-none text-slate-500 transition hover:border-brand/40 hover:bg-brand-tint hover:text-brand"
             >
               ?
             </button>
@@ -3339,9 +3343,9 @@ function ResultSummary({
                   setMapView(tab.id);
                 }}
                 className={
-                  "-mb-px border-b-2 pb-2.5 text-sm font-semibold transition focus-visible:outline-none " +
+                  "-mb-px border-b-2 pb-2.5 text-sm font-semibold transition " +
                   (mapView === tab.id
-                    ? "border-[#1b75a6] text-slate-950"
+                    ? "border-brand text-slate-950"
                     : "border-transparent text-slate-500 hover:text-slate-700 focus-visible:text-slate-700")
                 }
               >
@@ -3466,8 +3470,9 @@ function ResultSummary({
           role="presentation"
         >
           <div
-            className="max-h-[96vh] w-[calc(100vw-2rem)] max-w-[1500px] overflow-y-auto rounded-[1.5rem] border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl shadow-slate-950/25 animate-modal-panel"
+            className="max-h-[96vh] w-[calc(100vw-2rem)] max-w-[1500px] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl shadow-slate-950/25 animate-modal-panel"
             onClick={(event) => event.stopPropagation()}
+            ref={modalDialog}
             role="dialog"
             aria-modal="true"
             aria-label="Expanded predicted and randomized comparison"
@@ -3499,7 +3504,7 @@ function ResultSummary({
                     setFigureExportMenu(null);
                     setIsComparisonExpanded(false);
                   }}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-950"
                   aria-label="Close expanded comparison"
                   title="Close"
                 >
@@ -3570,7 +3575,6 @@ export default function PerturbationAnalysisSection({
   const [openPanel, setOpenPanel] = useState<"form" | "history" | null>(null);
   const [isPanelClosing, setIsPanelClosing] = useState(false);
   const panelCloseTimeoutRef = useRef<number | null>(null);
-  const formRef = useRef<HTMLDivElement | null>(null);
   const resultViewRef = useRef<HTMLDivElement | null>(null);
 
   const loadState = useCallback(async () => {
@@ -3723,7 +3727,7 @@ export default function PerturbationAnalysisSection({
       numericPerturbationValue > expressionProfile.safe_upper_limit
     ) {
       setError(
-        `Target expression must be between 0 and ${formatScientific(expressionProfile.safe_upper_limit)} for ${selectedGene}.`
+        `Target expression must be between 0 and ${formatLevel(expressionProfile.safe_upper_limit)} for ${selectedGene}.`
       );
       return;
     }
@@ -3820,7 +3824,7 @@ export default function PerturbationAnalysisSection({
 
   if (isLoading) {
     return (
-      <div className="rounded-[1.25rem] border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
         Loading CellOracle perturbation tools…
       </div>
     );
@@ -3828,7 +3832,7 @@ export default function PerturbationAnalysisSection({
 
   if (!state?.available) {
     return (
-      <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
         <h3 className="text-lg font-bold text-slate-950">{projectId === "demo" ? "Precomputed perturbation examples" : "CellOracle perturbation is not available yet"}</h3>
         <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-600">
           {state?.reason || "A completed CellOracle network is required."}
@@ -3886,7 +3890,7 @@ export default function PerturbationAnalysisSection({
           />
           <aside
             id="perturbation-side-panel"
-            ref={openPanel === "form" ? formRef : undefined}
+            ref={modalDialog}
             role="dialog"
             aria-modal="true"
             aria-labelledby="perturbation-panel-title"
@@ -3897,7 +3901,7 @@ export default function PerturbationAnalysisSection({
           >
             <div className="-mx-6 -mt-6 mb-5 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/75 px-6 py-5">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e8f5fa] text-[#087ead]" aria-hidden="true">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand" aria-hidden="true">
                   {openPanel === "history" ? (
                     <svg viewBox="0 0 20 20" className="h-[1.125rem] w-[1.125rem]" fill="none">
                       <path d="M10 5v5l3.25 1.8M16.5 10A6.5 6.5 0 1 1 14.6 5.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -3910,7 +3914,7 @@ export default function PerturbationAnalysisSection({
                   )}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-400">
+                  <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
                     Perturbation workspace
                   </p>
                   <h2 id="perturbation-panel-title" className="truncate text-lg font-bold text-slate-950">
@@ -3952,8 +3956,8 @@ export default function PerturbationAnalysisSection({
 
                 <div className="mt-5 grid gap-5">
           <label className="block min-w-0">
-            <span className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Regulator</span>
-            <div className="relative flex h-12 w-full items-center overflow-hidden rounded-xl border border-slate-200 bg-white transition focus-within:border-[#087ead] focus-within:ring-4 focus-within:ring-[#087ead]/10">
+            <span className="mb-2 block text-xs font-bold uppercase tracking-widest text-slate-500">Regulator</span>
+            <div className="relative flex h-12 w-full items-center overflow-hidden rounded-xl border border-slate-200 bg-white transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
               <select
                 value={selectedGene}
                 onChange={(event) => setSelectedGene(event.target.value)}
@@ -3967,17 +3971,17 @@ export default function PerturbationAnalysisSection({
                 <SelectChevron />
               </span>
             </div>
-            <p className="mt-2 text-[11px] leading-4 text-slate-500">
+            <p className="mt-2 text-xs leading-4 text-slate-500">
               {state.eligible_genes.length} network regulators available. Genes without inferred outgoing GRN edges are not perturbable.
             </p>
           </label>
 
           <label className="block min-w-0">
-            <span className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+            <span className="mb-2 block text-xs font-bold uppercase tracking-widest text-slate-500">
               Target expression
             </span>
             <div
-              className={`flex h-12 w-full items-center rounded-xl border bg-white transition focus-within:border-[#087ead] focus-within:ring-4 focus-within:ring-[#087ead]/10 ${
+              className={`flex h-12 w-full items-center rounded-xl border bg-white transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10 ${
                 !isPerturbationValueValid
                   ? "border-rose-300"
                   : targetAboveObservedRange
@@ -4003,7 +4007,7 @@ export default function PerturbationAnalysisSection({
               )}
             </div>
             {isExpressionProfileLoading ? (
-              <p className="mt-2 text-[11px] font-semibold text-slate-400">Loading observed range…</p>
+              <p className="mt-2 text-xs font-semibold text-slate-500">Loading observed range…</p>
             ) : expressionProfile ? (
               <div className="mt-2">
                 <div className="flex h-5 items-end gap-px" aria-hidden="true">
@@ -4015,21 +4019,21 @@ export default function PerturbationAnalysisSection({
                     />
                   ))}
                 </div>
-                <p className={`mt-1 text-[11px] leading-4 ${targetExceedsSafeLimit ? "font-semibold text-rose-700" : targetAboveObservedRange ? "font-semibold text-amber-700" : "text-slate-500"}`}>
-                  Observed {formatScientific(expressionProfile.minimum)}–{formatScientific(expressionProfile.maximum)} · median {formatScientific(expressionProfile.median)} · {(expressionProfile.nonzero_fraction * 100).toFixed(0)}% nonzero
+                <p className={`mt-1 text-xs leading-4 ${targetExceedsSafeLimit ? "font-semibold text-rose-700" : targetAboveObservedRange ? "font-semibold text-amber-700" : "text-slate-500"}`}>
+                  Observed {formatLevel(expressionProfile.minimum)}–{formatLevel(expressionProfile.maximum)} · median {formatLevel(expressionProfile.median)} · {(expressionProfile.nonzero_fraction * 100).toFixed(0)}% nonzero
                   {targetExceedsSafeLimit
-                    ? ` · maximum allowed is ${formatScientific(expressionProfile.safe_upper_limit)}`
+                    ? ` · maximum allowed is ${formatLevel(expressionProfile.safe_upper_limit)}`
                     : targetAboveObservedRange
-                      ? ` · extrapolated; limit ${formatScientific(expressionProfile.safe_upper_limit)}`
-                      : ` · limit ${formatScientific(expressionProfile.safe_upper_limit)}`}
+                      ? ` · extrapolated; limit ${formatLevel(expressionProfile.safe_upper_limit)}`
+                      : ` · limit ${formatLevel(expressionProfile.safe_upper_limit)}`}
                 </p>
               </div>
             ) : null}
           </label>
 
           <label className="block min-w-0 md:col-span-2 xl:col-span-1">
-            <span className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Propagation steps</span>
-            <div className="relative flex h-12 w-full items-center overflow-hidden rounded-xl border border-slate-200 bg-white transition focus-within:border-[#087ead] focus-within:ring-4 focus-within:ring-[#087ead]/10">
+            <span className="mb-2 block text-xs font-bold uppercase tracking-widest text-slate-500">Propagation steps</span>
+            <div className="relative flex h-12 w-full items-center overflow-hidden rounded-xl border border-slate-200 bg-white transition focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
               <select
                 value={nPropagation}
                 onChange={(event) => setNPropagation(Number(event.target.value))}
@@ -4043,7 +4047,7 @@ export default function PerturbationAnalysisSection({
                 <SelectChevron />
               </span>
             </div>
-            <p className="mt-2 text-[11px] leading-4 text-slate-500">
+            <p className="mt-2 text-xs leading-4 text-slate-500">
               3 is recommended. This is propagation depth, not biological time; steps 4–5 may add noise.
             </p>
           </label>
@@ -4055,7 +4059,7 @@ export default function PerturbationAnalysisSection({
                       type="checkbox"
                       checked={clipDeltaX}
                       onChange={(event) => setClipDeltaX(event.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#087ead]"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand"
                     />
                     <span>
                       Clip predictions to the observed expression range
@@ -4069,7 +4073,7 @@ export default function PerturbationAnalysisSection({
                       closePanel();
                     }}
                     disabled={!selectedGene || !isPerturbationValueValid || isExpressionProfileLoading || Boolean(activeRun) || isSubmitting}
-                    className="h-12 w-full rounded-xl bg-[#087ead] px-6 text-sm font-bold text-white shadow-sm transition hover:bg-[#066b94] disabled:cursor-not-allowed disabled:bg-slate-300"
+                    className="h-12 w-full rounded-xl bg-brand px-6 text-sm font-bold text-white shadow-sm transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-slate-300"
                   >
                     {activeRun ? "Perturbation running" : isSubmitting ? "Starting…" : `Run ${selectedGene || "gene"} perturbation`}
                   </button>
@@ -4082,20 +4086,20 @@ export default function PerturbationAnalysisSection({
       )}
 
       {error && (
-        <div className="rounded-[1.25rem] border border-rose-200 bg-rose-50 p-5 text-sm font-semibold text-rose-700">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm font-semibold text-rose-700">
           {error}
         </div>
       )}
       {activeRun && <ActiveRunCard run={activeRun} />}
       {!activeRun && failedRun?.error_message && failedRun.run_id !== state.latest_result?.run_id && (
-        <div className="rounded-[1.25rem] border border-rose-200 bg-rose-50 p-5 text-rose-700">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-700">
           <p className="text-sm font-bold">The latest perturbation failed</p>
           <p className="mt-2 text-sm leading-6">{failedRun.error_message}</p>
         </div>
       )}
 
       {displayedResult ? (
-        <div ref={resultViewRef} data-reveal="perturbation" className="scroll-mt-2 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+        <div ref={resultViewRef} data-reveal="perturbation" className="scroll-mt-2 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
           <SelectedResultHeader
             readOnly={readOnly}
             result={displayedResult}
@@ -4118,7 +4122,7 @@ export default function PerturbationAnalysisSection({
           />
         </div>
       ) : !activeRun ? (
-        <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
           <h3 className="text-base font-bold text-slate-950">No perturbation results yet</h3>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
             Start a run with the “New run” button above to see predicted gene changes here.

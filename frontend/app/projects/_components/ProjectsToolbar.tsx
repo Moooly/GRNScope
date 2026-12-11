@@ -54,7 +54,7 @@ export default function ProjectsToolbar({
       <div className="relative min-w-0 flex-1 sm:max-w-sm">
         <svg
           viewBox="0 0 20 20"
-          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
           fill="none"
           aria-hidden="true"
         >
@@ -67,14 +67,14 @@ export default function ProjectsToolbar({
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder="Search projects"
           aria-label="Search projects by name"
-          className="h-10 w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
+          className="h-10 w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
         />
         {searchQuery ? (
           <button
             type="button"
             onClick={() => onSearchChange("")}
             aria-label="Clear search"
-            className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
               <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -181,8 +181,8 @@ function FilterDropdown({
         aria-label={ariaLabel}
         className={`inline-flex h-10 items-center gap-2 rounded-full border bg-white px-4 text-sm font-semibold transition ${
           showAccent
-            ? "border-[#1b75a6]/40 text-[#1b75a6]"
-            : "border-slate-200 text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+            ? "border-brand/40 text-brand"
+            : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
         }`}
       >
         {trigger}
@@ -214,14 +214,14 @@ function FilterDropdown({
                   setIsOpen(false);
                 }}
                 className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition ${
-                  isActive ? "bg-[#f2f9fc] text-[#1b75a6]" : "text-slate-700 hover:bg-slate-50"
+                  isActive ? "bg-brand-tint text-brand" : "text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {typeof item.count === "number" ? (
                   <span
-                    className={`inline-flex min-w-[1.25rem] items-center justify-center rounded-full px-1 text-[11px] font-bold tabular-nums ${
-                      isActive ? "bg-[#1b75a6]/15 text-[#1b75a6]" : "bg-slate-100 text-slate-500"
+                    className={`inline-flex min-w-[1.25rem] items-center justify-center rounded-full px-1 text-xs font-bold tabular-nums ${
+                      isActive ? "bg-brand/15 text-brand" : "bg-slate-100 text-slate-600"
                     }`}
                   >
                     {item.count}

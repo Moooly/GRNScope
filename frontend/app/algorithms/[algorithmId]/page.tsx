@@ -41,7 +41,7 @@ export default function AlgorithmDetailPage() {
         setResult({
           algorithmId,
           algorithm: null,
-          error: error instanceof Error ? error.message : "Failed to load algorithm.",
+          error: error instanceof Error ? error.message : "The algorithm could not be loaded. Please try again in a moment.",
         });
       });
 
@@ -56,16 +56,16 @@ export default function AlgorithmDetailPage() {
 
   if (loadError || !algorithm) {
     return (
-      <main className="min-h-screen bg-[#f7fbff] px-6 py-16 text-slate-900">
-        <div className="mx-auto max-w-2xl rounded-[1.5rem] border border-slate-200 bg-white p-8 text-center">
-          <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#1b75a6]">Algorithms directory</p>
+      <main className="min-h-screen bg-canvas px-6 py-16 text-slate-900">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <p className="text-sm font-bold uppercase tracking-widest text-brand">Algorithms directory</p>
           <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-950">Algorithm unavailable</h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
             {loadError ?? "This algorithm could not be found."}
           </p>
           <Link
             href="/algorithms"
-            className="mt-6 inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
+            className="mt-6 inline-flex h-10 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-strong"
           >
             Back to algorithms
           </Link>
@@ -75,25 +75,25 @@ export default function AlgorithmDetailPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+    <main className="min-h-screen bg-canvas text-slate-900">
       <section className="border-b border-slate-200 bg-white/55">
         <div className="mx-auto max-w-[1180px] px-6 py-8 lg:px-10 lg:py-10">
           <Link
             href="/algorithms"
-            className="group inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-[#1b75a6]"
+            className="group inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-brand"
           >
             <span aria-hidden="true" className="transition group-hover:-translate-x-0.5">←</span>
             All algorithms
           </Link>
 
           <div className="mt-7 max-w-3xl">
-            <p className="text-sm font-medium text-[#1b75a6]">{algorithm.category}</p>
+            <p className="text-sm font-medium text-brand">{algorithm.category}</p>
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <h1 className="text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl">
                 {algorithm.name}
               </h1>
               {algorithm.recommended ? (
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-700">
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold uppercase tracking-widest text-emerald-700">
                   Recommended
                 </span>
               ) : null}
@@ -113,7 +113,7 @@ export default function AlgorithmDetailPage() {
       <div className="mx-auto grid max-w-[1180px] gap-10 px-6 py-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-14 lg:px-10 lg:py-12">
         <div>
           <section className="border-b border-slate-200 pb-9">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1b75a6]">Overview</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-brand">Overview</p>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">How the method works</h2>
             <p className="mt-4 max-w-3xl text-sm leading-7 text-slate-600">{algorithm.detail}</p>
           </section>
@@ -124,7 +124,7 @@ export default function AlgorithmDetailPage() {
           </div>
 
           <section className="pt-9">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1b75a6]">Configuration</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-brand">Configuration</p>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">Parameters</h2>
             <p className="mt-2 text-sm leading-6 text-slate-500">
               Defaults used by GRNScope when this method is selected.
@@ -151,7 +151,7 @@ export default function AlgorithmDetailPage() {
                           Default: {formatParameterDefault(parameter)}
                         </span>
                       </div>
-                      {range ? <p className="mt-2 text-xs font-medium text-slate-400">{range}</p> : null}
+                      {range ? <p className="mt-2 text-xs font-medium text-slate-500">{range}</p> : null}
                     </div>
                   );
                 })}
@@ -165,9 +165,9 @@ export default function AlgorithmDetailPage() {
         </div>
 
         <aside className="self-start lg:sticky lg:top-[calc(var(--grnscope-header-height)+1.5rem)]">
-          <section className="rounded-2xl bg-[#f1f6f8] p-6">
+          <section className="rounded-2xl bg-slate-100 p-6">
             <h2 className="text-lg font-semibold text-slate-950">At a glance</h2>
-            <dl className="mt-4 divide-y divide-[#1b75a6]/10">
+            <dl className="mt-4 divide-y divide-brand/10">
               <DetailRow label="Methodology" value={algorithm.category} />
               <DetailRow label="Published" value={algorithm.year} />
               <DetailRow label="Journal" value={algorithm.journal || "—"} />
@@ -178,7 +178,7 @@ export default function AlgorithmDetailPage() {
             <div className="mt-5 grid gap-2">
               <Link
                 href={`/projects?create=1&algorithm=${encodeURIComponent(algorithm.id)}`}
-                className="mb-1 inline-flex h-10 items-center justify-center rounded-full bg-[#1b75a6] px-4 text-sm font-bold text-white transition hover:bg-[#155f87]"
+                className="mb-1 inline-flex h-10 items-center justify-center rounded-full bg-brand px-4 text-sm font-bold text-white transition hover:bg-brand-strong"
               >
                 Run with {algorithm.name}
               </Link>
@@ -194,7 +194,7 @@ export default function AlgorithmDetailPage() {
 
 function PropertyPill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-full bg-[#e9f2f6] px-3 py-1.5 text-xs font-medium text-slate-600">
+    <span className="rounded-full bg-brand-soft px-3 py-1.5 text-xs font-medium text-slate-600">
       {children}
     </span>
   );
@@ -228,7 +228,7 @@ function InsightSection({
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="grid gap-1 py-3 first:pt-0 last:pb-0">
-      <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{label}</dt>
+      <dt className="text-xs font-semibold uppercase tracking-widest text-slate-500">{label}</dt>
       <dd className="text-sm font-medium leading-5 text-slate-700">{value}</dd>
     </div>
   );
@@ -240,17 +240,17 @@ function ExternalLink({ href, children }: { href: string; children: React.ReactN
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="group inline-flex h-9 items-center justify-between border-b border-[#1b75a6]/15 text-sm font-medium text-slate-700 transition hover:border-[#1b75a6]/40 hover:text-[#1b75a6]"
+      className="group inline-flex h-9 items-center justify-between border-b border-brand/15 text-sm font-medium text-slate-700 transition hover:border-brand/40 hover:text-brand"
     >
       {children}
-      <span aria-hidden="true" className="text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5">↗</span>
+      <span aria-hidden="true" className="text-slate-500 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5">↗</span>
     </a>
   );
 }
 
 function AlgorithmDetailLoading() {
   return (
-    <main className="min-h-screen animate-pulse bg-[#f7fbff]">
+    <main className="min-h-screen animate-pulse bg-canvas">
       <div className="border-b border-slate-200 bg-white/55">
         <div className="mx-auto max-w-[1180px] px-6 py-10 lg:px-10">
           <div className="h-4 w-28 rounded-full bg-slate-200" />
@@ -261,7 +261,7 @@ function AlgorithmDetailLoading() {
       </div>
       <div className="mx-auto grid max-w-[1100px] gap-10 px-6 py-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-14 lg:px-10">
         <div className="h-80 border-y border-slate-200" />
-        <div className="h-96 rounded-2xl bg-[#f1f6f8]" />
+        <div className="h-96 rounded-2xl bg-slate-100" />
       </div>
     </main>
   );

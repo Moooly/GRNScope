@@ -24,7 +24,7 @@ export default function MethodReferences() {
       head={["Method", "Publication"]}
       rows={methods.map((method) => [
         method.name,
-        <a key={method.id} href={method.paperUrl} target="_blank" rel="noreferrer" className="text-[#1b75a6] underline-offset-4 hover:underline">
+        <a key={method.id} href={method.paperUrl} target="_blank" rel="noreferrer" className="text-brand underline-offset-4 hover:underline">
           {method.publication}{/^\d{4}$/.test(method.year) ? ` (${method.journal}, ${method.year})` : ""}
         </a>,
       ])}

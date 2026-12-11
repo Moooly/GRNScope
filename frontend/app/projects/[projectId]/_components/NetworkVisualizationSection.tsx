@@ -20,7 +20,7 @@ import { openingEdgeBudget, selectOpeningEdges } from "./networkOpeningView";
 import NetworkCanvas, { fitNetwork } from "./network/NetworkCanvas";
 import { NetworkLinkFilter } from "./network/Legend";
 import { DEFAULT_PALETTE, PALETTES, type PaletteName } from "./network/theme";
-import { figureCounts, passesEffect, type EdgeWidthBy, type EffectFilter, type NodeSizeBy } from "./network/encoding";
+import { CONFIDENCE_OPACITY, figureCounts, passesEffect, type EdgeWidthBy, type EffectFilter, type NodeSizeBy } from "./network/encoding";
 import { nodeDegrees } from "./network/model";
 import { NetworkViewCountsProvider, type NetworkViewCounts } from "./networkViewCounts";
 import NetworkTablePanel from "./network/TablePanel";
@@ -449,11 +449,11 @@ function NetworkVisualizationSection(props: Props) {
         className="network-atlas grn-atlas"
         aria-label="Regulatory network workspace"
       >
-        <header className="relative z-40 border-b border-slate-100 bg-white px-5 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5">
+        <header className="relative z-40 border-b border-slate-100 bg-white px-3 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+            <div className="flex min-w-0 items-center gap-2 max-sm:w-full sm:flex-wrap sm:gap-2.5">
               <div
-                className="grn-layout-picker inline-flex h-9 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5"
+                className="grn-layout-picker inline-flex h-9 min-w-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5"
                 aria-label="Network layout"
               >
                 {layoutOptions.map(({ value, label, title }) => {
@@ -468,10 +468,10 @@ function NetworkVisualizationSection(props: Props) {
                       title={unavailable ? "Circos requires matching human (GRCh38) or mouse (GRCm39) coordinates." : title}
                       disabled={unavailable}
                       aria-pressed={isActive}
-                      className={`h-full rounded-full px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      className={`h-full shrink-0 rounded-full px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 max-sm:px-2.5 ${
                         isActive
-                          ? "bg-[#1b75a6] text-white shadow-sm"
-                          : "text-slate-600 hover:bg-white hover:text-[#1b75a6]"
+                          ? "bg-brand text-white shadow-sm"
+                          : "text-slate-600 hover:bg-white hover:text-brand"
                       }`}
                     >
                       {label}
@@ -485,7 +485,7 @@ function NetworkVisualizationSection(props: Props) {
                 onClick={() => {
                   setShowHelp(true);
                 }}
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#1b75a6]/40 hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
+                className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-xs font-extrabold before:absolute before:-inset-2 leading-none text-slate-500 transition hover:border-brand/40 hover:bg-brand-soft hover:text-brand"
                 aria-label="Open network visual guide"
                 aria-haspopup="dialog"
                 aria-controls="network-visual-guide-title"
@@ -498,7 +498,7 @@ function NetworkVisualizationSection(props: Props) {
                 <button
                   type="button"
                   onClick={() => setIsolatedGene(null)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#168f98]/25 bg-[#e9f7f7] px-3 text-[11.5px] font-bold text-[#116f76] transition hover:bg-[#dff2f2]"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#168f98]/25 bg-[#e9f7f7] px-3 text-xs font-bold text-[#116f76] transition hover:bg-[#dff2f2]"
                   title="Return to the full network"
                 >
                   Focus: <span className="italic">{isolatedGene}</span>
@@ -507,9 +507,9 @@ function NetworkVisualizationSection(props: Props) {
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:w-full">
               {resultsControls ? (
-                <div className="network-atlas-controls shrink-0">
+                <div className="network-atlas-controls min-w-0 max-sm:flex-1 sm:shrink-0">
                   <NetworkViewCountsProvider value={viewCounts}>
                     {resultsControls}
                   </NetworkViewCountsProvider>
@@ -528,12 +528,12 @@ function NetworkVisualizationSection(props: Props) {
                   aria-expanded={isExportConfirmOpen}
                   aria-haspopup="dialog"
                   title="Export current network figure"
-                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-[13px] font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#eef6fb]/60 hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-dense max-sm:h-11 max-sm:w-11 max-sm:px-0 font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-soft/60 hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <DownloadIcon />
-                  Export
+                  <span className="max-sm:hidden">Export</span>
                   <span
-                    className={`text-[10px] text-slate-400 transition-transform ${isExportConfirmOpen ? "rotate-180" : ""}`}
+                    className={`max-sm:hidden text-xs text-slate-500 transition-transform ${isExportConfirmOpen ? "rotate-180" : ""}`}
                     aria-hidden="true"
                   >
                     ▾
@@ -563,7 +563,7 @@ function NetworkVisualizationSection(props: Props) {
                     className="absolute right-0 top-[calc(100%+0.75rem)] z-40 w-[min(22rem,calc(100vw-3rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white/98 p-2 text-slate-900 shadow-2xl shadow-slate-900/15 backdrop-blur-xl"
                     role="dialog"
                     aria-modal="false"
-                    aria-label="Download current network"
+                    aria-label="Export current network"
                   >
                     {networkLayout !== "circos" && (
                       <button
@@ -572,7 +572,7 @@ function NetworkVisualizationSection(props: Props) {
                           void exportFigure("svg");
                           closeExportConfirm();
                         }}
-                        className="group flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-[#f2f9fc]"
+                        className="group flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-brand-tint"
                       >
                         <span>
                           <span className="block text-sm font-bold text-slate-900">
@@ -582,7 +582,7 @@ function NetworkVisualizationSection(props: Props) {
                             Complete displayed network with labels and a figure legend.
                           </span>
                         </span>
-                        <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-[#1b75a6]">
+                        <span className="shrink-0 text-xs font-bold uppercase tracking-widest text-brand">
                           SVG
                         </span>
                       </button>
@@ -593,7 +593,7 @@ function NetworkVisualizationSection(props: Props) {
                         void exportFigure("png");
                         closeExportConfirm();
                       }}
-                      className="group flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-[#f2f9fc]"
+                      className="group flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-brand-tint"
                     >
                       <span>
                         <span className="block text-sm font-bold text-slate-900">
@@ -603,7 +603,7 @@ function NetworkVisualizationSection(props: Props) {
                           High-resolution figure with the same layout and legend.
                         </span>
                       </span>
-                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-[#1b75a6]">
+                      <span className="shrink-0 text-xs font-bold uppercase tracking-widest text-brand">
                         PNG
                       </span>
                     </button>
@@ -686,14 +686,14 @@ function NetworkVisualizationSection(props: Props) {
             )}
             {networkLayout !== "circos" && nodes.length > 0 && (
               <div
-                className="absolute bottom-3.5 left-3.5 z-20 inline-flex h-9 overflow-hidden rounded-full border border-slate-200/90 bg-white/92 shadow-sm backdrop-blur-sm"
+                className="absolute bottom-3.5 left-3.5 z-20 inline-flex h-9 overflow-hidden max-sm:bottom-auto max-sm:left-3 max-sm:top-3 max-sm:h-11 rounded-full border border-slate-200/90 bg-white/92 shadow-sm backdrop-blur-sm"
                 aria-label="Network zoom"
               >
                 <button
                   type="button"
                   onClick={() => changeNetworkZoom(1 / NETWORK_ZOOM_FACTOR)}
                   disabled={networkZoom <= networkMinZoom + 0.001}
-                  className="inline-flex h-full w-9 items-center justify-center border-r border-slate-200/80 text-sm font-bold text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6] disabled:cursor-default disabled:opacity-30"
+                  className="inline-flex h-full w-9 max-sm:w-11 items-center justify-center border-r border-slate-200/80 text-sm font-bold text-slate-600 transition hover:bg-brand-soft hover:text-brand disabled:cursor-default disabled:opacity-30"
                   aria-label="Zoom out network"
                   title="Zoom out"
                 >
@@ -703,7 +703,7 @@ function NetworkVisualizationSection(props: Props) {
                   type="button"
                   onClick={() => changeNetworkZoom(NETWORK_ZOOM_FACTOR)}
                   disabled={networkZoom >= MAX_NETWORK_ZOOM - 0.001}
-                  className="inline-flex h-full w-9 items-center justify-center text-sm font-bold text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6] disabled:cursor-default disabled:opacity-30"
+                  className="inline-flex h-full w-9 max-sm:w-11 items-center justify-center text-sm font-bold text-slate-600 transition hover:bg-brand-soft hover:text-brand disabled:cursor-default disabled:opacity-30"
                   aria-label="Zoom in network"
                   title="Zoom in"
                 >
@@ -712,7 +712,7 @@ function NetworkVisualizationSection(props: Props) {
                 <button
                   type="button"
                   onClick={() => { const graph = coreRef.current; if (graph && !graph.destroyed()) fitNetwork(graph); }}
-                  className="inline-flex h-full w-9 items-center justify-center border-l border-slate-200/80 text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6]"
+                  className="inline-flex h-full w-9 max-sm:w-11 items-center justify-center border-l border-slate-200/80 text-slate-600 transition hover:bg-brand-soft hover:text-brand"
                   aria-label="Fit network to view"
                   title="Fit view"
                 >
@@ -722,11 +722,11 @@ function NetworkVisualizationSection(props: Props) {
             )}
             {nodes.length > 0 && networkLayout !== "circos" ? (
               <div
-                className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-[11.5px] text-slate-600 shadow-sm backdrop-blur-sm"
+                className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-9.5rem)] max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-w-none max-sm:justify-between max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none max-sm:py-1 flex-wrap items-center gap-x-3 max-sm:flex-nowrap max-sm:gap-x-1.5 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-xs text-slate-600 shadow-sm backdrop-blur-sm"
                 aria-label="Network legend and edge filter"
               >
-                <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-2.5 whitespace-nowrap max-sm:gap-2">
+                  <span className="inline-flex items-center gap-1.5 max-sm:gap-1">
                     <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill={legendPalette.tf} /></svg>
                     TF
                   </span>
@@ -735,7 +735,7 @@ function NetworkVisualizationSection(props: Props) {
                     Gene
                   </span>
                   {edgeSummary.hasUndirected ? (
-                    <span className="inline-flex items-center gap-1.5" title="Dashed edges have unresolved direction">
+                    <span className="inline-flex items-center gap-1.5 max-sm:hidden" title="Dashed edges have unresolved direction">
                       <svg width="20" height="8" aria-hidden="true"><path d="M1 4H19" stroke={legendPalette.activates} strokeWidth="1.5" strokeDasharray="3.5 2.5" /></svg>
                       undirected
                     </span>
@@ -743,7 +743,7 @@ function NetworkVisualizationSection(props: Props) {
                   {figureKeyCounts?.hasConfidence ? (
                     <span className="hidden items-center gap-1.5 sm:inline-flex" title="Opacity reflects bootstrap recovery confidence">
                       <svg width="24" height="8" aria-hidden="true">
-                        {[0.25, 0.55, 1].map((o, i) => (
+                        {[...CONFIDENCE_OPACITY].reverse().map((o, i) => (
                           <path key={i} d={`M${1 + i * 8} 4h6`} stroke={legendPalette.activates} strokeWidth="2" opacity={o} />
                         ))}
                       </svg>
@@ -767,10 +767,10 @@ function NetworkVisualizationSection(props: Props) {
                     aria-haspopup="dialog"
                     aria-label="Node size and line width settings"
                     title="Node size and line width"
-                    className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30 ${
+                    className={`inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-bold transition max-sm:h-11 ${
                       isDisplayMenuOpen
-                        ? "bg-[#eef6fb] text-[#1b75a6]"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-[#1b75a6]"
+                        ? "bg-brand-soft text-brand"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-brand"
                     }`}
                   >
                     <svg viewBox="0 0 18 18" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
@@ -780,10 +780,10 @@ function NetworkVisualizationSection(props: Props) {
                       <circle cx="8" cy="13" r="1.75" fill="currentColor" />
                     </svg>
                     {(effectiveSizeBy !== "all" || (selectedAlgorithmIds.length > 1 && widthBy !== "evidence")) ? (
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#1b75a6]" aria-hidden="true" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
                     ) : null}
                     <span
-                      className={`text-[9px] text-slate-400 transition-transform ${isDisplayMenuOpen ? "rotate-180" : ""}`}
+                      className={`text-xs text-slate-500 transition-transform ${isDisplayMenuOpen ? "rotate-180" : ""}`}
                       aria-hidden="true"
                     >
                       ▴
@@ -797,7 +797,7 @@ function NetworkVisualizationSection(props: Props) {
                       className="absolute bottom-[calc(100%+0.6rem)] right-0 z-50 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 text-slate-900 shadow-2xl shadow-slate-900/15"
                     >
                       <div>
-                        <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-400">
+                        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
                           Node size by
                         </p>
                         <div className="mt-2 space-y-1">
@@ -818,16 +818,16 @@ function NetworkVisualizationSection(props: Props) {
                                 onClick={() => setSizeBy(option.id)}
                                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${
                                   selected
-                                    ? "bg-[#eef6fb] text-[#1b75a6]"
+                                    ? "bg-brand-soft text-brand"
                                     : "text-slate-700 hover:bg-slate-50"
                                 }`}
                               >
                                 <span className="min-w-0">
                                   <span className="block text-xs font-bold">{option.label}</span>
-                                  <span className="block text-[11px] text-slate-500">{option.sub}</span>
+                                  <span className="block text-xs text-slate-500">{option.sub}</span>
                                 </span>
                                 {selected ? (
-                                  <span className="text-xs font-bold text-[#1b75a6]" aria-hidden="true">✓</span>
+                                  <span className="text-xs font-bold text-brand" aria-hidden="true">✓</span>
                                 ) : null}
                               </button>
                             );
@@ -836,7 +836,7 @@ function NetworkVisualizationSection(props: Props) {
                       </div>
 
                       <div className="mt-3.5 border-t border-slate-100 pt-3">
-                        <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-400">
+                        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
                           Line width by
                         </p>
                         <div className="mt-2 space-y-1">
@@ -857,16 +857,16 @@ function NetworkVisualizationSection(props: Props) {
                                 onClick={() => setWidthBy(option.id)}
                                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${
                                   selected
-                                    ? "bg-[#eef6fb] text-[#1b75a6]"
+                                    ? "bg-brand-soft text-brand"
                                     : "text-slate-700 hover:bg-slate-50"
                                 }`}
                               >
                                 <span className="min-w-0">
                                   <span className="block text-xs font-bold">{option.label}</span>
-                                  <span className="block text-[11px] text-slate-500">{option.sub}</span>
+                                  <span className="block text-xs text-slate-500">{option.sub}</span>
                                 </span>
                                 {selected ? (
-                                  <span className="text-xs font-bold text-[#1b75a6]" aria-hidden="true">✓</span>
+                                  <span className="text-xs font-bold text-brand" aria-hidden="true">✓</span>
                                 ) : null}
                               </button>
                             );
@@ -880,7 +880,7 @@ function NetworkVisualizationSection(props: Props) {
             ) : null}
             {networkLayout === "circos" && genomeReference && nodes.length > 0 ? (
               <div
-                className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-[11.5px] text-slate-600 shadow-sm backdrop-blur-sm"
+                className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-xs text-slate-600 shadow-sm backdrop-blur-sm"
                 aria-label="Circos legend and edge filter"
               >
                 <CircosKey />

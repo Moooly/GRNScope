@@ -1,6 +1,7 @@
 "use client";
 
 import { FigureSvg } from "./FigureReveal";
+import ScrollX from "./ScrollX";
 import { useContainerWidth as useWidth } from "./InsightPrimitives";
 
 /**
@@ -20,7 +21,7 @@ import { betaText, type ElasticNetCoefficient } from "../_lib/elasticNet";
 const FONT = "Arial, Helvetica, sans-serif";
 const INK = "#1a1a1a";
 const MUTED = "#6b7580";
-const SELECT = "#087ead";
+const SELECT = "#1b75a6";
 /** Okabe-Ito blue and vermilion, then the rest of the set for more lineages. */
 export const LINEAGE_COLORS = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9"];
 const LINEAGE_DASH = ["", "6 4", "2 3", "8 3 2 3"];
@@ -155,7 +156,7 @@ export function CascadeHeatmap({
   );
 
   return (
-    <div ref={measure} className="min-w-0 overflow-x-auto">
+    <ScrollX measure={measure} label="Expression along pseudotime">
       <FigureSvg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
@@ -302,7 +303,7 @@ export function CascadeHeatmap({
           );
         })()}
       </FigureSvg>
-    </div>
+    </ScrollX>
   );
 }
 
@@ -580,7 +581,7 @@ export function RegulatorPathFigure({
     );
   };
   return (
-    <div ref={measure} className="min-w-0 overflow-x-auto">
+    <ScrollX measure={measure} label="Regulator timing figure">
       <div style={{ position: "relative", width: W }}>
       {/* The target box is the target menu: an invisible native select sits on top of it. */}
       <select
@@ -712,6 +713,6 @@ export function RegulatorPathFigure({
         ))}
       </FigureSvg>
       </div>
-    </div>
+    </ScrollX>
   );
 }

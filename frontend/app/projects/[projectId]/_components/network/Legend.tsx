@@ -30,7 +30,7 @@ export function NetworkLinkFilter({ relationships, signCounts, effect, onEffectC
       onClick={() => onEffectChange(active ? "all" : value)}>{content}</button>;
   };
   const chips = variant === "chips";
-  const label = (count: number, word: string) => chips ? <>{word[0].toUpperCase() + word.slice(1)} <b>{count.toLocaleString()}</b></> : <><b>{count.toLocaleString()}</b> {word}</>;
+  const label = (count: number, word: string) => chips ? <>{word[0].toUpperCase() + word.slice(1)} <b>{count.toLocaleString()}</b></> : <><b>{count.toLocaleString()}</b> <span className={word === "all" ? undefined : "key-word"}>{word}</span></>;
   const ink = chips ? "currentColor" : undefined;
   return <div className={`figure-filter${chips ? " is-chips" : ""}${variant === "inline" ? " is-inline" : ""}`} role="group" aria-label="Edges shown">
     {variant === "inline" ? <span className="key-control-name">Edges</span> : !chips && <span className="key-label">Edges</span>}
