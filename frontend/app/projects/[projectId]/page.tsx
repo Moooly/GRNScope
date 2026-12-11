@@ -16,8 +16,6 @@ import AlgorithmCardsSection from "./_components/AlgorithmCardsSection";
 import DatasetPreprocessingSection, {
   type MethodGeneAdjustment,
 } from "./_components/DatasetPreprocessingSection";
-import JobProgressBanner from "./_components/JobProgressBanner";
-import DatasetValidationStatus from "./_components/DatasetValidationStatus";
 import DatasetValidationIssuesSection from "./_components/DatasetValidationIssuesSection";
 import ResultsHubSection from "./_components/ResultsHubSection";
 import ResultsHubViewSelector, {
@@ -221,6 +219,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const [isolatedGene, setIsolatedGene] = useState<string | null>(null);
   const [selectedEdgeKey, setSelectedEdgeKey] = useState<string | null>(null);
   const [isResultsGuideOpen, setIsResultsGuideOpen] = useState(false);
+  const [isAnalysisDrawerOpen, setIsAnalysisDrawerOpen] = useState(false);
   const [isApplyingConfidenceRecoveryRank, setIsApplyingConfidenceRecoveryRank] = useState(false);
   const [confidenceRecoveryRankError, setConfidenceRecoveryRankError] = useState("");
   const [activeAlgorithmError, setActiveAlgorithmError] = useState<{
@@ -2058,9 +2057,9 @@ useEffect(() => {
 
   const renderResultsControls = () => (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
-      <label className="relative block w-full sm:w-[220px] lg:w-[240px]">
-        <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-400" aria-hidden="true">
-          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none">
+      <label className="relative block w-full sm:w-[185px] lg:w-[205px]">
+        <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400" aria-hidden="true">
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none">
             <circle cx="8.5" cy="8.5" r="5.25" stroke="currentColor" strokeWidth="1.8" />
             <path d="m12.4 12.4 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
@@ -2070,8 +2069,20 @@ useEffect(() => {
           onChange={(event) => setTableSearch(event.target.value)}
           placeholder="Search genes"
           aria-label="Search genes"
-          className="h-10 w-full min-w-0 rounded-full border border-slate-200 bg-white pl-11 pr-5 text-sm font-semibold text-slate-700 outline-none transition placeholder:font-medium placeholder:text-slate-400 hover:border-[#1b75a6]/30 focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
+          className="h-9 w-full min-w-0 rounded-full border border-slate-200 bg-white pl-9 pr-7 text-[13px] font-semibold text-slate-700 outline-none transition placeholder:font-medium placeholder:text-slate-400 hover:border-[#1b75a6]/30 focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
         />
+        {tableSearch ? (
+          <button
+            type="button"
+            onClick={() => setTableSearch("")}
+            aria-label="Clear gene search"
+            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          >
+            <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" aria-hidden="true">
+              <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
+          </button>
+        ) : null}
       </label>
       <ResultsControlsSection
         compact
@@ -2171,6 +2182,169 @@ useEffect(() => {
     );
   }
 
+  const analysisSummary = (() => {
+    const total = allJobTasks.length;
+    const completedCount = allJobTasks.filter((t) => t.status === "Completed").length;
+    const runningTasks = allJobTasks.filter((t) => t.status === "Running");
+    const queuedTasks = allJobTasks.filter((t) => t.status === "Queued");
+    const stoppingTasks = allJobTasks.filter((t) => t.status === "Stopping");
+    const failedCount = allJobTasks.filter((t) => t.status === "Failed").length;
+    const stoppedCount = allJobTasks.filter((t) => t.status === "Stopped").length;
+    const warningCount = allJobTasks.filter(
+      (t) => t.status === "Completed" && t.latest_attempt_status === "Failed",
+    ).length;
+
+    const conversionStatus = project?.h5ad_conversion_status;
+    const isConverting =
+      stoppingTasks.length === 0 &&
+      (conversionStatus === "queued" || conversionStatus === "running");
+    const isEstimatingPseudotime = pseudotimeEstimation?.status === "Running";
+    const hasActiveWork =
+      runningTasks.length > 0 ||
+      queuedTasks.length > 0 ||
+      stoppingTasks.length > 0 ||
+      isConverting ||
+      isEstimatingPseudotime;
+
+    const finished = completedCount + failedCount + stoppedCount;
+    const runningProgress = runningTasks.reduce((sum, task) => {
+      const pct = Number(task.progress_percent ?? 0);
+      return sum + (Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) / 100 : 0);
+    }, 0);
+    const overallProgress =
+      total > 0 ? Math.round(((finished + runningProgress) / total) * 100) : 0;
+
+    if (projectSetupError) {
+      return {
+        tone: "issue" as const,
+        title: isMatrixSetupError ? "Matrix needs attention" : "Setup needs attention",
+        subtitle: projectSetupError,
+        triggerLabel: isMatrixSetupError ? "Matrix issue" : "Setup issue",
+        triggerDetail: null as string | null,
+        progressPercent: null as number | null,
+      };
+    }
+
+    if (hasActiveWork) {
+      const primaryName = runningTasks[0]
+        ? (algorithmMetaMap.get(runningTasks[0].algorithm_id)?.name ?? runningTasks[0].algorithm_id)
+        : null;
+      const detail = isConverting
+        ? conversionStatus === "running"
+          ? "Converting AnnData…"
+          : "AnnData queued"
+        : isEstimatingPseudotime
+          ? "Estimating pseudotime…"
+          : primaryName
+            ? `Running ${primaryName}${runningTasks.length > 1 ? ` + ${runningTasks.length - 1}` : ""}`
+            : stoppingTasks.length > 0
+              ? "Stopping…"
+              : `${queuedTasks.length} waiting`;
+      return {
+        tone: "running" as const,
+        title: "Analysis running",
+        subtitle: `${completedCount} of ${total} methods complete · ${detail}`,
+        triggerLabel: total > 0 ? `${completedCount}/${total} methods` : "Preparing",
+        triggerDetail: detail,
+        progressPercent: overallProgress,
+      };
+    }
+
+    const hasIssues = failedCount > 0 || stoppedCount > 0 || warningCount > 0;
+    const issueParts = [
+      failedCount > 0 ? `${failedCount} failed` : null,
+      stoppedCount > 0 ? `${stoppedCount} stopped` : null,
+      warningCount > 0 ? `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}` : null,
+    ].filter(Boolean);
+
+    if (total === 0) {
+      return {
+        tone: "neutral" as const,
+        title: "Analysis details",
+        subtitle: "Dataset & method configuration",
+        triggerLabel: "Analysis details",
+        triggerDetail: null as string | null,
+        progressPercent: null as number | null,
+      };
+    }
+
+    if (hasIssues) {
+      return {
+        tone: "issue" as const,
+        title: "Analysis details",
+        subtitle: [`${completedCount} of ${total} complete`, ...issueParts].join(" · "),
+        triggerLabel: `${completedCount}/${total} methods`,
+        triggerDetail: issueParts.join(" · "),
+        progressPercent: null as number | null,
+      };
+    }
+
+    return {
+      tone: "complete" as const,
+      title: "Completed analysis",
+      subtitle: `${total} of ${total} methods complete`,
+      triggerLabel: `${total}/${total} methods`,
+      triggerDetail: null as string | null,
+      progressPercent: null as number | null,
+    };
+  })();
+
+  const headerDataSummary = (() => {
+    const parts: string[] = [];
+    if (typeof metadata?.cell_count === "number") {
+      parts.push(`${metadata.cell_count.toLocaleString()} ${metadata.cell_count === 1 ? "cell" : "cells"}`);
+    }
+    const inputGenes = metadata?.gene_count;
+    const finalGenes = metadata?.preprocessing_result?.gene_count;
+    if (typeof inputGenes === "number") {
+      if (typeof finalGenes === "number" && finalGenes !== inputGenes) {
+        parts.push(`${finalGenes.toLocaleString()} of ${inputGenes.toLocaleString()} genes`);
+      } else {
+        parts.push(`${inputGenes.toLocaleString()} ${inputGenes === 1 ? "gene" : "genes"}`);
+      }
+    }
+    if (matrixTreatmentLabel) {
+      parts.push(matrixTreatmentLabel);
+    }
+    return parts.length > 0 ? parts.join(" · ") : null;
+  })();
+
+  const drawerReproFooter = (() => {
+    const parts: string[] = [];
+    if (coordinateSpecies && coordinateSpecies !== "other") {
+      parts.push(
+        String(coordinateSpecies)
+          .replaceAll("_", " ")
+          .replace(/^\w/, (char) => char.toUpperCase()),
+      );
+    }
+    const ptSource = visualizationContext?.trajectory?.pseudotime_source;
+    if (ptSource === "estimated") {
+      parts.push("Slingshot pseudotime");
+    } else if (ptSource === "uploaded") {
+      parts.push("Uploaded pseudotime");
+    } else if (metadata?.has_pseudotime === true) {
+      parts.push("Pseudotime included");
+    } else if (metadata?.has_pseudotime === false) {
+      parts.push("No pseudotime");
+    }
+    if (project?.confidence_run_mode === "fixed" && project?.confidence_bootstrap_runs) {
+      parts.push(`${project.confidence_bootstrap_runs} confidence runs`);
+    } else if (project?.confidence_run_mode === "automatic") {
+      parts.push("Automatic confidence");
+    }
+    return parts.length > 0 ? parts.join(" · ") : null;
+  })();
+
+  const stopProjectHandler =
+    isReadOnly || !hasStoppableTasks
+      ? undefined
+      : () => {
+          setStopProjectError("");
+          setIsStopProjectModalClosing(false);
+          setIsStopProjectModalOpen(true);
+        };
+
   return (
     <main className="min-h-screen bg-[#f7fbff] text-slate-900">
       {backgroundActionError ? (
@@ -2192,164 +2366,161 @@ useEffect(() => {
       <section className="relative overflow-x-clip overflow-y-visible bg-[#f7fbff]">
         {/* Every results view uses the full page width, matching the network
           * view (figure and table side by side). */}
-        <div className="relative mx-auto max-w-[2400px] px-6 py-10 lg:px-10">
+        <div className="relative mx-auto max-w-[2400px] px-5 pb-8 pt-5 sm:px-6 lg:px-10 lg:pt-6">
           <ProjectHeader
             projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
             projectId={projectId}
             share={isSharedProject ? <SharedProjectBadge />
               : project && projectId && !isDemoProject ? <ProjectShareLink key={projectId} projectId={projectId} /> : null}
-            projectContext={(
-              <AnalysisSetupSection
-                title={allJobTasks.length > 0 && allJobTasks.every((task) => task.status === "Completed")
-                  ? "Completed analysis"
-                  : "Analysis details"}
-                downloadMenu={(
-                  <FileDownloadMenuModal key={projectId} projectId={projectId} apiBase={API_BASE} onRequestContext={requestContext} outputData={{
-                    insights: {
-                      projectId: projectId ?? undefined,
-                      algorithmEdgeRows: standardizedAlgorithmEdgeRows,
-                      algorithmMetaMap,
-                      algorithmResults,
-                      activeAlgorithmIds,
-                      selectedResultScopeId,
-                      tasks: allJobTasks,
-                      visualizationContext,
-                      isContextLoading: isVisualizationContextLoading,
-                    },
-                    methodRows: standardizedAlgorithmEdgeRows,
-                    consensusRows: consensusCandidateRows,
-                    filteredRows: activeEdges,
-                    settings: {
-                      job_id: latestJob?.job_id,
-                      scope: selectedResultScopeId,
-                      methods: activeAlgorithmIds,
-                      evidence_threshold: evidenceThreshold,
-                      confidence_threshold: confidenceThreshold,
-                      direction_confidence_threshold: directionConfidenceThreshold,
-                      sign_confidence_threshold: signConfidenceThreshold,
-                      minimum_method_support: consensusThreshold,
-                      comparison: { top_edges: 100, mode: "topology", metric: "jaccard" },
-                      trajectory_genes: visualizationContext?.trajectory?.genes ?? [],
-                      trajectory_lineage: visualizationContext?.trajectory?.lineages?.[0]?.name,
-                    },
-                    loading: isLoadingCompletedResults || isVisualizationContextLoading,
-                    contextFailed,
-                  }} />
-                )}
-                status={(
-                  projectSetupError ? (
-                    <DatasetValidationStatus
-                      message={projectSetupError}
+            dataSummary={headerDataSummary}
+            onClickDataSummary={() => setIsAnalysisDrawerOpen(true)}
+            progressPercent={analysisSummary.progressPercent}
+            alertBanner={
+              projectSetupError ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs font-semibold text-amber-900"
+                >
+                  <span className="min-w-0 flex-1">
+                    {isMatrixSetupError ? "Matrix needs attention: " : "Setup needs attention: "}
+                    {projectSetupError}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsAnalysisDrawerOpen(true)}
+                    className="shrink-0 font-bold text-amber-950 underline underline-offset-2"
+                  >
+                    View details
+                  </button>
+                </div>
+              ) : null
+            }
+            actions={(
+              <>
+                <AnalysisSetupSection
+                  title={analysisSummary.title}
+                  subtitle={analysisSummary.subtitle}
+                  tone={analysisSummary.tone}
+                  triggerLabel={analysisSummary.triggerLabel}
+                  triggerDetail={analysisSummary.triggerDetail}
+                  progressPercent={analysisSummary.progressPercent}
+                  onStopProject={stopProjectHandler}
+                  open={isAnalysisDrawerOpen}
+                  onOpenChange={setIsAnalysisDrawerOpen}
+                  footer={drawerReproFooter}
+                >
+                  {projectSetupError ? (
+                    <DatasetValidationIssuesSection
                       issues={isMatrixSetupError ? matrixValidationIssues : []}
-                      title={
+                      fallbackMessage={projectSetupError}
+                      heading={
+                        isMatrixSetupError ? "Validation issues" : "Setup issue"
+                      }
+                      description={
                         isMatrixSetupError
-                          ? "Matrix needs attention"
-                          : "Setup needs attention"
+                          ? "Fix these before this project can start an analysis."
+                          : "GRNScope could not finish preparing this project."
                       }
-                    />
-                  ) : (
-                    <JobProgressBanner
-                      conversionStatus={project?.h5ad_conversion_status}
-                      tasks={allJobTasks}
-                      algorithmMetaMap={algorithmMetaMap}
-                      onStopProject={
-                        isReadOnly || !hasStoppableTasks
-                          ? undefined
-                          : () => {
-                              setStopProjectError("");
-                              setIsStopProjectModalClosing(false);
-                              setIsStopProjectModalOpen(true);
-                            }
+                      fallbackTitle={
+                        isMatrixSetupError
+                          ? "Matrix validation issue"
+                          : "Project setup failed"
                       }
-                      estimationStatus={pseudotimeEstimation}
+                      fallbackCode={setupErrorType ?? "project_setup"}
                     />
-                  )
-                )}
-              >
-                {projectSetupError ? (
-                  <DatasetValidationIssuesSection
-                    issues={isMatrixSetupError ? matrixValidationIssues : []}
-                    fallbackMessage={projectSetupError}
-                    heading={
-                      isMatrixSetupError ? "Validation issues" : "Setup issue"
+                  ) : null}
+
+                  <DatasetPreprocessingSection
+                    projectId={projectId}
+                    inputGeneCount={metadata?.gene_count}
+                    cellCount={metadata?.cell_count}
+                    finalGeneCount={metadata?.preprocessing_result?.gene_count}
+                    matrixTreatmentLabel={matrixTreatmentLabel}
+                    preprocessing={metadata?.preprocessing}
+                    preprocessingStatus={
+                      metadata?.preprocessing_status ??
+                      project?.preprocessing_status
                     }
-                    description={
-                      isMatrixSetupError
-                        ? "Fix these before this project can start an analysis."
-                        : "GRNScope could not finish preparing this project."
-                    }
-                    fallbackTitle={
-                      isMatrixSetupError
-                        ? "Matrix validation issue"
-                        : "Project setup failed"
-                    }
-                    fallbackCode={setupErrorType ?? "project_setup"}
+                    preprocessingResult={metadata?.preprocessing_result}
+                    methodAdjustments={methodGeneAdjustments}
+                    divided={allJobTasks.length > 0}
+                    compact
                   />
-                ) : null}
 
-                <DatasetPreprocessingSection
-                  projectId={projectId}
-                  inputGeneCount={metadata?.gene_count}
-                  cellCount={metadata?.cell_count}
-                  finalGeneCount={metadata?.preprocessing_result?.gene_count}
-                  matrixTreatmentLabel={matrixTreatmentLabel}
-                  preprocessing={metadata?.preprocessing}
-                  preprocessingStatus={
-                    metadata?.preprocessing_status ??
-                    project?.preprocessing_status
-                  }
-                  preprocessingResult={metadata?.preprocessing_result}
-                  methodAdjustments={methodGeneAdjustments}
-                  divided={allJobTasks.length > 0}
-                  compact
-                />
+                  <AlgorithmCardsSection
+                    tasks={allJobTasks}
+                    algorithmMetaMap={algorithmMetaMap}
+                    onOpenAlgorithmError={(task, anchorElement) => {
+                      let displayMessage = GENERAL_ALGORITHM_FAILURE_MESSAGE;
+                      let displayErrorType = task.errorType;
 
-                <AlgorithmCardsSection
-                  tasks={allJobTasks}
-                  algorithmMetaMap={algorithmMetaMap}
-                  onOpenAlgorithmError={(task, anchorElement) => {
-                    // Almost every algorithm failure is an internal/backend issue the
-                    // user can't act on, so show a general message. The one exception
-                    // is CellOracle's species/base-GRN mismatch, which the user can
-                    // fix. (Dataset/matrix problems surface in the dataset-validation
-                    // section, not here.)
-                    let displayMessage = GENERAL_ALGORITHM_FAILURE_MESSAGE;
-                    let displayErrorType = task.errorType;
+                      if (
+                        isCellOracleSpeciesMismatch(
+                          task.algorithmId,
+                          task.errorMessage ?? "",
+                        )
+                      ) {
+                        const selectedSpecies = String(project?.celloracle?.species ?? "human");
+                        const selectedSpeciesLabel = selectedSpecies
+                          .replaceAll("_", " ")
+                          .replace(/\b\w/g, (character) => character.toUpperCase());
+                        displayMessage = `CellOracle found no transcription factors shared by this dataset and the ${selectedSpeciesLabel} base regulatory network. Confirm that ${selectedSpeciesLabel} is the correct species and that the matrix uses ${selectedSpeciesLabel} gene identifiers.`;
+                        displayErrorType = CELLORACLE_SPECIES_ERROR_TYPE;
+                      }
 
-                    if (
-                      isCellOracleSpeciesMismatch(
-                        task.algorithmId,
-                        task.errorMessage ?? "",
-                      )
-                    ) {
-                      const selectedSpecies = String(project?.celloracle?.species ?? "human");
-                      const selectedSpeciesLabel = selectedSpecies
-                        .replaceAll("_", " ")
-                        .replace(/\b\w/g, (character) => character.toUpperCase());
-                      displayMessage = `CellOracle found no transcription factors shared by this dataset and the ${selectedSpeciesLabel} base regulatory network. Confirm that ${selectedSpeciesLabel} is the correct species and that the matrix uses ${selectedSpeciesLabel} gene identifiers.`;
-                      displayErrorType = CELLORACLE_SPECIES_ERROR_TYPE;
-                    }
+                      setActiveAlgorithmError({
+                        task: {
+                          ...task,
+                          errorMessage: displayMessage,
+                          errorType: displayErrorType,
+                        },
+                        anchorElement,
+                      });
+                    }}
+                    readOnly={isReadOnly}
+                    onStopAlgorithm={(task) => requestAlgorithmAction("stop", task)}
+                    onRerunAlgorithm={(task) => requestAlgorithmAction("rerun", task)}
+                    compact
+                  />
+                </AnalysisSetupSection>
 
-                    setActiveAlgorithmError({
-                      task: {
-                        ...task,
-                        errorMessage: displayMessage,
-                        errorType: displayErrorType,
-                      },
-                      anchorElement,
-                    });
-                  }}
-                  readOnly={isReadOnly}
-                  onStopAlgorithm={(task) => requestAlgorithmAction("stop", task)}
-                  onRerunAlgorithm={(task) => requestAlgorithmAction("rerun", task)}
-                  compact
-                />
-              </AnalysisSetupSection>
+                <FileDownloadMenuModal key={projectId} projectId={projectId} apiBase={API_BASE} onRequestContext={requestContext} outputData={{
+                  insights: {
+                    projectId: projectId ?? undefined,
+                    algorithmEdgeRows: standardizedAlgorithmEdgeRows,
+                    algorithmMetaMap,
+                    algorithmResults,
+                    activeAlgorithmIds,
+                    selectedResultScopeId,
+                    tasks: allJobTasks,
+                    visualizationContext,
+                    isContextLoading: isVisualizationContextLoading,
+                  },
+                  methodRows: standardizedAlgorithmEdgeRows,
+                  consensusRows: consensusCandidateRows,
+                  filteredRows: activeEdges,
+                  settings: {
+                    job_id: latestJob?.job_id,
+                    scope: selectedResultScopeId,
+                    methods: activeAlgorithmIds,
+                    evidence_threshold: evidenceThreshold,
+                    confidence_threshold: confidenceThreshold,
+                    direction_confidence_threshold: directionConfidenceThreshold,
+                    sign_confidence_threshold: signConfidenceThreshold,
+                    minimum_method_support: consensusThreshold,
+                    comparison: { top_edges: 100, mode: "topology", metric: "jaccard" },
+                    trajectory_genes: visualizationContext?.trajectory?.genes ?? [],
+                    trajectory_lineage: visualizationContext?.trajectory?.lineages?.[0]?.name,
+                  },
+                  loading: isLoadingCompletedResults || isVisualizationContextLoading,
+                  contextFailed,
+                }} />
+              </>
             )}
           />
 
           <div ref={resultTabsRef} className="scroll-mt-[var(--grnscope-header-height)]" aria-hidden="true" />
-          <div className="grn-enter grn-enter-3 top-[var(--grnscope-header-height)] z-[45] -mx-6 sm:sticky border-b border-[#213f54]/20 bg-[#f7fbff] px-6 pt-4 lg:-mx-10 lg:px-10">
+          <div className="grn-enter grn-enter-3 top-[var(--grnscope-header-height)] z-[45] -mx-5 mt-3 sm:sticky border-b border-[#213f54]/15 bg-[#f7fbff]/92 px-5 pt-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
             <ResultsHubViewSelector
               view={resultsHubView}
               onChange={view => {

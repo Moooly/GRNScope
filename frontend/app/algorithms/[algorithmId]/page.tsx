@@ -77,7 +77,7 @@ export default function AlgorithmDetailPage() {
   return (
     <main className="min-h-screen bg-[#f7fbff] text-slate-900">
       <section className="border-b border-slate-200 bg-white/55">
-        <div className="mx-auto max-w-[1100px] px-6 py-8 lg:px-10 lg:py-10">
+        <div className="mx-auto max-w-[1180px] px-6 py-8 lg:px-10 lg:py-10">
           <Link
             href="/algorithms"
             className="group inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-[#1b75a6]"
@@ -110,7 +110,7 @@ export default function AlgorithmDetailPage() {
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-[1100px] gap-10 px-6 py-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-14 lg:px-10 lg:py-12">
+      <div className="mx-auto grid max-w-[1180px] gap-10 px-6 py-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-14 lg:px-10 lg:py-12">
         <div>
           <section className="border-b border-slate-200 pb-9">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1b75a6]">Overview</p>
@@ -176,6 +176,12 @@ export default function AlgorithmDetailPage() {
             </dl>
 
             <div className="mt-5 grid gap-2">
+              <Link
+                href={`/projects?create=1&algorithm=${encodeURIComponent(algorithm.id)}`}
+                className="mb-1 inline-flex h-10 items-center justify-center rounded-full bg-[#1b75a6] px-4 text-sm font-bold text-white transition hover:bg-[#155f87]"
+              >
+                Run with {algorithm.name}
+              </Link>
               <ExternalLink href={algorithm.paperUrl}>Open paper</ExternalLink>
               {algorithm.sourceUrl ? <ExternalLink href={algorithm.sourceUrl}>View source code</ExternalLink> : null}
             </div>
@@ -246,7 +252,7 @@ function AlgorithmDetailLoading() {
   return (
     <main className="min-h-screen animate-pulse bg-[#f7fbff]">
       <div className="border-b border-slate-200 bg-white/55">
-        <div className="mx-auto max-w-[1100px] px-6 py-10 lg:px-10">
+        <div className="mx-auto max-w-[1180px] px-6 py-10 lg:px-10">
           <div className="h-4 w-28 rounded-full bg-slate-200" />
           <div className="mt-7 h-5 w-36 rounded-full bg-slate-200" />
           <div className="mt-4 h-12 w-64 rounded-2xl bg-slate-200" />

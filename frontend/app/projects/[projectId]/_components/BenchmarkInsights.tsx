@@ -26,6 +26,7 @@ import {
 } from "../_lib/benchmark";
 import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
+import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
 import {
   CurveSmallMultiples,
   DIRECTION_COLORS,
@@ -115,12 +116,14 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 }
 
 function Panel({
+  id,
   title,
   titleAction,
   description,
   children,
   aside,
 }: {
+  id?: string;
   title: string;
   titleAction?: ReactNode;
   description?: string;
@@ -128,7 +131,11 @@ function Panel({
   aside?: ReactNode;
 }) {
   return (
-    <section data-reveal={title} className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+    <section
+      id={id}
+      data-reveal={title}
+      className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+    >
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -1288,9 +1295,21 @@ export default function BenchmarkInsights({
   );
   const allRows = consensusRow ? [...methodRows, consensusRow] : methodRows;
 
+  const benchmarkJumpItems: ViewJumpItem[] = [
+    { id: "benchmark-summary", label: "Summary" },
+    { id: "benchmark-curves", label: "PR & ROC curves" },
+    { id: "benchmark-motifs", label: "Motifs & direction" },
+    { id: "benchmark-paths", label: "Path context" },
+  ];
+
   return (
     <div className="space-y-5">
+      <ViewJumpBar
+        summary="How well does each method recover your reference network? Compare overall rankings, PR/ROC curves, motif ratios, direction/sign, and path distance."
+        items={benchmarkJumpItems}
+      />
       <Panel
+        id="benchmark-summary"
         title="Benchmark summary"
         titleAction={helpButton(() => setIsBenchmarkHelpOpen(true), "How to read the benchmark summary", "benchmark-summary-help-title")}
         description="How well each method recovers the uploaded reference network, ranked; values no better than random are grey."
@@ -1438,6 +1457,7 @@ export default function BenchmarkInsights({
 
 
       <Panel
+        id="benchmark-curves"
         title="Precision-recall and ROC curves"
         titleAction={helpButton(() => setIsCurveHelpOpen(true), "How to read the precision-recall and ROC curves", "curve-performance-help-title")}
         description="One panel per method, in black; the other methods in grey for context; dashed = random."
@@ -1485,7 +1505,7 @@ export default function BenchmarkInsights({
       ) : null}
 
       <div className="grid gap-5 xl:grid-cols-2 xl:items-stretch">
-          <section data-reveal="Motif counts" className="min-w-0 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+          <section id="benchmark-motifs" data-reveal="Motif counts" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-extrabold text-slate-950">Motif counts relative to the reference</h3>
@@ -1571,7 +1591,7 @@ export default function BenchmarkInsights({
             </div>
           </section>
           </div>
-          <section data-reveal="Top predictions" className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+          <section id="benchmark-paths" data-reveal="Top predictions" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-extrabold text-slate-950">How the top predictions compare with the reference</h3>

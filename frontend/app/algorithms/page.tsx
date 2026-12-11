@@ -74,6 +74,7 @@ export default function AlgorithmsPage() {
   const [pseudotimeFilter, setPseudotimeFilter] = useState<BinaryFilter>("any");
   const [directionFilter, setDirectionFilter] = useState<BinaryFilter>("any");
   const [signFilter, setSignFilter] = useState<BinaryFilter>("any");
+  const [recommendedOnly, setRecommendedOnly] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("recommended");
 
   useEffect(() => {
@@ -103,6 +104,7 @@ export default function AlgorithmsPage() {
         algorithm.tagline.toLowerCase().includes(query);
       return (
         matchesSearch &&
+        (!recommendedOnly || algorithm.recommended) &&
         matchesBoolean(algorithm.requiresPseudotime, pseudotimeFilter) &&
         matchesBoolean(algorithm.directed, directionFilter) &&
         matchesBoolean(algorithm.signed, signFilter)
@@ -131,13 +133,15 @@ export default function AlgorithmsPage() {
       return a.index - b.index;
     });
     return withIndex.map((item) => item.algorithm);
-  }, [algorithms, searchQuery, pseudotimeFilter, directionFilter, signFilter, sortKey]);
+  }, [algorithms, searchQuery, recommendedOnly, pseudotimeFilter, directionFilter, signFilter, sortKey]);
 
   const activeFilterCount =
+    (recommendedOnly ? 1 : 0) +
     (pseudotimeFilter !== "any" ? 1 : 0) +
     (directionFilter !== "any" ? 1 : 0) +
     (signFilter !== "any" ? 1 : 0);
   const clearFacets = () => {
+    setRecommendedOnly(false);
     setPseudotimeFilter("any");
     setDirectionFilter("any");
     setSignFilter("any");
@@ -149,7 +153,7 @@ export default function AlgorithmsPage() {
 
   return (
     <main className="min-h-screen bg-[#f7fbff] text-slate-900">
-      <section className="mx-auto max-w-[1160px] px-5 pb-16 pt-8 sm:px-6 sm:pt-10 lg:px-10 lg:pb-20 lg:pt-12">
+      <section className="mx-auto max-w-[1180px] px-6 pb-16 pt-8 lg:px-10 lg:pb-20 lg:pt-10">
         <div>
           <h1 className="text-3xl font-bold tracking-[-0.035em] text-slate-950 sm:text-[2.5rem]">
             Explore algorithms
@@ -210,6 +214,55 @@ export default function AlgorithmsPage() {
                 />
                 <SortDropdown value={sortKey} onChange={setSortKey} />
               </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick method filters">
+              {[
+                {
+                  label: "All",
+                  active: activeFilterCount === 0,
+                  onClick: clearFacets,
+                },
+                {
+                  label: "Recommended",
+                  active: recommendedOnly,
+                  onClick: () => setRecommendedOnly((value) => !value),
+                },
+                {
+                  label: "No pseudotime",
+                  active: pseudotimeFilter === "no",
+                  onClick: () => setPseudotimeFilter((value) => (value === "no" ? "any" : "no")),
+                },
+                {
+                  label: "Directed",
+                  active: directionFilter === "yes",
+                  onClick: () => setDirectionFilter((value) => (value === "yes" ? "any" : "yes")),
+                },
+                {
+                  label: "Signed",
+                  active: signFilter === "yes",
+                  onClick: () => setSignFilter((value) => (value === "yes" ? "any" : "yes")),
+                },
+              ].map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  aria-pressed={chip.active}
+                  onClick={chip.onClick}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                    chip.active
+                      ? "border-[#1b75a6]/35 bg-[#eef6fb] text-[#1b75a6]"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+              {!isLoading ? (
+                <span className="ml-auto text-xs font-medium tabular-nums text-slate-400">
+                  {visibleAlgorithms.length} of {algorithms.length} methods
+                </span>
+              ) : null}
             </div>
 
             <div className="mt-4 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_10px_35px_rgba(15,23,42,0.035)]">

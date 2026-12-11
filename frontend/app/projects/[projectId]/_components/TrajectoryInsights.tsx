@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
+import ViewJumpBar from "./ViewJumpBar";
 import { useElasticNet } from "../_hooks/useElasticNet";
 import { trajectoryDisplayOrientation } from "../_lib/trajectoryOrientation";
 import {
@@ -1679,8 +1680,20 @@ export default function TrajectoryInsights({
 
   return (
     <div className="space-y-5">
+      <ViewJumpBar
+        summary="When do genes change? Inspect cell ordering, expression cascades, gene trends, and regulator timing along each lineage."
+        items={panels.map((panel) => ({
+          id: `trajectory-${panel.key}`,
+          label: panel.title,
+        }))}
+      />
       {panels.map((panel) => (
-        <section key={panel.key} data-reveal={panel.title} className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+        <section
+          key={panel.key}
+          id={`trajectory-${panel.key}`}
+          data-reveal={panel.title}
+          className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+        >
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">

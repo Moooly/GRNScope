@@ -173,7 +173,7 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData, 
   };
 
   return <div ref={rootRef} className="relative shrink-0">
-    <button ref={triggerRef} type="button" disabled={!projectId || downloading} aria-label="Download project files" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} onClick={openPanel} className="inline-flex h-9 items-center gap-2 rounded-lg px-2 text-sm font-bold text-slate-600 transition hover:bg-[#eef7fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/25 disabled:opacity-60"><DownloadIcon />Download</button>
+    <button ref={triggerRef} type="button" disabled={!projectId || downloading} aria-label="Export project files" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} onClick={openPanel} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-[#1b75a6]/35 hover:bg-[#eef6fb]/60 hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 disabled:opacity-60"><DownloadIcon />Export project</button>
     {open && <>
       {session && !session.loading && <ProjectOutputExports insights={session.insights} networkEdges={session.filteredRows} onChange={receiveOutputs} onReady={markReady} />}
       <div ref={panelRef} tabIndex={-1} id={panelId} role="dialog" aria-label="Download project" aria-busy={loading || downloading} style={placement} className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl shadow-slate-900/15">

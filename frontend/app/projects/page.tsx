@@ -179,6 +179,7 @@ function ProjectsPageContent() {
     if (searchParams.get("create") !== "1") return;
     let isCancelled = false;
     const sourceProjectId = searchParams.get("source");
+    const preselectedAlgorithm = searchParams.get("algorithm")?.trim().toUpperCase();
 
     const openCreateFlow = async () => {
       let nextPrefill: CreateProjectPrefill | undefined;
@@ -248,6 +249,8 @@ function ProjectsPageContent() {
         } catch {
           nextPrefill = undefined;
         }
+      } else if (preselectedAlgorithm) {
+        nextPrefill = { selectedIds: [preselectedAlgorithm] };
       }
 
       if (isCancelled) return;
@@ -542,7 +545,7 @@ function ProjectsPageContent() {
 
   return (
     <main className="min-h-screen bg-[#f7fbff] text-slate-900">
-      <section className="mx-auto max-w-[1260px] px-6 pb-16 pt-10 lg:px-10 lg:pb-20 lg:pt-14">
+      <section className="mx-auto max-w-[1180px] px-6 pb-16 pt-8 lg:px-10 lg:pb-20 lg:pt-10">
         <div className="flex items-start justify-between gap-6">
           <div className="min-w-0">
             <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">

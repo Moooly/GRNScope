@@ -26,6 +26,7 @@ import TrajectoryInsights, {
   type TrajectoryData,
 } from "./TrajectoryInsights";
 import DownloadMenu from "./DownloadMenu";
+import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
 import { AgreementDetailPanel, AgreementHeatmap, EulerDiagram, RegulatorHeatmap, UpSetPlot, agreementHeatmapLayout, clusterMethods, formatRank, rankRegulators, regulatorLabelWidth, regulatorPlotTop, upsetPlotTop } from "./AgreementFigures";
 import { downloadCsv } from "../_lib/downloads";
 import { useFileDownloads } from "./OutputExportContext";
@@ -88,12 +89,14 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 }
 
 function Panel({
+  id,
   title,
   description,
   children,
   aside,
   titleAction,
 }: {
+  id?: string;
   title: string;
   description: string;
   children: ReactNode;
@@ -101,7 +104,11 @@ function Panel({
   titleAction?: ReactNode;
 }) {
   return (
-    <section data-reveal={title} className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+    <section
+      id={id}
+      data-reveal={title}
+      className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+    >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-80">
           <div className="flex items-center gap-2">
@@ -1407,6 +1414,7 @@ function MethodOutputPanel({
 
   return (
     <Panel
+      id="comparison-output"
       title="Method output"
       description="One method's ranked edges, with all of its confidence runs combined. Evidence is the mean 0–1 rank score across bootstrap runs; confidence and sign confidence summarize recovery and sign consistency; direction confidence compares an edge with its reverse."
       aside={
@@ -1616,6 +1624,7 @@ function RepeatRunStabilityPanel({
   return (
     <>
       <Panel
+        id="comparison-stability"
         title="Repeat-run stability"
         titleAction={
           <button
@@ -2038,8 +2047,23 @@ function AgreementView({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [selectedPair]);
 
+  const jumpItems: ViewJumpItem[] = [
+    { id: "comparison-stability", label: "Stability" },
+    ...(comparisonAlgorithmIds.length >= 2
+      ? [{ id: "comparison-agreement", label: "Method agreement" }]
+      : []),
+    ...(comparisonAlgorithmIds.length >= 2 && orderedAlgorithmIds.length >= 2 && regulatorRows.length
+      ? [{ id: "comparison-regulators", label: "Key regulators" }]
+      : []),
+    { id: "comparison-output", label: "Method output" },
+  ];
+
   return (
     <div className="space-y-5">
+      <ViewJumpBar
+        summary="Do the methods agree? Compare repeat-run stability, pairwise network overlap, shared regulators, and ranked edge tables."
+        items={jumpItems}
+      />
       <RepeatRunStabilityPanel
         algorithmResults={algorithmResults}
         activeAlgorithmIds={activeAlgorithmIds}
@@ -2047,6 +2071,7 @@ function AgreementView({
       />
       {comparisonAlgorithmIds.length >= 2 ? (
       <Panel
+        id="comparison-agreement"
         title="Method agreement"
         titleAction={
           <button
@@ -2449,6 +2474,7 @@ function AgreementView({
       ) : null}
       {comparisonAlgorithmIds.length >= 2 && orderedAlgorithmIds.length >= 2 && regulatorRows.length ? (
         <Panel
+          id="comparison-regulators"
           title="Key regulators across methods"
           description={`Each cell is a gene's rank as a regulator in one method's top ${topK.toLocaleString()} edges (1 = most targets). Methods often agree more on which regulators matter than on single edges.`}
           aside={

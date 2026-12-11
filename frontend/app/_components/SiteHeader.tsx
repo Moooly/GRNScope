@@ -13,6 +13,8 @@ export default function SiteHeader() {
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [contactContext, setContactContext] = useState<ContactSupportContext>({});
   const pathname = usePathname();
+  const isWorkspaceDetail =
+    pathname.startsWith("/projects/") && pathname !== "/projects";
   const navItems = [
     { href: "/", label: "Home", active: pathname === "/" },
     { href: "/projects", label: "Projects", active: pathname === "/projects" || pathname.startsWith("/projects/") },
@@ -44,8 +46,14 @@ export default function SiteHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-[60] border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-[var(--grnscope-header-height)] w-full max-w-[2400px] items-center px-4 sm:px-6 lg:px-10">
+      <header className="sticky top-0 z-[60] border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div
+          className={`mx-auto flex h-[var(--grnscope-header-height)] w-full items-center ${
+            isWorkspaceDetail
+              ? "max-w-[2400px] px-5 sm:px-6 lg:px-10"
+              : "max-w-[1180px] px-6 lg:px-10"
+          }`}
+        >
           <Link
             href="/"
             className="flex shrink-0 items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/20"

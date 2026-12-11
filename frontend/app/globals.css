@@ -3,6 +3,13 @@
 :root {
   --background: #f7fbff;
   --foreground: #0f172a;
+  --surface: #ffffff;
+  --accent: #1b75a6;
+  --accent-hover: #155f87;
+  --accent-soft: #eef6fb;
+  --border-subtle: #e2e8f0;
+  --radius-card: 16px;
+  --radius-modal: 24px;
 }
 
 html {

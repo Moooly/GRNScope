@@ -36,10 +36,30 @@ function CookieChoices({ onChoose }: { onChoose: () => void }) {
   }
 
   return (
-    <section aria-label="Project cookie settings" className="flex flex-wrap items-center gap-x-5 gap-y-2">
-      <p className="basis-full"><strong>Returning to a private project?</strong> Remember this browser for one year to reopen bookmarked results. With a session cookie, access expires when the browser ends the session.</p>
-      <button type="button" className="font-semibold text-[#1b75a6] hover:underline" onClick={() => choose("remember")}>Remember this browser</button>
-      <button type="button" className="font-semibold text-slate-700 hover:underline" onClick={() => choose("session")}>Use session only</button>
+    <section
+      aria-label="Project cookie settings"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs leading-5 text-slate-600"
+    >
+      <p className="min-w-0 flex-1 basis-72">
+        <strong className="font-semibold text-slate-900">Returning to a private project?</strong>{" "}
+        Remember this browser for one year to reopen bookmarked results, or use a session cookie.
+      </p>
+      <div className="flex shrink-0 items-center gap-3">
+        <button
+          type="button"
+          className="rounded-full bg-[#eef6fb] px-3 py-1 text-xs font-semibold text-[#1b75a6] transition hover:bg-[#e1f0f8]"
+          onClick={() => choose("remember")}
+        >
+          Remember this browser
+        </button>
+        <button
+          type="button"
+          className="text-xs font-semibold text-slate-600 transition hover:text-slate-900 hover:underline"
+          onClick={() => choose("session")}
+        >
+          Session only
+        </button>
+      </div>
     </section>
   );
 }
@@ -76,24 +96,24 @@ export default function ProjectAccessPreferences() {
 
   if (DOCUMENT_LINKS.some(([href]) => href === pathname)) return null;
 
-  return <footer className="border-t border-slate-200 bg-white px-6 py-5 text-sm text-slate-600">
-    <div className="mx-auto max-w-[1100px]">
+  const isWorkspaceDetail =
+    pathname.startsWith("/projects/") && pathname !== "/projects";
+
+  return <footer className="border-t border-slate-200/80 bg-white py-4 text-xs leading-5 text-slate-500">
+    <div className={`mx-auto px-6 lg:px-10 ${isWorkspaceDetail ? "max-w-[2400px]" : "max-w-[1180px]"}`}>
       {!choice || editing ? (
-        <div className="mb-5 border-b border-slate-100 pb-5">
+        <div className="mb-3.5 border-b border-slate-100 pb-3.5">
           <CookieChoices onChoose={() => setEditing(false)} />
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-        <div className="space-y-1">
-          <p>GRNScope is free to use and requires no registration.</p>
-          <p>
-            Original GRNScope documentation and illustrations are licensed under{" "}
-            <a href="https://creativecommons.org/licenses/by/4.0/" rel="license" className="text-[#1b75a6] underline underline-offset-2">
-              CC BY 4.0
-            </a>.
-          </p>
-        </div>
-        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
+        <p>
+          GRNScope is free and open with no registration. Documentation and illustrations are licensed under{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/" rel="license" className="text-[#1b75a6] underline underline-offset-2">
+            CC BY 4.0
+          </a>.
+        </p>
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-slate-600">
           {DOCUMENT_LINKS.filter(([href]) => href !== "/help").map(([href, label]) => (
             <Link key={href} href={href} className={LINK_STYLE}>{label}</Link>
           ))}

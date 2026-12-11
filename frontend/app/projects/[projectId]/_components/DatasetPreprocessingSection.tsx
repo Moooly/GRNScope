@@ -632,39 +632,70 @@ export default function DatasetPreprocessingSection({
       <section
         className={
           compact
-            ? "py-6 text-slate-900"
+            ? "text-slate-900"
             : `${divided ? "border-t border-slate-200 pt-6" : ""} text-slate-900`
         }
       >
-        <div className="space-y-1">
-          <h2
+        <div className="space-y-2">
+          <h3
             className={
               compact
-                ? "self-center text-lg font-bold tracking-tight text-slate-950"
+                ? "text-xs font-bold uppercase tracking-[0.14em] text-slate-400"
                 : RESULT_SECTION_HEADING_CLASS
             }
           >
-            Data used for analysis
-          </h2>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-slate-500">
-            <span>{formatCount(cellCount)} {cellCount === 1 ? "cell" : "cells"}</span>
-            <span aria-hidden="true" className="text-slate-300">·</span>
-            <button
-              type="button"
-              aria-controls={filterDetailsId}
-              aria-expanded={filtersOpen}
-              aria-label={`${geneSummary}. ${filtersOpen ? "Hide" : "Show"} filtering details`}
-              onClick={() => setFiltersOpen((open) => !open)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-sm hover:text-[#1b75a6] focus-visible:outline-[#1b75a6]"
-            >
-              {geneSummary}
-              <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.3">
-                <circle cx="8" cy="8" r="6" />
-                <path d="M8 7.5v3.25M8 5.25v.25" strokeLinecap="round" />
-              </svg>
-            </button>
-            <span aria-hidden="true" className="text-slate-300">·</span>
-            <span>{matrixTreatmentLabel}</span>
+            Dataset &amp; preprocessing
+          </h3>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
+                Cells
+              </p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                {formatCount(cellCount)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
+                Genes used
+              </p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                {hasGeneCounts
+                  ? `${formatCount(methodSourceGeneCount)} / ${formatCount(inputGeneCount)}`
+                  : formatCount(inputGeneCount)}
+              </p>
+            </div>
+            <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
+                  Matrix scale
+                </p>
+                <p className="mt-0.5 text-xs font-bold leading-5 text-slate-800">
+                  {matrixTreatmentLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-controls={filterDetailsId}
+                aria-expanded={filtersOpen}
+                aria-label={`${geneSummary}. ${filtersOpen ? "Hide" : "Show"} filtering details`}
+                onClick={() => setFiltersOpen((open) => !open)}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-[#1b75a6]/35 hover:text-[#1b75a6] focus-visible:outline-[#1b75a6]"
+              >
+                <span>{filtersOpen ? "Hide filters" : "Filtering details"}</span>
+                <svg
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                  className={`h-3 w-3 transition-transform ${filtersOpen ? "rotate-180" : ""}`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                >
+                  <path d="m3.5 6 4.5 4 4.5-4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 

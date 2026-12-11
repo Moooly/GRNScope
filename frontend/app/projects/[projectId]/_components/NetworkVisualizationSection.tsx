@@ -475,11 +475,11 @@ export default function NetworkVisualizationSection(props: Props) {
         }
         aria-label="Regulatory network workspace"
       >
-        <header className="relative z-40 bg-[linear-gradient(180deg,#ffffff_0%,#ffffff_78%,#fbfdfe_100%)] px-5 py-5 sm:px-6">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2.5">
-                <h3 className="text-2xl font-bold tracking-[-0.025em] text-slate-950">
+        <header className="relative z-40 border-b border-slate-100 bg-white px-5 py-3.5 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3.5">
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold tracking-[-0.02em] text-slate-950 sm:text-xl">
                   {tableMode ? "Regulatory network" : "Regulatory atlas"}
                 </h3>
                 <button
@@ -487,7 +487,7 @@ export default function NetworkVisualizationSection(props: Props) {
                   onClick={() => {
                     setShowHelp(true);
                   }}
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#1b75a6]/40 hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
                   aria-label="Open network visual guide"
                   aria-haspopup="dialog"
                   aria-controls="network-visual-guide-title"
@@ -496,20 +496,9 @@ export default function NetworkVisualizationSection(props: Props) {
                   ?
                 </button>
               </div>
-            </div>
-            {resultsControls ? (
-              <div className="network-atlas-controls shrink-0">
-                <NetworkViewCountsProvider value={viewCounts}>
-                  {resultsControls}
-                </NetworkViewCountsProvider>
-              </div>
-            ) : null}
-          </div>
 
-          <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
               <div
-                className="grn-layout-picker inline-flex h-10 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-px"
+                className="grn-layout-picker inline-flex h-9 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5"
                 aria-label="Network layout"
               >
                 {layoutOptions.map(({ value, label, title }) => {
@@ -524,7 +513,7 @@ export default function NetworkVisualizationSection(props: Props) {
                       title={unavailable ? "Circos requires matching human (GRCh38) or mouse (GRCm39) coordinates." : title}
                       disabled={unavailable}
                       aria-pressed={isActive}
-                      className={`h-full rounded-full px-4 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      className={`h-full rounded-full px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                         isActive
                           ? "bg-[#1b75a6] text-white shadow-sm"
                           : "text-slate-600 hover:bg-white hover:text-[#1b75a6]"
@@ -538,59 +527,29 @@ export default function NetworkVisualizationSection(props: Props) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {networkLayout !== "circos" && (
-                <div
-                  className="inline-flex h-10 overflow-hidden rounded-full border border-slate-200 bg-white"
-                  aria-label="Network zoom"
-                >
-                  <button
-                    type="button"
-                    onClick={() => changeNetworkZoom(1 / NETWORK_ZOOM_FACTOR)}
-                    disabled={networkZoom <= networkMinZoom + 0.001}
-                    className="inline-flex h-full w-10 items-center justify-center border-r border-slate-200 text-base font-bold text-slate-600 transition hover:bg-[#f2f9fc] hover:text-[#1b75a6] disabled:cursor-default disabled:opacity-30"
-                    aria-label="Zoom out network"
-                    title="Zoom out"
-                  >
-                    −
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => changeNetworkZoom(NETWORK_ZOOM_FACTOR)}
-                    disabled={networkZoom >= MAX_NETWORK_ZOOM - 0.001}
-                    className="inline-flex h-full w-10 items-center justify-center text-base font-bold text-slate-600 transition hover:bg-[#f2f9fc] hover:text-[#1b75a6] disabled:cursor-default disabled:opacity-30"
-                    aria-label="Zoom in network"
-                    title="Zoom in"
-                  >
-                    +
-                  </button>
-                  {useNewCanvas && (
-                    <button
-                      type="button"
-                      onClick={() => { const graph = coreRef.current; if (graph && !graph.destroyed()) fitNetwork(graph); }}
-                      className="inline-flex h-full w-10 items-center justify-center border-l border-slate-200 text-slate-600 transition hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
-                      aria-label="Fit network to view"
-                      title="Fit view"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
-                    </button>
-                  )}
+              {resultsControls ? (
+                <div className="network-atlas-controls shrink-0">
+                  <NetworkViewCountsProvider value={viewCounts}>
+                    {resultsControls}
+                  </NetworkViewCountsProvider>
                 </div>
-              )}
+              ) : null}
+
               <div ref={exportMenuRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setIsExportConfirmOpen((current) => !current)}
                   disabled={exporting || !edges.length || (networkLayout === "circos" && !genomeReference)}
-                  aria-label="Download current network"
+                  aria-label="Export current network figure"
                   aria-expanded={isExportConfirmOpen}
                   aria-haspopup="dialog"
-                  title="Download current network"
-                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/10"
+                  title="Export current network figure"
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-[13px] font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#eef6fb]/60 hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <DownloadIcon />
-                  Download
+                  Export
                   <span
-                    className={`text-[10px] transition-transform ${isExportConfirmOpen ? "rotate-180" : ""}`}
+                    className={`text-[10px] text-slate-400 transition-transform ${isExportConfirmOpen ? "rotate-180" : ""}`}
                     aria-hidden="true"
                   >
                     ▾
@@ -802,6 +761,44 @@ export default function NetworkVisualizationSection(props: Props) {
                 onSelectEdge={selectEdge}
                 onGraphReady={graphReady}
               />
+            )}
+            {networkLayout !== "circos" && nodes.length > 0 && (
+              <div
+                className="absolute bottom-3.5 left-3.5 z-20 inline-flex h-9 overflow-hidden rounded-full border border-slate-200/90 bg-white/92 shadow-sm backdrop-blur-sm"
+                aria-label="Network zoom"
+              >
+                <button
+                  type="button"
+                  onClick={() => changeNetworkZoom(1 / NETWORK_ZOOM_FACTOR)}
+                  disabled={networkZoom <= networkMinZoom + 0.001}
+                  className="inline-flex h-full w-9 items-center justify-center border-r border-slate-200/80 text-sm font-bold text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6] disabled:cursor-default disabled:opacity-30"
+                  aria-label="Zoom out network"
+                  title="Zoom out"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={() => changeNetworkZoom(NETWORK_ZOOM_FACTOR)}
+                  disabled={networkZoom >= MAX_NETWORK_ZOOM - 0.001}
+                  className="inline-flex h-full w-9 items-center justify-center text-sm font-bold text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6] disabled:cursor-default disabled:opacity-30"
+                  aria-label="Zoom in network"
+                  title="Zoom in"
+                >
+                  +
+                </button>
+                {useNewCanvas && (
+                  <button
+                    type="button"
+                    onClick={() => { const graph = coreRef.current; if (graph && !graph.destroyed()) fitNetwork(graph); }}
+                    className="inline-flex h-full w-9 items-center justify-center border-l border-slate-200/80 text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6]"
+                    aria-label="Fit network to view"
+                    title="Fit view"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
+                  </button>
+                )}
+              </div>
             )}
           </div>
           {tableMode ? (tableOpen ? (

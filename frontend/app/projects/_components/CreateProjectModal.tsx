@@ -641,7 +641,10 @@ export default function CreateProjectModal({
     >
       <div
         data-create-project-modal
-        className={`relative flex max-h-[calc(100vh-5rem)] w-full max-w-[48rem] flex-col overflow-hidden rounded-[2rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 transition-[height] duration-300 ease-out lg:p-8 ${
+        role="dialog"
+        aria-modal="true"
+        aria-label="Start an analysis"
+        className={`relative flex max-h-[calc(100vh-5rem)] w-full max-w-[48rem] flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 transition-[height] duration-300 ease-out lg:p-8 ${
           isModalClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -1300,12 +1303,21 @@ export default function CreateProjectModal({
           )}
         </div>
 
-        <div className="-mx-6 -mb-6 mt-5 flex shrink-0 flex-wrap items-center justify-end gap-3 bg-white px-6 py-4 sm:rounded-b-[2rem] lg:-mx-8 lg:-mb-8 lg:px-8">
+        <div className="-mx-6 -mb-6 mt-5 flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-100 bg-white px-6 py-4 sm:rounded-b-[1.5rem] lg:-mx-8 lg:-mb-8 lg:px-8">
           <RememberProjectAccess />
-          {/* Say why Start is unavailable instead of leaving a dead button. */}
+          {/* Say why Start is unavailable, or summarize what will run. */}
           {!isSubmitting && startHint ? (
             <p className="mr-auto text-xs font-medium text-slate-500">
               {startHint}
+            </p>
+          ) : !isSubmitting && hasExpressionFile && selectedAlgorithms.length > 0 ? (
+            <p className="mr-auto text-xs font-medium text-slate-500 tabular-nums">
+              {selectedAlgorithms.length}{" "}
+              {selectedAlgorithms.length === 1 ? "method" : "methods"} ·{" "}
+              {confidenceRunMode === "fixed"
+                ? `${confidenceBootstrapRuns || "—"} confidence runs`
+                : "Automatic confidence"}
+              {groundTruthFileName ? " · Benchmark included" : ""}
             </p>
           ) : null}
 

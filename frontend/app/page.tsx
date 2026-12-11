@@ -414,34 +414,42 @@ export default function HomePage() {
   return (
     <main className="min-h-screen bg-[#f7fbff] text-slate-900">
       <section className="relative bg-[#f7fbff]">
-        <div className="relative mx-auto max-w-[1180px] px-6 pb-6 pt-12 lg:px-10 lg:pb-8 lg:pt-14">
+        <div className="relative mx-auto max-w-[1180px] px-6 pb-6 pt-8 lg:px-10 lg:pb-7 lg:pt-10">
           <div className="grid gap-8 lg:grid-cols-[1fr_0.48fr] lg:items-center lg:gap-12">
             <div className="max-w-none">
-              <p className="mb-4 text-sm font-bold uppercase tracking-[0.28em] text-[#1b75a6]">
+              <p className="mb-3 text-xs font-bold uppercase tracking-[0.24em] text-[#1b75a6]">
                 Gene regulatory network analysis
               </p>
 
-              <h1 className="text-5xl font-bold tracking-tight text-slate-950 sm:text-6xl lg:text-[3.75rem] lg:leading-[1.02]">
+              <h1 className="text-5xl font-bold tracking-tight text-slate-950 sm:text-6xl lg:text-[3.65rem] lg:leading-[1.02]">
                 GRNScope
               </h1>
 
-              <div className="mt-5 max-w-2xl text-[1.05rem] leading-8 text-slate-700">
+              <div className="mt-4 max-w-2xl text-[1.02rem] leading-7 text-slate-700">
                 <p>
                   Infer, compare, and explore gene regulatory networks from single-cell RNA-seq data. Run multiple algorithms and inspect their predictions in one interactive workspace.
                 </p>
               </div>
+
+              <p className="mt-4 text-xs font-medium text-slate-500">
+                13 GRN methods <span aria-hidden="true" className="mx-1 text-slate-300">·</span>{" "}
+                Pseudotime &amp; benchmarking{" "}
+                <span aria-hidden="true" className="mx-1 text-slate-300">·</span> CellOracle
+                perturbation <span aria-hidden="true" className="mx-1 text-slate-300">·</span> No
+                login
+              </p>
             </div>
 
-            <div className="flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white text-left">
+            <div className="group/demo flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition duration-200 hover:border-[#1b75a6]/30 hover:shadow-[0_12px_28px_-18px_rgba(15,23,42,0.18)]">
               <div className="border-b border-slate-100 bg-[#f5fafc] px-5 pb-3 pt-4">
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#1b75a6]">
                   Demo analysis
                 </p>
-                <DemoNetworkPreview className="mx-auto mt-2 w-full max-w-sm" />
+                <DemoNetworkPreview className="mx-auto mt-2 w-full max-w-[20rem] transition-transform duration-300 group-hover/demo:scale-[1.015]" />
               </div>
               <Link
                 href="/projects/demo"
-                className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-[#f2f9fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
+                className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-[#f2f9fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
               >
                 <span className="min-w-0 text-sm font-bold text-slate-900">Open the demo</span>
                 <span aria-hidden="true" className="shrink-0 text-[#1b75a6]">
@@ -459,7 +467,7 @@ export default function HomePage() {
               <a
                 href="/samples/grnscope-sample-dataset.zip"
                 download
-                className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 transition-colors hover:bg-[#f2f9fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
+                className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 transition-colors hover:bg-[#f2f9fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
               >
                 <span className="text-sm font-bold text-slate-900">
                   Download sample data
@@ -482,7 +490,7 @@ export default function HomePage() {
       </section>
 
       <section className="bg-[#f7fbff]">
-        <div className="mx-auto max-w-[1180px] px-6 pb-8 pt-4 lg:px-10 lg:pb-10 lg:pt-6">
+        <div className="mx-auto max-w-[1180px] border-t border-slate-200/70 px-6 pb-10 pt-6 lg:px-10 lg:pb-12">
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-2xl font-bold tracking-tight text-slate-950">
               <Link
@@ -566,15 +574,26 @@ export default function HomePage() {
               ) : null}
             </div>
           ) : historyError ? null : (
-            <Link
-              href="/projects"
-              className="mt-5 block rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-8 text-slate-600 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc]"
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="mt-5 block w-full rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-7 text-left text-slate-600 transition hover:border-[#1b75a6]/40 hover:bg-[#f2f9fc]/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15"
             >
-              <p className="text-lg font-bold text-slate-950">No saved projects yet</p>
-              <p className="mt-2 text-sm leading-6">
-                Open the workspace to create your first analysis project.
-              </p>
-            </Link>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-base font-bold text-slate-950">Start your first analysis</p>
+                  <p className="mt-1 text-sm leading-6 text-slate-600">
+                    Upload an expression matrix or load the bundled sample data directly in your browser.
+                  </p>
+                </div>
+                <span className="text-sm font-bold text-[#1b75a6]">Create project →</span>
+              </div>
+              <ol className="mt-4 grid gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 sm:grid-cols-3 sm:gap-4">
+                <li><strong className="font-semibold text-slate-700">1. Upload data</strong> — CSV or .h5ad expression matrix</li>
+                <li><strong className="font-semibold text-slate-700">2. Select methods</strong> — BEELINE &amp; CellOracle presets</li>
+                <li><strong className="font-semibold text-slate-700">3. Explore results</strong> — Networks, trajectories &amp; perturbation</li>
+              </ol>
+            </button>
           )}
         </div>
       </section>

@@ -537,13 +537,31 @@ export default function ResultsControlsSection({
     </>
   );
 
+  const activeFilterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (selectedAlgorithmIds.length > 0) {
+      parts.push(
+        selectedAlgorithmIds.length === 1
+          ? (algorithmMetaMap.get(selectedAlgorithmIds[0])?.name ?? selectedAlgorithmIds[0])
+          : `${selectedAlgorithmIds.length} methods`,
+      );
+    }
+    if (safeEvidenceThreshold > 0) {
+      parts.push(`Ev ≥ ${Math.round(safeEvidenceThreshold * 100)}%`);
+    }
+    if (safeConfidenceThreshold > 0) {
+      parts.push(`Conf ≥ ${Math.round(safeConfidenceThreshold * 100)}%`);
+    }
+    return parts.join(" · ");
+  }, [algorithmMetaMap, safeConfidenceThreshold, safeEvidenceThreshold, selectedAlgorithmIds]);
+
   return (
     <div
       ref={settingsMenuRef}
       className={
         compact
           ? "relative shrink-0 text-slate-900"
-          : "relative rounded-[1.5rem] border border-slate-200 bg-white p-4 text-slate-900"
+          : "relative rounded-2xl border border-slate-200 bg-white p-4 text-slate-900"
       }
     >
       <div className="flex items-center gap-2">
@@ -551,28 +569,28 @@ export default function ResultsControlsSection({
           type="button"
           onClick={() => setIsSettingsMenuOpen((current) => !current)}
           aria-expanded={isSettingsMenuOpen}
-          className={`inline-flex h-10 items-center gap-2 rounded-full border px-5 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#66d5d2]/10 ${
-            compact
-              ? isSettingsMenuOpen
-                ? "border-[#1b75a6]/35 bg-[#f2f9fc] text-[#1b75a6]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
-              : isSettingsMenuOpen
-                ? "border-[#1b75a6]/40 bg-[#f2f9fc] text-[#1b75a6]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+          title={activeFilterSummary ? `Active network filters: ${activeFilterSummary}` : "Results Settings"}
+          className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 ${
+            isSettingsMenuOpen
+              ? "border-[#1b75a6]/40 bg-[#eef6fb] text-[#1b75a6]"
+              : "border-slate-200 bg-white text-slate-700 hover:border-[#1b75a6]/30 hover:bg-[#eef6fb]/60 hover:text-[#1b75a6]"
           }`}
         >
           <span
-            className="inline-flex w-5 items-center justify-center text-[19px] leading-none text-[#1b75a6]"
+            className="inline-flex w-4 items-center justify-center text-[15px] leading-none text-[#1b75a6]"
             aria-hidden="true"
           >
             ⚙
           </span>
-          <span>Results Settings</span>
+          <span>Filters</span>
+          {activeFilterSummary ? (
+            <span className="hidden max-w-[14rem] truncate border-l border-slate-200 pl-2 text-[11.5px] font-medium tabular-nums text-slate-500 xl:inline">
+              {activeFilterSummary}
+            </span>
+          ) : null}
           <span
-            className={`ml-0.5 text-[11px] leading-none ${
-              isSettingsMenuOpen
-                ? "text-[#1b75a6]"
-                : "text-slate-500"
+            className={`text-[10px] leading-none ${
+              isSettingsMenuOpen ? "text-[#1b75a6]" : "text-slate-400"
             }`}
           >
             {isSettingsMenuOpen ? "▴" : "▾"}
