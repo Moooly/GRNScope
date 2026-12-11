@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import ContactSupportModal, { type ContactSupportContext } from "../ContactSupportModal";
+import type { ContactSupportContext } from "../ContactSupportModal";
+
+const ContactSupportModal = dynamic(() => import("../ContactSupportModal"), {
+  ssr: false,
+});
 
 const navClassName =
   "rounded-full px-1.5 py-2 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/20 sm:px-4 sm:text-sm";
@@ -100,11 +105,13 @@ export default function SiteHeader() {
           </nav>
         </div>
       </header>
-      <ContactSupportModal
-        open={isContactOpen}
-        context={contactContext}
-        onClose={() => setIsContactOpen(false)}
-      />
+      {isContactOpen ? (
+        <ContactSupportModal
+          open={isContactOpen}
+          context={contactContext}
+          onClose={() => setIsContactOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

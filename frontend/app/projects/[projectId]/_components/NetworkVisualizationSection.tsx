@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -9,13 +10,12 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import dynamic from "next/dynamic";
 import type { Core } from "cytoscape";
 import { DownloadIcon } from "./DownloadMenu";
-import CircosNetworkGraph from "./CircosNetworkGraph";
 import { CircosKey } from "./CircosLegend";
-import CircosOverview, { circosFocusLabel } from "./CircosOverview";
+import { circosFocusLabel } from "./CircosOverview";
 import { buildCircosSummary, circosScope, type CircosFocus } from "./circosModel";
-import NetworkHelpModal from "./NetworkHelpModal";
 import { openingEdgeBudget, selectOpeningEdges } from "./networkOpeningView";
 import NetworkCanvas, { fitNetwork } from "./network/NetworkCanvas";
 import { NetworkLinkFilter } from "./network/Legend";
@@ -29,6 +29,13 @@ import type { AggregatedEdge, NodeInfo, GenomeReference } from "../_lib/types";
 import type { NetworkFigureContext } from "./networkFigureExport";
 import { paperFileBase, type PaperContext } from "./network/paperData";
 import "./networkWorkspace.css";
+
+const CircosNetworkGraph = dynamic(() => import("./CircosNetworkGraph"), {
+  ssr: false,
+  loading: () => <div className="grn-empty"><p>Loading Circos view…</p></div>,
+});
+const CircosOverview = dynamic(() => import("./CircosOverview"), { ssr: false });
+const NetworkHelpModal = dynamic(() => import("./NetworkHelpModal"), { ssr: false });
 
 const MIN_NETWORK_ZOOM = 0.02;
 const MAX_NETWORK_ZOOM = 3;
@@ -95,7 +102,7 @@ const layoutOptions = [
 
 const NETWORK_ZOOM_FACTOR = 1.2;
 
-export default function NetworkVisualizationSection(props: Props) {
+function NetworkVisualizationSection(props: Props) {
   const {
     networkLayout,
     setNetworkLayout,
@@ -231,15 +238,36 @@ export default function NetworkVisualizationSection(props: Props) {
     }),
     [opening.shown, opening.total, opening.trimmed, showAllEdges, networkNodes.length],
   );
-  const nodes = useMemo(
-    () => networkNodes.filter((node) =>
-      edges.some((edge) => edge.source === node.id || edge.target === node.id),
-    ),
-    [edges, networkNodes],
-  );
-  const effectiveSizeBy: NodeSizeBy = edges.some((e) => hasDirection(e)) ? sizeBy : "all";
-  const hasUnsignedLinks = edges.some((e) => e.sign === 0);
-  const effectiveEffect: EffectFilter = effect === "unknown" && !hasUnsignedLinks ? "all" : effect;
+  const nodes = useMemo(() => {
+    const activeIds = new Set<string>();
+    for (const edge of edges) {
+      activeIds.add(edge.source);
+      activeIds.add(edge.target);
+    }
+    return networkNodes.filter((node) => activeIds.has(node.id));
+  }, [edges, networkNodes]);
+  const edgeSummary = useMemo(() => {
+    let hasDirected = false;
+    let hasUndirected = false;
+    let activation = 0;
+    let repression = 0;
+    let unknown = 0;
+    for (const edge of edges) {
+      if (hasDirection(edge)) hasDirected = true;
+      else hasUndirected = true;
+      if (edge.sign === 1) activation += 1;
+      else if (edge.sign === -1) repression += 1;
+      else unknown += 1;
+    }
+    return {
+      hasDirected,
+      hasUndirected,
+      signCounts: { activation, repression, unknown },
+    };
+  }, [edges]);
+  const effectiveSizeBy: NodeSizeBy = edgeSummary.hasDirected ? sizeBy : "all";
+  const effectiveEffect: EffectFilter =
+    effect === "unknown" && edgeSummary.signCounts.unknown === 0 ? "all" : effect;
   const visibleEdges = useMemo(() => edges.filter((e) => passesEffect(e.sign, effectiveEffect)), [edges, effectiveEffect]);
   const circosSummary = useMemo(() => networkLayout === "circos" && genomeReference
     ? buildCircosSummary(nodes, visibleEdges, genomeReference) : null,
@@ -248,11 +276,7 @@ export default function NetworkVisualizationSection(props: Props) {
   const linkFilter = (variant: "line" | "chips" | "inline") => (
     <NetworkLinkFilter
       relationships={edges.length}
-      signCounts={{
-        activation: edges.filter((e) => e.sign === 1).length,
-        repression: edges.filter((e) => e.sign === -1).length,
-        unknown: edges.filter((e) => e.sign === 0).length,
-      }}
+      signCounts={edgeSummary.signCounts}
       effect={effectiveEffect}
       onEffectChange={setEffect}
       palette={figurePalette}
@@ -710,7 +734,7 @@ export default function NetworkVisualizationSection(props: Props) {
                     <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill={legendPalette.node} /></svg>
                     Gene
                   </span>
-                  {edges.some((e) => !hasDirection(e)) ? (
+                  {edgeSummary.hasUndirected ? (
                     <span className="inline-flex items-center gap-1.5" title="Dashed edges have unresolved direction">
                       <svg width="20" height="8" aria-hidden="true"><path d="M1 4H19" stroke={legendPalette.activates} strokeWidth="1.5" strokeDasharray="3.5 2.5" /></svg>
                       undirected
@@ -784,7 +808,7 @@ export default function NetworkVisualizationSection(props: Props) {
                               { id: "in", label: "Regulators", sub: "Genes regulating this node" },
                             ] as const
                           ).map((option) => {
-                            const disabled = option.id !== "all" && !edges.some((e) => hasDirection(e));
+                            const disabled = option.id !== "all" && !edgeSummary.hasDirected;
                             const selected = effectiveSizeBy === option.id;
                             return (
                               <button
@@ -920,3 +944,5 @@ export default function NetworkVisualizationSection(props: Props) {
     </div>
   );
 }
+
+export default memo(NetworkVisualizationSection);

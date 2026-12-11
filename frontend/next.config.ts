@@ -28,7 +28,7 @@ const nextConfig: NextConfig = {
     // Cytoscape and its plugins are large; tree-shake their imports.
     optimizePackageImports: [
       "cytoscape",
-      "cytoscape-cose-bilkent",
+      "cytoscape-fcose",
       "cytoscape-svg",
     ],
   },

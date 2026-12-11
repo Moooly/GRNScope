@@ -1,11 +1,15 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import CreateProjectFlow, {
-  type CreateProjectPrefill,
-} from "./_components/CreateProjectFlow";
+import type { CreateProjectPrefill } from "./_components/CreateProjectFlow";
+
+const CreateProjectFlow = dynamic(
+  () => import("./_components/CreateProjectFlow"),
+  { ssr: false },
+);
 
 import type { GeneSelectionStage } from "./_components/CreateProjectModal";
 import ProjectCard, { getProjectStatusLabel } from "./_components/ProjectCard";
@@ -622,12 +626,14 @@ function ProjectsPageContent() {
           </>
         )}
 
-        <CreateProjectFlow
-          open={isCreateOpen}
-          onClose={() => setIsCreateOpen(false)}
-          onProjectCreated={handleProjectCreated}
-          initialValues={createPrefill}
-        />
+        {isCreateOpen ? (
+          <CreateProjectFlow
+            open={isCreateOpen}
+            onClose={() => setIsCreateOpen(false)}
+            onProjectCreated={handleProjectCreated}
+            initialValues={createPrefill}
+          />
+        ) : null}
 
         <DeleteProjectModal
           project={projectPendingDelete}

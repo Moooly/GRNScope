@@ -3,15 +3,13 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Core } from "cytoscape";
 import ProjectHeader from "./_components/ProjectHeader";
 import ProjectShareLink, { SharedProjectBadge } from "./_components/ProjectShareLink";
 import ResultsControlsSection from "./_components/ResultsControlsSection";
 import NetworkVisualizationSection from "./_components/NetworkVisualizationSection";
-import AlgorithmErrorPopover from "./_components/AlgorithmErrorPopover";
 import FileDownloadMenuModal from "./_components/FileDownloadMenuModal";
-import ResultsGuideModal from "./_components/ResultsGuideModal";
 import AlgorithmCardsSection from "./_components/AlgorithmCardsSection";
 import DatasetPreprocessingSection, {
   type MethodGeneAdjustment,
@@ -63,8 +61,12 @@ import {
 import { clamp } from "./_lib/utils";
 
 const loadingView = () => <p role="status" className="p-5 text-sm text-slate-600">Loading view…</p>;
-const ResultsInsightsSection = dynamic(() => import("./_components/ResultsInsightsSection"), { loading: loadingView });
-const PerturbationAnalysisSection = dynamic(() => import("./_components/PerturbationAnalysisSection"), { loading: loadingView });
+const loadResultsInsights = () => import("./_components/ResultsInsightsSection");
+const loadPerturbation = () => import("./_components/PerturbationAnalysisSection");
+const ResultsInsightsSection = dynamic(loadResultsInsights, { loading: loadingView });
+const PerturbationAnalysisSection = dynamic(loadPerturbation, { loading: loadingView });
+const ResultsGuideModal = dynamic(() => import("./_components/ResultsGuideModal"), { ssr: false });
+const AlgorithmErrorPopover = dynamic(() => import("./_components/AlgorithmErrorPopover"), { ssr: false });
 
 /** Evidence threshold a project opens with, until the reader changes it. */
 const DEFAULT_EVIDENCE_THRESHOLD = 0.55;
@@ -1598,8 +1600,10 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     return coordinates;
   }, [activeAlgorithmIds, algorithmResults, genomeReference]);
 
+  const deferredTableSearch = useDeferredValue(tableSearch);
   const filteredNetworkEdges = useMemo(() => {
-    const query = tableSearch.trim().toLowerCase();
+    const query = deferredTableSearch.trim().toLowerCase();
+    if (!query && !isolatedGene) return activeEdges;
 
     return activeEdges.filter((edge) => {
       const matchesSearch =
@@ -1612,10 +1616,12 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
 
       return matchesSearch && matchesIsolation;
     });
-  }, [activeEdges, isolatedGene, tableSearch]);
+  }, [activeEdges, isolatedGene, deferredTableSearch]);
 
   const networkNodes = useMemo(() => {
     const nodes = new Map<string, NodeInfo>();
+    const targetSets = new Map<string, Set<string>>();
+    const regulatorSets = new Map<string, Set<string>>();
 
     activeEdges.forEach((edge) => {
       if (!nodes.has(edge.source)) {
@@ -1638,6 +1644,8 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
           gene_type: coordinate?.gene_type ?? null,
           gene_id: coordinate?.gene_id ?? null,
         });
+        targetSets.set(edge.source, new Set());
+        regulatorSets.set(edge.source, new Set());
       }
 
       if (!nodes.has(edge.target)) {
@@ -1660,21 +1668,28 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
           gene_type: coordinate?.gene_type ?? null,
           gene_id: coordinate?.gene_id ?? null,
         });
+        targetSets.set(edge.target, new Set());
+        regulatorSets.set(edge.target, new Set());
       }
 
       const source = nodes.get(edge.source)!;
       const target = nodes.get(edge.target)!;
-
-      source.isTF = visualTFGeneIds.has(edge.source.toUpperCase());
-      target.isTF = visualTFGeneIds.has(edge.target.toUpperCase());
 
       source.outDegree += 1;
       source.degree += 1;
       target.inDegree += 1;
       target.degree += 1;
 
-      if (!source.topTargets.includes(edge.target)) source.topTargets.push(edge.target);
-      if (!target.topRegulators.includes(edge.source)) target.topRegulators.push(edge.source);
+      const sTargets = targetSets.get(edge.source)!;
+      if (!sTargets.has(edge.target)) {
+        sTargets.add(edge.target);
+        source.topTargets.push(edge.target);
+      }
+      const tRegs = regulatorSets.get(edge.target)!;
+      if (!tRegs.has(edge.source)) {
+        tRegs.add(edge.source);
+        target.topRegulators.push(edge.source);
+      }
     });
 
     const visibleNodeIds = new Set<string>();
@@ -2507,6 +2522,13 @@ useEffect(() => {
                 if (tabs && tabs.getBoundingClientRect().top < 0) tabs.scrollIntoView({ behavior: "instant" });
                 if (view === "trajectory" || view === "benchmark") requestContext();
                 setResultsHubView(view);
+              }}
+              onPrefetch={view => {
+                if (view === "perturbation") void loadPerturbation();
+                else if (view !== "network") {
+                  void loadResultsInsights();
+                  if (view === "trajectory" || view === "benchmark") requestContext();
+                }
               }}
               cellOracleReady={cellOracleReady}
               cellOracleStatus={cellOracleTask?.status}

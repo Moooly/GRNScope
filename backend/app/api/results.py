@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 import csv
 import json
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -116,6 +118,63 @@ def cached_repeat_run_stability(
     return compute_repeat_run_spearman_from_paths({run: path for run, path, _, _ in ranked_edge_files})
 
 
+_RESULT_PAYLOAD_CACHE_LIMIT = 96
+_result_payload_cache: OrderedDict[tuple, dict] = OrderedDict()
+_path_stats_cache: OrderedDict[tuple, dict] = OrderedDict()
+_result_cache_lock = Lock()
+
+
+def _stat_signature(path: Path | None) -> tuple[str, int, int] | None:
+    if path is None:
+        return None
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (str(path), st.st_mtime_ns, st.st_size)
+
+
+def _cache_get(cache: OrderedDict, key: tuple):
+    with _result_cache_lock:
+        value = cache.get(key)
+        if value is not None:
+            cache.move_to_end(key)
+        return value
+
+
+def _cache_put(cache: OrderedDict, key: tuple, value: dict, limit: int) -> None:
+    with _result_cache_lock:
+        cache[key] = value
+        cache.move_to_end(key)
+        while len(cache) > limit:
+            cache.popitem(last=False)
+
+
+def _cached_beeline_path_stats(
+    ranked_edges_path: Path,
+    reference_edges: list[dict],
+    gt_signature: tuple,
+) -> dict:
+    stat_sig = _stat_signature(ranked_edges_path)
+    if stat_sig is None:
+        return compute_beeline_path_stats(ranked_edges_path, reference_edges)
+    cache_key = (stat_sig, gt_signature)
+    cached = _cache_get(_path_stats_cache, cache_key)
+    if cached is not None:
+        return cached
+    stats = compute_beeline_path_stats(ranked_edges_path, reference_edges)
+    _cache_put(_path_stats_cache, cache_key, stats, 256)
+    return stats
+
+
+def _stored_result_stat(project_dir: Path, algorithm_id: str) -> tuple[str, int, int] | None:
+    primary = project_dir / "results" / algorithm_id.upper() / "result.json"
+    sig = _stat_signature(primary)
+    if sig is not None:
+        return sig
+    return _stat_signature(project_dir / "results" / f"{algorithm_id}.json")
+
+
 def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
     """Attach native BEELINE PathStats without making result loading fragile."""
     try:
@@ -130,6 +189,13 @@ def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
     if not reference_edges:
         return result
 
+    gt_signature = (
+        str(project_dir),
+        ground_truth.get("filename"),
+        ground_truth.get("eligible_edge_count"),
+        ground_truth.get("analysis_gene_count"),
+    )
+
     def stats_for_payload(payload: dict) -> dict | None:
         run_paths = payload.get("run_ranked_edges_paths")
         path_value = None
@@ -142,9 +208,10 @@ def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
         if not path_value:
             return None
         try:
-            return compute_beeline_path_stats(
+            return _cached_beeline_path_stats(
                 Path(str(path_value)),
                 reference_edges,
+                gt_signature,
             )
         except (OSError, UnicodeError, ValueError):
             return None
@@ -198,6 +265,8 @@ async def get_visualization_context(
             project_dir=project_dir,
             requested_genes=requested_genes,
         )
+        if is_demo_project(project_id):
+            response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
         return {
             "ok": True,
             "project_id": project_id,
@@ -905,13 +974,26 @@ def get_algorithm_result(
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         try:
+            demo_path: Path | None = None
+            demo_kind = "json"
             try:
-                result = read_demo_algorithm_result_from_json(algorithm_id)
+                demo_path = get_demo_algorithm_result_path(algorithm_id)
             except FileNotFoundError:
-                result = read_demo_algorithm_result_from_csv(algorithm_id)
-            if limit and limit > 0:
-                result = limit_result_edges(result, limit)
-            result = share_global_scope_edges(result)
+                demo_kind = "csv"
+                demo_path = get_demo_ranked_edges_path(algorithm_id)
+            cache_key = ("demo", algorithm_id.upper(), demo_kind, _stat_signature(demo_path), limit)
+            result = _cache_get(_result_payload_cache, cache_key)
+            if result is None:
+                result = (
+                    read_demo_algorithm_result_from_json(algorithm_id)
+                    if demo_kind == "json"
+                    else read_demo_algorithm_result_from_csv(algorithm_id)
+                )
+                if limit and limit > 0:
+                    result = limit_result_edges(result, limit)
+                result = share_global_scope_edges(result)
+                _cache_put(_result_payload_cache, cache_key, result, _RESULT_PAYLOAD_CACHE_LIMIT)
+            response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
             return {
                 "ok": True,
                 "project_id": project_id,
@@ -930,16 +1012,25 @@ def get_algorithm_result(
     require_project_reader(project_dir, owner_id, request)
 
     try:
-        stored_result = read_algorithm_result(project_dir, algorithm_id)
-        compact = compact_result_for_client(
-            attach_beeline_path_stats(stored_result, project_dir)
-        )
-        if limit and limit > 0:
-            compact = limit_result_edges(compact, limit)
-        compact = share_global_scope_edges(compact)
-        result = attach_gene_coordinates_to_result(
-            compact, project_coordinate_species(read_project_manifest(project_dir))
-        )
+        result_sig = _stored_result_stat(project_dir, algorithm_id)
+        manifest_sig = _stat_signature(project_dir / "project.json")
+        metadata_sig = _stat_signature(project_dir / "metadata.json")
+        cache_key = ("project", str(project_dir), algorithm_id.upper(), result_sig, manifest_sig, metadata_sig, limit)
+        result = _cache_get(_result_payload_cache, cache_key) if result_sig is not None else None
+        if result is None:
+            stored_result = read_algorithm_result(project_dir, algorithm_id)
+            compact = compact_result_for_client(
+                attach_beeline_path_stats(stored_result, project_dir)
+            )
+            if limit and limit > 0:
+                compact = limit_result_edges(compact, limit)
+            compact = share_global_scope_edges(compact)
+            result = attach_gene_coordinates_to_result(
+                compact, project_coordinate_species(read_project_manifest(project_dir))
+            )
+            if result_sig is not None:
+                _cache_put(_result_payload_cache, cache_key, result, _RESULT_PAYLOAD_CACHE_LIMIT)
+        response.headers["Cache-Control"] = "private, max-age=30"
         return {
             "ok": True,
             "project_id": project_id,
