@@ -253,7 +253,7 @@ function GeneAuditModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] ${
+      className={`fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       role="presentation"
@@ -452,7 +452,7 @@ function MethodLimitsModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] ${
+      className={`fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       role="presentation"

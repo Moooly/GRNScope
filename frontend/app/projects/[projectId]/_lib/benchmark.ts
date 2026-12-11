@@ -168,6 +168,16 @@ function computeCurves({
     groups.set(edge.score, group);
   });
 
+  if (!groups.size) {
+    const baseline = possibleEdges > 0 ? positiveCount / possibleEdges : 0;
+    return {
+      auprc: baseline,
+      auroc: 0.5,
+      pr: [{ x: 0, y: baseline }, { x: 1, y: baseline }],
+      roc: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+    };
+  }
+
   const pr: BenchmarkCurvePoint[] = [{ x: 0, y: 1 }];
   const roc: BenchmarkCurvePoint[] = [{ x: 0, y: 0 }];
   let selected = 0;
@@ -369,6 +379,7 @@ export function consensusEdges(
   rankings: BeelineRankedEdge[][],
   candidateGenes: Set<string>,
 ) {
+  if (!rankings.some(ranking => ranking.some(edge => edge.score > 0))) return [];
   const genes = [...candidateGenes];
   const total = genes.length * (genes.length - 1);
   const sums = new Map<string, { source: string; target: string; sum: number }>();

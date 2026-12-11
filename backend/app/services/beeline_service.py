@@ -481,6 +481,14 @@ def space_free_runtime_root(runtime_root: Path, project_id: str, algorithm_id: s
     return link_root / project_id / algorithm_id.upper()
 
 
+def remove_project_runtime_mirror(project_id: str) -> None:
+    """Delete the runtime copies kept outside a project whose path has spaces."""
+    runtime_parent = PROJECTS_ROOT / project_id / "_beeline_runtime"
+    mirror = space_free_runtime_root(runtime_parent, project_id, "_").parent
+    if mirror.name == project_id and mirror.parent != PROJECTS_ROOT:
+        shutil.rmtree(mirror, ignore_errors=True)
+
+
 def resolve_beeline_root() -> Path:
     for candidate in BEELINE_ROOT_CANDIDATES:
         if not candidate:

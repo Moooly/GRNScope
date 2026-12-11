@@ -565,7 +565,7 @@ export function EulerDiagram({
           )}
         </g>
       )}
-      {P.map(([x, y], i) => <circle data-plot-enter="fade" key={methods[i]} cx={x} cy={y} r={radius[i]} fill="rgba(8,126,173,0.05)" stroke={INK} strokeWidth="1.2" style={onSelect ? { cursor: "pointer" } : undefined} />)}
+      {P.map(([x, y], i) => <circle data-plot-enter="pop" key={methods[i]} cx={x} cy={y} r={radius[i]} fill="rgba(8,126,173,0.05)" stroke={INK} strokeWidth="1.2" style={onSelect ? { cursor: "pointer" } : undefined} />)}
       {[...regionCount].map(([code, count]) => {
         const c = centroids.get(code);
         if (!c || !count) return null;

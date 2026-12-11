@@ -99,7 +99,8 @@ export function SummaryHeatmap({
   showStability: boolean;
   svgRef?: Ref<SVGSVGElement>;
 }) {
-  const showStats = true;
+  // Without saved bootstrap runs the range column would only say "unavailable".
+  const showStats = rows.some((row) => (row.bootstrap?.run_count ?? 0) > 0);
   const [boxWidth, measure] = useWidth();
   const columns: SummaryColumn[] = [
     { group: "Accuracy", key: "auprcRatio", title: ["AUPRC", "ratio"], random: 1, palette: BLUES },
@@ -216,7 +217,7 @@ export function SummaryHeatmap({
         const rank = ranks.get(row.id) ?? maxRank;
         const barW = (1 - (rank - 1) / Math.max(1, maxRank - 1)) * (rankW - 40) + 6;
         return (
-          <g key={row.id}>
+          <g key={row.id} data-plot-enter="fade">
             <text x={nameW} y={y + 4} fontSize="12.5" textAnchor="end" fill={row.consensus ? CONSENSUS : INK} fontWeight={row.consensus || index < 3 ? 700 : 400}>
               {row.consensus ? "Consensus" : row.id}
             </text>
@@ -236,7 +237,7 @@ export function SummaryHeatmap({
                 return (
                   <g key={column.key}>
                     <title>{`${label(row)} · Runtime: ${formatSeconds(value)} (${value.toFixed(1)} s)`}</title>
-                    <circle cx={cx - 20} cy={y} r={6 + t * 8} fill={ramp(PURPLES, t)} />
+                    <circle data-plot-enter="pop" cx={cx - 20} cy={y} r={6 + t * 8} fill={ramp(PURPLES, t)} />
                     <text x={cx - 2} y={y + 4} fontSize="11" fill={INK}>{formatSeconds(value)}</text>
                   </g>
                 );
@@ -249,7 +250,7 @@ export function SummaryHeatmap({
               return (
                 <g key={column.key}>
                   <title>{`${label(row)} · ${column.title.join(" ")}: ${value.toFixed(3)}${above ? "" : " (not better than random)"}`}</title>
-                  <circle cx={cx - 16} cy={y} r={above ? 6 + t * 8 : 4.5} fill={above ? ramp(column.palette, t) : BELOW} />
+                  <circle data-plot-enter="pop" cx={cx - 16} cy={y} r={above ? 6 + t * 8 : 4.5} fill={above ? ramp(column.palette, t) : BELOW} />
                   <text x={cx + 2} y={y + 4} fontSize="11" fill={above ? INK : FAINT}>{value.toFixed(2)}</text>
                 </g>
               );
@@ -356,9 +357,11 @@ export function CurveSmallMultiples({
               ) : (
                 <line x1={sx(0)} y1={sy(0)} x2={sx(1)} y2={sy(1)} stroke={FAINT} strokeDasharray="4 3" />
               )}
-              {display.filter((other) => other.id !== row.id).map((other) => (
-                <path key={other.id} d={path(series(other))} fill="none" stroke="#e1e5e9" strokeWidth="1" />
-              ))}
+              <g data-plot-enter="fade">
+                {display.filter((other) => other.id !== row.id).map((other) => (
+                  <path key={other.id} d={path(series(other))} fill="none" stroke="#e1e5e9" strokeWidth="1" />
+                ))}
+              </g>
               <path data-plot-enter="sweep" d={path(series(row))} fill="none" stroke={row.consensus ? CONSENSUS : INK} strokeWidth="1.8" />
             </g>
           );

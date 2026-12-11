@@ -275,6 +275,13 @@ function getProjectStatus(project: Project) {
       dotClassName: "bg-sky-500",
     };
   }
+  if (tasks.some((task) => task.status === "Stopping") || latestJob.overall_status === "Stopping") {
+    return {
+      label: "Stopping",
+      badgeClassName: "bg-amber-50 text-amber-700 ring-amber-200/80",
+      dotClassName: "bg-amber-500",
+    };
+  }
   if (
     (hasCompleted && (hasFailed || hasStopped)) ||
     latestJob.overall_status === "PartiallyCompleted"

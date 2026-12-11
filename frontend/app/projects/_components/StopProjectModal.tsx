@@ -1,10 +1,12 @@
+import { useEscapeKey } from "../../_lib/useEscapeKey";
+
 interface StopProjectModalProps {
   projectName: string | null;
   runningCount: number;
   queuedCount: number;
   isStopping: boolean;
   isClosing: boolean;
-  error?: string;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -19,6 +21,8 @@ export default function StopProjectModal({
   onCancel,
   onConfirm,
 }: StopProjectModalProps) {
+  useEscapeKey(Boolean(projectName), onCancel);
+
   if (!projectName) return null;
 
   const parts: string[] = [];
@@ -34,11 +38,14 @@ export default function StopProjectModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 px-6 py-10 backdrop-blur-sm ${
+      className={`fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 px-6 py-10 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Stop project"
         className={`w-full max-w-md rounded-[2rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
           isClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}

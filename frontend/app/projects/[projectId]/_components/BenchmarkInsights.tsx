@@ -128,7 +128,7 @@ function Panel({
   aside?: ReactNode;
 }) {
   return (
-    <section className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+    <section data-reveal={title} className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -204,7 +204,7 @@ function BenchmarkSummaryHelpModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -390,7 +390,9 @@ function BenchmarkSummaryHelpModal({
               reports how many saved networks were scored. This is a descriptive range,
               not a 95% confidence interval or a significance test. A single saved run
               has a square but no whiskers. The dashed line at 1 is the random baseline.
-              Other accuracy columns still describe the final aggregated network.
+              A saved run with no nonzero predictions among the evaluated gene pairs
+              counts as one run at the random baseline (AUPRC ratio = 1).
+              Other accuracy columns describe the final aggregated network.
             </p>
             <p className="mt-2">
               Missing or unreadable run files are excluded; an asterisk beside the
@@ -447,7 +449,7 @@ function CurvePerformanceHelpModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -619,7 +621,7 @@ function AdditionalBenchmarkHelpModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -1248,6 +1250,7 @@ export default function BenchmarkInsights({
     ...methodRows.map((row) => toFigureRow(row)),
     ...(consensusRow ? [toFigureRow(consensusRow, true)] : []),
   ];
+  const emptyMethods = [...methodRows, ...(consensusRow ? [consensusRow] : [])].filter(row => row.evaluatedEdges === 0);
   const ranks = overallRanks(figureRows);
   const topRow =
     [...methodRows].sort((a, b) => (ranks.get(a.algorithmId) ?? 0) - (ranks.get(b.algorithmId) ?? 0))[0] ?? methodRows[0];
@@ -1404,11 +1407,18 @@ export default function BenchmarkInsights({
           </span>
         </p>
         <div className="mt-4">
+          {emptyMethods.length > 0 && (
+            <p className="mb-3 text-sm text-slate-600">
+              No predicted edges among the evaluated gene pairs for {emptyMethods.map(row => row.algorithmId).join(", ")}.
+              {" "}AUPRC is shown at the random baseline.
+            </p>
+          )}
           <SummaryHeatmap rows={figureRows} showSigned={signedMetricsAvailable} showStability={showStability} svgRef={summarySvgRef} />
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-500">
-          Square: median across saved bootstrap runs; whiskers: observed min–max, not a 95% CI.
-          Other accuracy columns describe the final network. * Marks missing run files.
+          {figureRows.some((row) => (row.bootstrap?.run_count ?? 0) > 0)
+            ? "Square: median across saved bootstrap runs; whiskers: observed min–max, not a 95% CI. Other accuracy columns describe the final network. * Marks missing run files."
+            : "Accuracy columns describe the final network. No bootstrap runs were saved for this project."}
         </p>
       </Panel>
       {isBenchmarkHelpOpen && typeof document !== "undefined" ? (
@@ -1475,7 +1485,7 @@ export default function BenchmarkInsights({
       ) : null}
 
       <div className="grid gap-5 xl:grid-cols-2 xl:items-stretch">
-          <section className="min-w-0 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+          <section data-reveal="Motif counts" className="min-w-0 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-extrabold text-slate-950">Motif counts relative to the reference</h3>
@@ -1515,7 +1525,7 @@ export default function BenchmarkInsights({
               />
             </div>
           </section>
-          <section className="min-w-0 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+          <section data-reveal="Direction and sign" className="min-w-0 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h3 className="text-lg font-extrabold text-slate-950">Direction and sign of recovered edges</h3>
               <DownloadMenu
@@ -1561,7 +1571,7 @@ export default function BenchmarkInsights({
             </div>
           </section>
           </div>
-          <section className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+          <section data-reveal="Top predictions" className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-extrabold text-slate-950">How the top predictions compare with the reference</h3>

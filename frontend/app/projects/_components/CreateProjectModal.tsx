@@ -6,6 +6,7 @@ import type { DragEvent, ReactNode } from "react";
 import type { ProjectAlgorithm } from "../page";
 import AlgorithmStep from "./AlgorithmStep";
 import FileNameDisplay, { formatFileNameForDisplay } from "./FileNameDisplay";
+import { MODAL_EXIT_MS } from "../../_lib/motion";
 
 const EMPTY_ALGORITHM_PARAMETER_VALUES: Record<string, unknown> = {};
 
@@ -187,6 +188,9 @@ interface CreateProjectModalProps {
   isCreateClosing: boolean;
   projectName: string;
   expressionFileName: string;
+  isSampleLoading: boolean;
+  isSampleData: boolean;
+  onLoadSample: () => void;
   expressionMatrixFormat: "csv" | "h5ad";
   expressionMatrixLayer: string;
   expressionMatrixOptions: ReadonlyArray<{ value: string; label: string }>;
@@ -283,6 +287,9 @@ export default function CreateProjectModal({
   isCreateClosing,
   projectName,
   expressionFileName,
+  isSampleLoading,
+  isSampleData,
+  onLoadSample,
   expressionMatrixFormat,
   expressionMatrixLayer,
   expressionMatrixOptions,
@@ -490,13 +497,15 @@ export default function CreateProjectModal({
     }
 
     autoSelectedDatasetRef.current = autoSelectKey;
-    onSelectAll();
+    // The sample comes with its own short list of quick methods.
+    if (!isSampleData) onSelectAll();
   }, [
     compatibleAlgorithms.length,
     hasExpressionFile,
     datasetSummary.hasPseudotime,
     expressionFileName,
     isLoadingAlgorithms,
+    isSampleData,
     onSelectAll,
   ]);
 
@@ -512,7 +521,7 @@ export default function CreateProjectModal({
     closeTimeoutRef.current = setTimeout(() => {
       setIsOutsideClosing(false);
       onClose();
-    }, 480);
+    }, MODAL_EXIT_MS);
   };
 
   const handleOpenCellOracleHelp = (topic: CellOracleHelpTopic) => {
@@ -528,7 +537,7 @@ export default function CreateProjectModal({
     window.setTimeout(() => {
       setCellOracleHelpTopic(null);
       setIsCellOracleHelpClosing(false);
-    }, 480);
+    }, MODAL_EXIT_MS);
   }, [cellOracleHelpTopic, isCellOracleHelpClosing]);
 
   useEffect(() => {
@@ -625,10 +634,10 @@ export default function CreateProjectModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/45 px-4 py-10 backdrop-blur-sm sm:px-6 lg:py-14 ${
+      className={`fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/45 px-4 py-10 sm:px-6 lg:py-14 ${
         isModalClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
-      onClick={cellOracleHelpTopic ? undefined : handleOutsideClose}
+      onClick={cellOracleHelpTopic || hasExpressionFile ? undefined : handleOutsideClose}
     >
       <div
         data-create-project-modal
@@ -931,6 +940,19 @@ export default function CreateProjectModal({
                 </div>
               </label>
             )}
+            {!expressionFileName ? (
+              <p className="mt-3 text-center text-sm text-slate-500">
+                No data yet?{" "}
+                <button
+                  type="button"
+                  onClick={onLoadSample}
+                  disabled={isSampleLoading}
+                  className="cursor-pointer font-semibold text-[#1b75a6] transition hover:text-[#155f87] hover:underline disabled:opacity-60"
+                >
+                  {isSampleLoading ? "Loading sample data…" : "Load sample data"}
+                </button>
+              </p>
+            ) : null}
           </div>
 
           {/* Only after upload — it is auto-filled from that file, so there is
@@ -2468,7 +2490,7 @@ function CellOracleHelpModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/45 px-4 py-6 backdrop-blur-sm ${
+      className={`fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/45 px-4 py-6 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       onClick={(event) => {

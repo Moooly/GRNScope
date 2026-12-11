@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 
 from ..api_contracts import ProjectJobsResponse
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_owner
+from .client_identity import get_or_create_client_id, require_project_owner, require_project_reader
 from ..repositories.job_repository import read_jobs_manifest
 from ..services.job_service import (
     finalize_algorithm_task_stop,
@@ -21,11 +21,11 @@ router = APIRouter()
     response_model=ProjectJobsResponse,
     response_model_exclude_unset=True,
 )
-async def get_project_jobs(project_id: str, request: Request, response: Response):
+def get_project_jobs(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     try:
         jobs_manifest = read_jobs_manifest(project_dir)
@@ -79,7 +79,7 @@ def stop_project_algorithm(
 
 
 @router.post("/api/projects/{project_id}/jobs/{job_id}/tasks/{algorithm_id}/rerun")
-async def rerun_project_algorithm(
+def rerun_project_algorithm(
     project_id: str,
     job_id: str,
     algorithm_id: str,

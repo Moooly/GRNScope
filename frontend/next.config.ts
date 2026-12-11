@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
     const backendOrigin =
       process.env.NEXT_INTERNAL_API_PROXY_TARGET || "http://127.0.0.1:8000";
 
-    return [
+    return { fallback: [
       {
         source: "/api/algorithms",
         destination: `${backendOrigin}/algorithms`,
@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         destination: `${backendOrigin}/api/:path*`,
       },
-    ];
+    ] };
   },
   experimental: {
     // Cytoscape and its plugins are large; tree-shake their imports.

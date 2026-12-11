@@ -16,7 +16,7 @@ from starlette.background import BackgroundTask
 
 from ..algorithm_registry import get_algorithm_by_id, resolve_algorithm_parameters
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_owner
+from .client_identity import get_or_create_client_id, require_project_reader
 from ..services.demo_service import (
     get_demo_algorithm_ids,
     get_demo_input_file_path,
@@ -50,7 +50,7 @@ async def get_project_output_files(project_id: str, request: Request, response: 
     project_dir = PROJECTS_ROOT / project_id
     demo = is_demo_project(project_id)
     if not demo:
-        require_project_owner(project_dir, owner_id)
+        require_project_reader(project_dir, owner_id, request)
     files = await asyncio.to_thread(perturbation_download_inventory, project_dir, demo=demo)
     return {"perturbations": files}
 
@@ -108,7 +108,7 @@ def _project_data_snapshot(project_id: str, request: Request, response: FastAPIR
     demo = is_demo_project(project_id)
     project_dir = PROJECTS_ROOT / project_id
     if not demo:
-        require_project_owner(project_dir, owner_id)
+        require_project_reader(project_dir, owner_id, request)
     return load_project_data(project_dir, demo=demo)
 
 
@@ -146,7 +146,7 @@ async def download_project_data(
 
 
 @router.get("/api/projects/{project_id}/download/expression")
-async def download_expression_file(
+def download_expression_file(
     project_id: str,
     request: Request,
     cookie_response: FastAPIResponse,
@@ -169,7 +169,7 @@ async def download_expression_file(
             raise HTTPException(status_code=500, detail=str(exc)) from exc
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     metadata_path = project_dir / "metadata.json"
     project_manifest_path = project_dir / "project.json"
@@ -228,7 +228,7 @@ async def download_run_manifest(
             detail="Run manifests are available for analyses run in your own projects.",
         )
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     resolved_job_id = _latest_manifest_job_id(project_dir, job_id)
     try:
@@ -282,7 +282,7 @@ async def download_all_run_manifests(
             detail="Run manifests are available for analyses run in your own projects.",
         )
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     resolved_job_id = _latest_manifest_job_id(project_dir, job_id)
     try:
@@ -305,7 +305,7 @@ async def download_all_run_manifests(
 
 
 @router.get("/api/projects/{project_id}/download/pseudotime")
-async def download_pseudotime_file(
+def download_pseudotime_file(
     project_id: str,
     request: Request,
     cookie_response: FastAPIResponse,
@@ -328,7 +328,7 @@ async def download_pseudotime_file(
             raise HTTPException(status_code=500, detail=str(exc)) from exc
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     metadata_path = project_dir / "metadata.json"
     project_manifest_path = project_dir / "project.json"
@@ -365,7 +365,7 @@ async def download_pseudotime_file(
 
 
 @router.get("/api/projects/{project_id}/download/result/{algorithm_id}")
-async def download_algorithm_result_file(
+def download_algorithm_result_file(
     project_id: str,
     algorithm_id: str,
     request: Request,
@@ -430,7 +430,7 @@ async def download_algorithm_result_file(
             raise HTTPException(status_code=500, detail=str(exc)) from exc
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     jobs_path = project_dir / "jobs.json"
 
@@ -557,7 +557,7 @@ async def download_algorithm_result_file(
 
 
 @router.get("/api/projects/{project_id}/download/metadata")
-async def download_analysis_metadata_file(
+def download_analysis_metadata_file(
     project_id: str,
     request: Request,
     cookie_response: FastAPIResponse,
@@ -653,7 +653,7 @@ async def download_analysis_metadata_file(
             raise HTTPException(status_code=500, detail=str(exc)) from exc
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     metadata_path = project_dir / "metadata.json"
     project_manifest_path = project_dir / "project.json"

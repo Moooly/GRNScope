@@ -32,6 +32,7 @@ type AlgorithmCardsSectionProps = {
   tasks: AlgorithmTask[];
   algorithmMetaMap: Map<string, AlgorithmMeta>;
   onOpenAlgorithmError: (task: AlgorithmErrorTask, anchorElement: HTMLElement) => void;
+  readOnly?: boolean;
   onStopAlgorithm: (task: { algorithmId: string; algorithmName: string }) => void;
   onRerunAlgorithm: (task: { algorithmId: string; algorithmName: string }) => void;
   compact?: boolean;
@@ -41,6 +42,7 @@ export default function AlgorithmCardsSection({
   tasks,
   algorithmMetaMap,
   onOpenAlgorithmError,
+  readOnly = false,
   onStopAlgorithm,
   onRerunAlgorithm,
   compact = false,
@@ -112,7 +114,7 @@ export default function AlgorithmCardsSection({
         {task.status !== "Completed" && (
           <StatusGlyph
             status={task.status}
-            onClick={canStop ? () => onStopAlgorithm(actionTask) :
+            onClick={readOnly ? undefined : canStop ? () => onStopAlgorithm(actionTask) :
               task.status === "Stopped" ? () => onRerunAlgorithm(actionTask) : undefined}
           />
         )}

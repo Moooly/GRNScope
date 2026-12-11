@@ -63,7 +63,7 @@ export default function EdgeDistributions({ edges, onHighlightEdges, onSelectEdg
             const y = bottom - v / axis.max * plotHeight;
             return <g key={v}><line x1={left} x2={right} y1={y} y2={y} stroke="#dce4e9" strokeWidth="0.8"/><text x={left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#6b7a86">{v}</text></g>;
           })}
-          <FigureLayer>
+          <FigureLayer name={d.key}>
             {!status && d.bins.map((bin, i) => {
               if (!bin.length) return null;
               const key = `${d.key}:${i}`, h = bin.length / axis.max * plotHeight;

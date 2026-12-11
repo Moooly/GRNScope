@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..api_contracts import AlgorithmResultResponse, ProjectResultsResponse
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_owner
+from .client_identity import get_or_create_client_id, require_project_reader
 from ..repositories.job_repository import read_jobs_manifest
 from ..services.result_service import read_algorithm_result
 from ..services.bootstrap_benchmark_service import saved_bootstrap_benchmark
@@ -61,7 +61,7 @@ def get_elastic_net(project_id: str, payload: ElasticNetRequest, request: Reques
         project_dir = get_demo_project_root()
     else:
         project_dir = PROJECTS_ROOT / project_id
-        require_project_owner(project_dir, owner_id)
+        require_project_reader(project_dir, owner_id, request)
     try:
         return {"ok": True, **project_elastic_net(
             project_dir, [(pair.source, pair.target) for pair in payload.pairs], payload.scope_id,
@@ -185,7 +185,7 @@ async def get_visualization_context(
         project_dir = get_demo_project_root()
     else:
         project_dir = PROJECTS_ROOT / project_id
-        require_project_owner(project_dir, owner_id)
+        require_project_reader(project_dir, owner_id, request)
 
     requested_genes = [
         value.strip()
@@ -522,6 +522,20 @@ def limit_result_edges(result: dict, limit: int) -> dict:
     return trimmed
 
 
+def share_global_scope_edges(result: dict) -> dict:
+    """Send the global scope's edges once.
+
+    The global scope repeats ``top_edges`` verbatim, which doubles a payload
+    that can reach 10 MB. The client restores the missing list on arrival.
+    """
+    scopes = result.get("scopes") or {}
+    scope = scopes.get("global")
+    if not scope or not result.get("top_edges") or scope.get("top_edges") != result["top_edges"]:
+        return result
+    shared = {key: value for key, value in scope.items() if key != "top_edges"}
+    return {**result, "scopes": {**scopes, "global": shared}}
+
+
 def iter_result_edges(result: dict):
     edges = (
         result.get("edges")
@@ -723,7 +737,7 @@ async def get_project_results(project_id: str, request: Request, response: Respo
 
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     try:
         jobs_manifest = read_jobs_manifest(project_dir)
@@ -784,7 +798,7 @@ async def get_project_results(project_id: str, request: Request, response: Respo
 
 
 @router.get("/api/projects/{project_id}/gene-selection-audit")
-async def get_gene_selection_audit(
+def get_gene_selection_audit(
     project_id: str,
     request: Request,
     response: Response,
@@ -799,7 +813,7 @@ async def get_gene_selection_audit(
         )
 
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     normalized_algorithm_id = str(algorithm_id or "").strip().upper()
     normalized_stage = str(stage or "").strip().lower()
@@ -881,7 +895,7 @@ async def get_gene_selection_audit(
     response_model=AlgorithmResultResponse,
     response_model_exclude_unset=True,
 )
-async def get_algorithm_result(
+def get_algorithm_result(
     project_id: str,
     algorithm_id: str,
     request: Request,
@@ -897,6 +911,7 @@ async def get_algorithm_result(
                 result = read_demo_algorithm_result_from_csv(algorithm_id)
             if limit and limit > 0:
                 result = limit_result_edges(result, limit)
+            result = share_global_scope_edges(result)
             return {
                 "ok": True,
                 "project_id": project_id,
@@ -912,7 +927,7 @@ async def get_algorithm_result(
 
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     try:
         stored_result = read_algorithm_result(project_dir, algorithm_id)
@@ -921,6 +936,7 @@ async def get_algorithm_result(
         )
         if limit and limit > 0:
             compact = limit_result_edges(compact, limit)
+        compact = share_global_scope_edges(compact)
         result = attach_gene_coordinates_to_result(
             compact, project_coordinate_species(read_project_manifest(project_dir))
         )

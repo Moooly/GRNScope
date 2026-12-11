@@ -40,6 +40,7 @@ from ..services.beeline_service import (
     find_algorithm_runtime_roots,
     parse_bool,
     read_delimited_header,
+    remove_project_runtime_mirror,
     resolve_celloracle_expression_mode,
     run_beeline_with_progress,
     summarize_expression_matrix_issues,
@@ -2022,6 +2023,7 @@ def stop_and_delete_project(project_id: str) -> None:
     finalize_project_stop(project_id, summary.get("stopping_targets", []))
 
     shutil.rmtree(project_dir, ignore_errors=True)
+    remove_project_runtime_mirror(project_id)
 
 
 def prepare_algorithm_task_for_rerun(

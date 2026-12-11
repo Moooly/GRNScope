@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_owner
+from .client_identity import get_or_create_client_id, require_project_owner, require_project_reader
 from ..services.demo_service import is_demo_project
 from ..services.demo_perturbation_service import (
     get_demo_perturbation_state, get_demo_perturbation_result,
@@ -33,7 +33,7 @@ class PerturbationRunRequest(BaseModel):
 
 
 @router.get("/api/projects/{project_id}/perturbations")
-async def get_project_perturbations(
+def get_project_perturbations(
     project_id: str,
     request: Request,
     response: Response,
@@ -46,7 +46,7 @@ async def get_project_perturbations(
         }
 
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
     try:
         return {
             "ok": True,
@@ -58,7 +58,7 @@ async def get_project_perturbations(
 
 
 @router.get("/api/projects/{project_id}/perturbations/expression-profile/{gene}")
-async def get_project_perturbation_expression_profile(
+def get_project_perturbation_expression_profile(
     project_id: str,
     gene: str,
     request: Request,
@@ -66,7 +66,7 @@ async def get_project_perturbation_expression_profile(
 ):
     owner_id = get_or_create_client_id(request, response)
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
     try:
         return {
             "ok": True,
@@ -82,7 +82,7 @@ async def get_project_perturbation_expression_profile(
 
 
 @router.get("/api/projects/{project_id}/perturbations/{run_id}")
-async def get_project_perturbation_result(
+def get_project_perturbation_result(
     project_id: str,
     run_id: str,
     request: Request,
@@ -95,7 +95,7 @@ async def get_project_perturbation_result(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
     try:
         return {
             "ok": True,
@@ -109,7 +109,7 @@ async def get_project_perturbation_result(
 
 
 @router.post("/api/projects/{project_id}/perturbations", status_code=202)
-async def start_project_perturbation(
+def start_project_perturbation(
     project_id: str,
     payload: PerturbationRunRequest,
     request: Request,
@@ -151,7 +151,7 @@ async def start_project_perturbation(
 @router.get(
     "/api/projects/{project_id}/perturbations/{run_id}/downloads/{filename}"
 )
-async def download_perturbation_result(
+def download_perturbation_result(
     project_id: str,
     run_id: str,
     filename: str,
@@ -166,7 +166,7 @@ async def download_perturbation_result(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
     try:
         path = perturbation_download_path(project_dir, run_id, filename)
         return FileResponse(path, filename=filename, media_type="text/csv")

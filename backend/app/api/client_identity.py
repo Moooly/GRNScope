@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 import uuid
 from pathlib import Path
 
 from fastapi import HTTPException, Request, Response
 
+from ..atomic_io import atomic_write_json
+
 CLIENT_COOKIE_NAME = "grnscope_client_id"
 CLIENT_HEADER_NAME = "x-grnscope-client-id"
+SHARE_HEADER_NAME = "x-grnscope-share-token"
+SHARE_FILENAME = "share.json"
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 CLIENT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
@@ -73,3 +78,47 @@ def require_project_owner(project_dir: Path, client_id: str) -> None:
 
     if not project_belongs_to_client(project_dir, client_id):
         raise HTTPException(status_code=404, detail="Project not found.")
+
+
+def read_share_token(project_dir: Path) -> str | None:
+    try:
+        token = json.loads(
+            (project_dir / SHARE_FILENAME).read_text(encoding="utf-8")
+        ).get("token")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return token if isinstance(token, str) and token else None
+
+
+def create_share_token(project_dir: Path) -> str:
+    token = read_share_token(project_dir)
+    if token is None:
+        token = secrets.token_urlsafe(24)
+        atomic_write_json(project_dir / SHARE_FILENAME, {"token": token})
+    return token
+
+
+def revoke_share_token(project_dir: Path) -> None:
+    (project_dir / SHARE_FILENAME).unlink(missing_ok=True)
+
+
+def require_project_reader(
+    project_dir: Path, client_id: str, request: Request
+) -> None:
+    """Allow the owner, or anyone holding the project's private read-only link."""
+    if project_dir.exists() and project_belongs_to_client(project_dir, client_id):
+        return
+    supplied = request.headers.get(SHARE_HEADER_NAME) or ""
+    token = read_share_token(project_dir)
+    if token and secrets.compare_digest(supplied.encode(), token.encode()):
+        return
+    raise HTTPException(status_code=404, detail="Project not found.")
+
+
+def public_manifest(manifest: dict) -> dict:
+    """Owner ids are access secrets, so they never leave the server."""
+    return {
+        key: value
+        for key, value in manifest.items()
+        if key not in {"owner_id", "client_id"}
+    }

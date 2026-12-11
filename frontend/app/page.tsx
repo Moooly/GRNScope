@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE } from "./_lib/apiConfig";
 import { startPolling } from "./_lib/polling";
 import { apiFetch } from "./_lib/clientIdentity";
+import { MODAL_EXIT_MS } from "./_lib/motion";
+import DemoNetworkPreview from "./_components/DemoNetworkPreview";
 import ProjectCard from "./projects/_components/ProjectCard";
 import DeleteProjectModal from "./projects/_components/DeleteProjectModal";
 import RenameProjectModal from "./projects/_components/RenameProjectModal";
@@ -36,6 +38,7 @@ export default function HomePage() {
   const [projectPendingDelete, setProjectPendingDelete] = useState<Project | null>(null);
   const [isDeleteModalClosing, setIsDeleteModalClosing] = useState(false);
   const [isDeletingProject, setIsDeletingProject] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [projectPendingRename, setProjectPendingRename] = useState<Project | null>(null);
   const [isRenameModalClosing, setIsRenameModalClosing] = useState(false);
@@ -45,6 +48,7 @@ export default function HomePage() {
   const [projectPendingStop, setProjectPendingStop] = useState<Project | null>(null);
   const [isStopModalClosing, setIsStopModalClosing] = useState(false);
   const [isStoppingProject, setIsStoppingProject] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
 
   const visibleProjectHistory = useMemo(
     () => projectHistory.filter((project) => project.id !== "demo"),
@@ -210,6 +214,7 @@ export default function HomePage() {
   };
 
   const handleAskDeleteProject = (project: Project) => {
+    setDeleteError(null);
     setIsDeleteModalClosing(false);
     setProjectPendingDelete(project);
   };
@@ -220,7 +225,7 @@ export default function HomePage() {
     window.setTimeout(() => {
       setProjectPendingDelete(null);
       setIsDeleteModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmDeleteProject = async () => {
@@ -228,16 +233,20 @@ export default function HomePage() {
     const targetProjectId = projectPendingDelete.id;
     try {
       setIsDeletingProject(true);
+      setDeleteError(null);
       const response = await apiFetch(
         `${API_BASE}/projects/${targetProjectId}`,
         { method: "DELETE" },
       );
-      if (!response.ok) return;
+      if (!response.ok) {
+        setDeleteError("Failed to delete the project.");
+        return;
+      }
       setIsDeleteModalClosing(true);
       window.setTimeout(() => {
         setProjectPendingDelete(null);
         setIsDeleteModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
       window.setTimeout(() => {
         setProjectHistory((currentProjects) => {
           const nextProjects = currentProjects.filter(
@@ -247,6 +256,8 @@ export default function HomePage() {
           return nextProjects;
         });
       }, 300);
+    } catch {
+      setDeleteError("Could not connect to the server.");
     } finally {
       setIsDeletingProject(false);
     }
@@ -264,7 +275,7 @@ export default function HomePage() {
     window.setTimeout(() => {
       setProjectPendingRename(null);
       setIsRenameModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmRenameProject = async (newName: string) => {
@@ -297,7 +308,7 @@ export default function HomePage() {
       window.setTimeout(() => {
         setProjectPendingRename(null);
         setIsRenameModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
     } catch {
       setRenameError("Could not connect to the server.");
     } finally {
@@ -306,6 +317,7 @@ export default function HomePage() {
   };
 
   const handleAskStopProject = (project: Project) => {
+    setStopError(null);
     setIsStopModalClosing(false);
     setProjectPendingStop(project);
   };
@@ -316,7 +328,7 @@ export default function HomePage() {
     window.setTimeout(() => {
       setProjectPendingStop(null);
       setIsStopModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmStopProject = async () => {
@@ -324,16 +336,22 @@ export default function HomePage() {
     const targetProjectId = projectPendingStop.id;
     try {
       setIsStoppingProject(true);
+      setStopError(null);
       const response = await apiFetch(
         `${API_BASE}/projects/${targetProjectId}/stop`,
         { method: "POST" },
       );
-      if (!response.ok) return;
+      if (!response.ok) {
+        setStopError("Failed to stop the project.");
+        return;
+      }
       setIsStopModalClosing(true);
       window.setTimeout(() => {
         setProjectPendingStop(null);
         setIsStopModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
+    } catch {
+      setStopError("Could not connect to the server.");
     } finally {
       setIsStoppingProject(false);
     }
@@ -411,42 +429,21 @@ export default function HomePage() {
                 <p>
                   Infer, compare, and explore gene regulatory networks from single-cell RNA-seq data. Run multiple algorithms and inspect their predictions in one interactive workspace.
                 </p>
-                <Link href="/guide" className="mt-3 inline-block text-sm font-bold text-[#1b75a6] underline underline-offset-4">
-                  Guide to the sample analysis
-                </Link>
               </div>
             </div>
 
             <div className="flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white text-left">
-              <div className="border-b border-slate-100 bg-gradient-to-br from-[#f2f9fc] to-[#e9f6f3] px-5 pb-1 pt-4">
+              <div className="border-b border-slate-100 bg-[#f5fafc] px-5 pb-3 pt-4">
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#1b75a6]">
-                  See GRNScope in action
+                  Demo analysis
                 </p>
-                <svg viewBox="0 20 300 120" className="mt-1 w-full" fill="none" aria-hidden="true">
-                  <defs>
-                    <marker id="demoNetArrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-                      <path d="M0 0 L10 5 L0 10 z" fill="#94a3b8" />
-                    </marker>
-                  </defs>
-                  <line x1="72.9" y1="46.6" x2="142.1" y2="39.4" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <line x1="69.8" y1="56.5" x2="110.2" y2="91.5" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <line x1="166.2" y1="44.7" x2="213.8" y2="73.3" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <line x1="132.8" y1="97.6" x2="212.2" y2="82.4" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <line x1="107.9" y1="104.8" x2="87.1" y2="113.2" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <path d="M60 36 L72 48 L60 60 L48 48 Z" fill="#24384a" />
-                  <path d="M120 88 L132 100 L120 112 L108 100 Z" fill="#24384a" />
-                  <circle cx="155" cy="38" r="10" fill="#24384a" />
-                  <circle cx="225" cy="80" r="10" fill="#0f8f7a" />
-                  <circle cx="75" cy="118" r="10" fill="#24384a" />
-                </svg>
+                <DemoNetworkPreview className="mx-auto mt-2 w-full max-w-sm" />
               </div>
               <Link
                 href="/projects/demo"
-                className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
+                className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-[#f2f9fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
               >
-                <span className="text-sm font-bold text-slate-900">
-                  Demo
-                </span>
+                <span className="min-w-0 text-sm font-bold text-slate-900">Open the demo</span>
                 <span aria-hidden="true" className="shrink-0 text-[#1b75a6]">
                   <svg viewBox="0 0 16 28" className="h-4 w-2.5" fill="none">
                     <path
@@ -462,7 +459,7 @@ export default function HomePage() {
               <a
                 href="/samples/grnscope-sample-dataset.zip"
                 download
-                className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
+                className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 transition-colors hover:bg-[#f2f9fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
               >
                 <span className="text-sm font-bold text-slate-900">
                   Download sample data
@@ -594,6 +591,7 @@ export default function HomePage() {
         project={projectPendingDelete}
         isDeleting={isDeletingProject}
         isClosing={isDeleteModalClosing}
+        error={deleteError}
         onCancel={handleCancelDeleteProject}
         onConfirm={handleConfirmDeleteProject}
       />
@@ -613,6 +611,7 @@ export default function HomePage() {
         queuedCount={stopQueuedCount}
         isStopping={isStoppingProject}
         isClosing={isStopModalClosing}
+        error={stopError}
         onCancel={handleCancelStopProject}
         onConfirm={handleConfirmStopProject}
       />

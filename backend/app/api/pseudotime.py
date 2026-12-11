@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_owner
+from .client_identity import get_or_create_client_id, require_project_owner, require_project_reader
 from ..services.demo_service import is_demo_project
 from ..services.pseudotime_service import (
     PseudotimeEstimationError,
@@ -21,10 +21,10 @@ class EstimatePseudotimeRequest(BaseModel):
 
 
 @router.get("/api/projects/{project_id}/pseudotime/status")
-async def pseudotime_status(project_id: str, request: Request, response: Response):
+def pseudotime_status(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     return {
         "ok": True,
@@ -34,7 +34,7 @@ async def pseudotime_status(project_id: str, request: Request, response: Respons
 
 
 @router.post("/api/projects/{project_id}/pseudotime/estimate")
-async def estimate_pseudotime(
+def estimate_pseudotime(
     project_id: str,
     payload: EstimatePseudotimeRequest,
     request: Request,
@@ -58,7 +58,7 @@ async def estimate_pseudotime(
 
 
 @router.post("/api/projects/{project_id}/pseudotime/stop")
-async def stop_pseudotime(project_id: str, request: Request, response: Response):
+def stop_pseudotime(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         raise HTTPException(status_code=403, detail="Demo project is read-only.")

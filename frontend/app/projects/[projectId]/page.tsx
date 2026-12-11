@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Core } from "cytoscape";
 import ProjectHeader from "./_components/ProjectHeader";
+import ProjectShareLink, { SharedProjectBadge } from "./_components/ProjectShareLink";
 import ResultsControlsSection from "./_components/ResultsControlsSection";
 import NetworkVisualizationSection from "./_components/NetworkVisualizationSection";
 import AlgorithmErrorPopover from "./_components/AlgorithmErrorPopover";
@@ -36,6 +37,7 @@ import { coordinateMatchesReference, referenceForProject } from "./_lib/genomeCo
 import { clearCachedResults } from "./_lib/resultsCache";
 import { API_BASE } from "../../_lib/apiConfig";
 import { apiFetch } from "../../_lib/clientIdentity";
+import { MODAL_EXIT_MS } from "../../_lib/motion";
 import { startPendingProjectUpload } from "../_lib/pendingProjectUpload";
 
 import {
@@ -70,7 +72,6 @@ const PerturbationAnalysisSection = dynamic(() => import("./_components/Perturba
 const DEFAULT_EVIDENCE_THRESHOLD = 0.55;
 
 const CONFIDENCE_STABILITY_TOP_K = 10;
-const MODAL_ANIMATION_MS = 480;
 // Number of strongest edges to reveal when a project detail page first opens.
 /** Results Settings a reader chose for a project, kept in this browser so the
  * next visit opens where they left it instead of at the automatic cut. */
@@ -253,6 +254,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   // Set when the reader changes a Results Setting; only then is it remembered.
   const touchedResultSettingsRef = useRef(false);
   const touchResultSettings = () => { touchedResultSettingsRef.current = true; };
+  const resultTabsRef = useRef<HTMLDivElement>(null);
   const networkGraphRef = useRef<Core | null>(null);
   const hasAppliedDemoDefaultsRef = useRef(false);
   const algorithmActionCloseTimeoutRef = useRef<number | null>(null);
@@ -261,6 +263,9 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const demoProjectFlag = project as (ProjectManifest & { is_demo?: boolean; read_only?: boolean }) | null;
   const demoMetadataFlag = metadata as (MetadataManifest & { is_demo?: boolean; read_only?: boolean }) | null;
   const isDemoProject = isDemoRoute || demoProjectFlag?.is_demo === true || demoMetadataFlag?.is_demo === true;
+  // Set by the server when the page was opened through a private link.
+  const isSharedProject = !isDemoProject && demoProjectFlag?.read_only === true;
+  const isReadOnly = isDemoProject || isSharedProject;
 
   useEffect(() => {
     return () => {
@@ -1734,7 +1739,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     type: "stop" | "rerun",
     task: { algorithmId: string; algorithmName: string }
   ) => {
-    if (!latestJob || !projectId || isDemoProject) return;
+    if (!latestJob || !projectId || isReadOnly) return;
     if (algorithmActionCloseTimeoutRef.current) {
       window.clearTimeout(algorithmActionCloseTimeoutRef.current);
       algorithmActionCloseTimeoutRef.current = null;
@@ -1755,7 +1760,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       setPendingAlgorithmAction(null);
       setIsAlgorithmActionModalClosing(false);
       algorithmActionCloseTimeoutRef.current = null;
-    }, MODAL_ANIMATION_MS);
+    }, MODAL_EXIT_MS);
   };
 
   const closeAlgorithmActionModal = () => {
@@ -1867,11 +1872,11 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       setIsStopProjectModalOpen(false);
       setIsStopProjectModalClosing(false);
       stopProjectCloseTimeoutRef.current = null;
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const confirmStopProject = () => {
-    if (!projectId || isDemoProject) return;
+    if (!projectId || isReadOnly) return;
 
     const previousJob = latestJob;
     setIsStoppingProject(true);
@@ -1890,7 +1895,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       setIsStopProjectModalOpen(false);
       setIsStopProjectModalClosing(false);
       stopProjectCloseTimeoutRef.current = null;
-    }, 280);
+    }, MODAL_EXIT_MS);
 
     void (async () => {
       try {
@@ -2191,6 +2196,8 @@ useEffect(() => {
           <ProjectHeader
             projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
             projectId={projectId}
+            share={isSharedProject ? <SharedProjectBadge />
+              : project && projectId && !isDemoProject ? <ProjectShareLink key={projectId} projectId={projectId} /> : null}
             projectContext={(
               <AnalysisSetupSection
                 title={allJobTasks.length > 0 && allJobTasks.every((task) => task.status === "Completed")
@@ -2246,7 +2253,7 @@ useEffect(() => {
                       tasks={allJobTasks}
                       algorithmMetaMap={algorithmMetaMap}
                       onStopProject={
-                        isDemoProject || !hasStoppableTasks
+                        isReadOnly || !hasStoppableTasks
                           ? undefined
                           : () => {
                               setStopProjectError("");
@@ -2332,32 +2339,38 @@ useEffect(() => {
                       anchorElement,
                     });
                   }}
+                  readOnly={isReadOnly}
                   onStopAlgorithm={(task) => requestAlgorithmAction("stop", task)}
                   onRerunAlgorithm={(task) => requestAlgorithmAction("rerun", task)}
                   compact
                 />
               </AnalysisSetupSection>
             )}
-            viewSelector={(
-              <ResultsHubViewSelector
-                view={resultsHubView}
-                onChange={view => {
-                  if (view === "trajectory" || view === "benchmark") requestContext();
-                  setResultsHubView(view);
-                }}
-                cellOracleReady={cellOracleReady}
-                cellOracleStatus={cellOracleTask?.status}
-                hasTrajectory={
-                  metadata?.has_pseudotime === true ||
-                  visualizationContext?.trajectory?.available === true
-                }
-                hasGroundTruth={
-                  metadata?.has_ground_truth === true ||
-                  visualizationContext?.ground_truth?.available === true
-                }
-              />
-            )}
           />
+
+          <div ref={resultTabsRef} className="scroll-mt-[var(--grnscope-header-height)]" aria-hidden="true" />
+          <div className="grn-enter grn-enter-3 top-[var(--grnscope-header-height)] z-[45] -mx-6 sm:sticky border-b border-[#213f54]/20 bg-[#f7fbff] px-6 pt-4 lg:-mx-10 lg:px-10">
+            <ResultsHubViewSelector
+              view={resultsHubView}
+              onChange={view => {
+                // Deep in a long view, a new one opens from its top.
+                const tabs = resultTabsRef.current;
+                if (tabs && tabs.getBoundingClientRect().top < 0) tabs.scrollIntoView({ behavior: "instant" });
+                if (view === "trajectory" || view === "benchmark") requestContext();
+                setResultsHubView(view);
+              }}
+              cellOracleReady={cellOracleReady}
+              cellOracleStatus={cellOracleTask?.status}
+              hasTrajectory={
+                metadata?.has_pseudotime === true ||
+                visualizationContext?.trajectory?.available === true
+              }
+              hasGroundTruth={
+                metadata?.has_ground_truth === true ||
+                visualizationContext?.ground_truth?.available === true
+              }
+            />
+          </div>
 
           <ResultsHubSection>
             {contextFailed && (resultsHubView === "trajectory" || resultsHubView === "benchmark") &&
@@ -2366,7 +2379,7 @@ useEffect(() => {
                   <PerturbationAnalysisSection
                     projectId={projectId}
                     cellOracleStatus={cellOracleTask?.status}
-                    readOnly={isDemoProject}
+                    readOnly={isReadOnly}
                     initialGene={perturbationEntryGene}
                   />
                 ) : (
@@ -2459,11 +2472,11 @@ useEffect(() => {
                       scopeLabel={availableResultScopes.find(scope => scope.id === selectedResultScopeId)?.label ?? selectedResultScopeId}
                       filterSummary={`Evidence ≥ ${evidenceThreshold.toFixed(2)}; confidence ≥ ${Math.round(confidenceThreshold * 100)}%; direction confidence ≥ ${Math.round(directionConfidenceThreshold * 100)}%; sign confidence ≥ ${Math.round(signConfidenceThreshold * 100)}%; support ≥ ${consensusThreshold}`}
                       filterChips={<>
-                        {evidenceThreshold > 0 && <button onClick={() => setEvidenceThreshold(0)}>Evidence ≥ {evidenceThreshold.toFixed(2)} ×</button>}
-                        {confidenceThreshold > 0 && <button onClick={() => setConfidenceThreshold(0)}>Confidence ≥ {Math.round(confidenceThreshold * 100)}% ×</button>}
-                        {directionConfidenceThreshold > 0 && <button onClick={() => setDirectionConfidenceThreshold(0)}>Direction ≥ {Math.round(directionConfidenceThreshold * 100)}% ×</button>}
-                        {signConfidenceThreshold > 0 && <button onClick={() => setSignConfidenceThreshold(0)}>Sign confidence ≥ {Math.round(signConfidenceThreshold * 100)}% ×</button>}
-                        {activeAlgorithmIds.length > 1 && consensusThreshold > 1 && <button onClick={() => { setHasTouchedConsensusThreshold(true); setConsensusThreshold(1); }}>Support ≥ {consensusThreshold} ×</button>}
+                        {evidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setEvidenceThreshold(0); }}>Evidence ≥ {evidenceThreshold.toFixed(2)} ×</button>}
+                        {confidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setConfidenceThreshold(0); }}>Confidence ≥ {Math.round(confidenceThreshold * 100)}% ×</button>}
+                        {directionConfidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setDirectionConfidenceThreshold(0); }}>Direction ≥ {Math.round(directionConfidenceThreshold * 100)}% ×</button>}
+                        {signConfidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setSignConfidenceThreshold(0); }}>Sign confidence ≥ {Math.round(signConfidenceThreshold * 100)}% ×</button>}
+                        {activeAlgorithmIds.length > 1 && consensusThreshold > 1 && <button onClick={() => { touchResultSettings(); setHasTouchedConsensusThreshold(true); setConsensusThreshold(1); }}>Support ≥ {consensusThreshold} ×</button>}
                       </>}
                       networkLayout={networkLayout}
                       setNetworkLayout={setNetworkLayout}
@@ -2505,7 +2518,7 @@ useEffect(() => {
 
           {pendingAlgorithmAction && (
             <div
-              className={`fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/45 px-6 py-10 backdrop-blur-sm ${
+              className={`fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/45 px-6 py-10 ${
                 isAlgorithmActionModalClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
               }`}
               onClick={closeAlgorithmActionModal}

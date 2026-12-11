@@ -187,6 +187,15 @@ export type CreateProjectPrefill = {
  * component so that the modal behaves identically regardless of where the user
  * triggered it from.
  */
+const SAMPLE_FILES = [
+  ["/samples/sample_expression_matrix.csv", "sample_expression_matrix.csv"],
+  ["/samples/sample_pseudotime.csv", "sample_pseudotime.csv"],
+  ["/samples/sample_ground_truth_network.csv", "sample_ground_truth_network.csv"],
+] as const;
+const SAMPLE_ALGORITHM_IDS = new Set([
+  "CELLORACLE", "GENIE3", "GRNBOOST2", "LEAP", "PEARSON", "PIDC", "PPCOR", "SINCERITIES",
+]);
+
 export default function CreateProjectFlow({
   open,
   onClose,
@@ -204,6 +213,8 @@ export default function CreateProjectFlow({
   const [estimatePseudotime, setEstimatePseudotime] = useState(true);
   const [clusterLabelsFile, setClusterLabelsFile] = useState<File | null>(null);
   const [expressionFileName, setExpressionFileName] = useState("");
+  const [isSampleLoading, setIsSampleLoading] = useState(false);
+  const [sampleFile, setSampleFile] = useState<File | null>(null);
   const [expressionMatrixFormat, setExpressionMatrixFormat] =
     useState<ExpressionMatrixFormat>("csv");
   const [expressionMatrixLayer, setExpressionMatrixLayer] = useState("X");
@@ -833,6 +844,40 @@ export default function CreateProjectFlow({
     }
   };
 
+  // Fills the form with the bundled sample: the same files as the sample
+  // download, and only the methods that finish it within a few minutes.
+  const loadSampleData = async () => {
+    setIsSampleLoading(true);
+    setErrors([]);
+    try {
+      const [expression, pseudotime, reference] = await Promise.all(
+        SAMPLE_FILES.map(async ([path, name]) => {
+          const response = await fetch(path);
+          if (!response.ok) throw new Error();
+          return new File([await response.blob()], name, { type: "text/csv" });
+        }),
+      );
+      setSampleFile(expression);
+      setExpressionFile(expression);
+      setExpressionFileName(expression.name);
+      handleSetPseudotimeFile(pseudotime);
+      setPseudotimeFileName(pseudotime.name);
+      setGroundTruthFile(reference);
+      setGroundTruthFileName(reference.name);
+      handleSetDatasetSpecies("human");
+      const sampleIds = algorithms
+        .map((algorithm) => algorithm.id)
+        .filter((id) => SAMPLE_ALGORITHM_IDS.has(id));
+      setSelectedIds(sampleIds);
+      setEnsembleEnabled(sampleIds.length >= 2);
+      setHasUserAdjustedAlgorithms(sampleIds.length > 0);
+    } catch {
+      setErrors(["The sample data could not be loaded. Please try again."]);
+    } finally {
+      setIsSampleLoading(false);
+    }
+  };
+
   const createPendingProject = async (safeSelectedIds: string[]) => {
     const formData = new FormData();
     formData.append("project_name", projectName);
@@ -1151,6 +1196,9 @@ export default function CreateProjectFlow({
       isCreateClosing={isClosing}
       projectName={projectName}
       expressionFileName={expressionFileName}
+      isSampleLoading={isSampleLoading}
+      isSampleData={sampleFile !== null && expressionFile === sampleFile}
+      onLoadSample={loadSampleData}
       expressionMatrixFormat={expressionMatrixFormat}
       expressionMatrixLayer={expressionMatrixLayer}
       expressionMatrixOptions={expressionMatrixOptions.map((matrix) => ({

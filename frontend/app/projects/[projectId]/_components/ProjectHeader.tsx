@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 type ProjectHeaderProps = {
   projectName: string;
   projectId?: string | null;
+  share?: ReactNode;
   projectDescription?: string;
   overallStatus?: string | null;
   projectContext?: ReactNode;
@@ -14,6 +15,7 @@ type ProjectHeaderProps = {
 export default function ProjectHeader({
   projectName,
   projectId,
+  share,
   projectDescription,
   overallStatus,
   projectContext,
@@ -24,8 +26,8 @@ export default function ProjectHeader({
   const displayProjectName = formatFileNameForDisplay(projectName, 44);
 
   return (
-    <header className={`border-b border-[#213f54]/35 ${viewSelector ? "" : "pb-6"}`}>
-      <div className="mb-2 flex flex-wrap items-center gap-3">
+    <header>
+      <div className="grn-enter relative z-[55] mb-2 flex flex-wrap items-center gap-3">
         <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#1b75a6]">
           Project detail
         </p>
@@ -42,9 +44,10 @@ export default function ProjectHeader({
             </span>
           </span>
         ) : null}
+        {share}
       </div>
       <h1
-        className="min-w-0 max-w-full text-3xl font-bold tracking-tight text-slate-950 sm:text-[2.15rem] lg:text-[2.35rem] lg:leading-[1.05]"
+        className="grn-enter min-w-0 max-w-full text-3xl font-bold tracking-tight text-slate-950 sm:text-[2.15rem] lg:text-[2.35rem] lg:leading-[1.05]"
         title={projectName}
       >
         <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
@@ -56,7 +59,7 @@ export default function ProjectHeader({
           {projectDescription}
         </p>
       ) : null}
-      {projectContext}
+      {projectContext ? <div className="grn-enter grn-enter-2">{projectContext}</div> : null}
       {viewSelector || projectActions ? (
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           {viewSelector ? <div>{viewSelector}</div> : null}

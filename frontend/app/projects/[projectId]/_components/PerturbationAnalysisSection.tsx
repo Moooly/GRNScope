@@ -20,6 +20,7 @@ import {
   DOWNLOAD_BUTTON_CLASS,
   DownloadIcon,
 } from "./DownloadMenu";
+import { FigureBox, FigureLayer } from "./FigureReveal";
 import { RESULT_SECTION_HEADING_CLASS } from "./sectionStyles";
 
 
@@ -701,7 +702,7 @@ function VectorFieldPlot({
               />
             );
           })}
-          {vectors.map((vector, index) => {
+          <FigureLayer>{vectors.map((vector, index) => {
             const magnitude = Math.hypot(vector.dx, vector.dy);
             const isActive = activeVectorIndex === index;
             if (magnitude < referenceMagnitude * 0.035 && !isActive) return null;
@@ -723,6 +724,7 @@ function VectorFieldPlot({
                 key={`vector-${index}`}
                 opacity={isActive ? "1" : randomized ? "0.58" : "0.78"}
                 data-vector
+                data-plot-enter="arrow"
                 data-export-color={randomized ? "#94a3b8" : "#087ead"}
                 data-export-opacity={randomized ? "0.58" : "0.78"}
                 data-export-stroke-width="1.35"
@@ -755,7 +757,7 @@ function VectorFieldPlot({
                 />
               </g>
             );
-          })}
+          })}</FigureLayer>
         </svg>
 
         {showTooltip && (
@@ -976,6 +978,19 @@ function PerturbationDownloadPopover({
   result: PerturbationResult;
   onClose: () => void;
 }) {
+  const [failed, setFailed] = useState(false);
+  // Fetched rather than linked, so a private link's access is sent too.
+  const save = async (filename: string) => {
+    setFailed(false);
+    try {
+      const response = await apiFetch(`${API_BASE}/projects/${projectId}/perturbations/${result.run_id}/downloads/${filename}`);
+      if (!response.ok) throw new Error();
+      downloadBlob(await response.blob(), filename);
+      onClose();
+    } catch {
+      setFailed(true);
+    }
+  };
   const files = [
     {
       label: "Affected genes",
@@ -1009,12 +1024,11 @@ function PerturbationDownloadPopover({
       <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/20">
         <div className="p-2">
           {files.map((file) => (
-            <a
+            <button
               key={file.filename}
-              href={`${API_BASE}/projects/${projectId}/perturbations/${result.run_id}/downloads/${file.filename}`}
-              download
-              onClick={onClose}
-              className="group flex items-center justify-between gap-4 rounded-xl px-3 py-3 transition hover:bg-[#f2f9fc]"
+              type="button"
+              onClick={() => void save(file.filename)}
+              className="group flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-3 transition hover:bg-[#f2f9fc]"
             >
               <div>
                 <p className="text-sm font-bold text-slate-950 group-hover:text-[#1b75a6]">
@@ -1025,8 +1039,11 @@ function PerturbationDownloadPopover({
               <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                 CSV
               </span>
-            </a>
+            </button>
           ))}
+          {failed ? (
+            <p role="alert" className="px-3 pb-2 text-xs font-semibold text-rose-600">The file could not be downloaded. Please try again.</p>
+          ) : null}
         </div>
       </div>
     </div>
@@ -1754,7 +1771,7 @@ function renderFlowArrows(vectors: Array<Arrow>, proj: DevProjector, onColor = f
     const endY = startY + unitY * length;
     const angle = Math.atan2(endY - startY, endX - startX);
     return (
-      <g key={`a${index}`} stroke={stroke} strokeWidth={strokeWidth} opacity={opacity} fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <g key={`a${index}`} data-plot-enter="arrow" stroke={stroke} strokeWidth={strokeWidth} opacity={opacity} fill="none" strokeLinecap="round" strokeLinejoin="round">
         <line x1={startX} y1={startY} x2={endX} y2={endY} />
         <path
           d={`M ${endX - headSize * Math.cos(angle - Math.PI / 6)} ${endY - headSize * Math.sin(angle - Math.PI / 6)} L ${endX} ${endY} L ${endX - headSize * Math.cos(angle + Math.PI / 6)} ${endY - headSize * Math.sin(angle + Math.PI / 6)}`}
@@ -1949,7 +1966,7 @@ function DevelopmentFlowPlot({ vectors, cells, proj, viewport, onViewportChange,
   return (
     <InteractiveDevelopmentSvg proj={proj} viewport={viewport} onViewportChange={onViewportChange} svgRef={svgRef} label="Development flow — natural differentiation direction">
       {renderCellPoints(cells, proj, clusterColors)}
-      {renderFlowArrows(vectors, proj)}
+      <FigureLayer>{renderFlowArrows(vectors, proj)}</FigureLayer>
     </InteractiveDevelopmentSvg>
   );
 }
@@ -1990,7 +2007,7 @@ function CombinedFieldPlot({
     <InteractiveDevelopmentSvg proj={proj} viewport={viewport} onViewportChange={onViewportChange} svgRef={svgRef} label="Perturbation flow overlaid on promotes-vs-blocks map">
       {renderCellPoints(cells, proj)}
       {renderScoreTiles(grid, proj, absLimit)}
-      {renderFlowArrows(vectors, proj, true)}
+      <FigureLayer>{renderFlowArrows(vectors, proj, true)}</FigureLayer>
     </InteractiveDevelopmentSvg>
   );
 }
@@ -2380,7 +2397,7 @@ function DevelopmentImpactPanel({
     </div>
     {isExpanded && (
       <div
-        className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm animate-modal-overlay"
+        className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4 animate-modal-overlay"
         onClick={() => {
           setExportMenu(null);
           setIsExpanded(false);
@@ -2629,7 +2646,7 @@ function CellFateHelpModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -3161,7 +3178,7 @@ function ResultSummary({
 
   return (
     <div>
-      <div className="mt-5 border-t border-slate-100 pt-5">
+      <div data-reveal={`gene-changes:${result.run_id}`} className="mt-5 border-t border-slate-100 pt-5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className={RESULT_SECTION_HEADING_CLASS}>
@@ -3210,7 +3227,7 @@ function ResultSummary({
           </p>
         ) : (
           <>
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <FigureBox name="changes" className="mt-4 grid gap-4 md:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 p-4">
                 <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.06em] text-slate-500">
                   <span aria-hidden="true">↑</span> Increases most
@@ -3221,6 +3238,7 @@ function ResultSummary({
                       <span className="w-24 shrink-0 truncate font-bold text-slate-950">{row.gene}</span>
                       <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                         <span
+                          data-plot-enter="right"
                           className="block h-full rounded-full bg-emerald-600"
                           style={{ width: `${Math.max(4, (row.mean_absolute_change / maxIncreaseMagnitude) * 100)}%` }}
                         />
@@ -3244,6 +3262,7 @@ function ResultSummary({
                       <span className="w-24 shrink-0 truncate font-bold text-slate-950">{row.gene}</span>
                       <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                         <span
+                          data-plot-enter="right"
                           className="block h-full rounded-full bg-rose-500"
                           style={{ width: `${Math.max(4, (row.mean_absolute_change / maxDecreaseMagnitude) * 100)}%` }}
                         />
@@ -3257,7 +3276,7 @@ function ResultSummary({
                   <p className="py-2 text-xs text-slate-400">No predicted decreases.</p>
                 )}
               </div>
-            </div>
+            </FigureBox>
 
             <button
               type="button"
@@ -3347,7 +3366,7 @@ function ResultSummary({
         )}
       </div>
 
-      <section className="mt-5 border-t border-slate-100 pt-5">
+      <section data-reveal={`cell-fate:${result.run_id}`} className="mt-5 border-t border-slate-100 pt-5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className={RESULT_SECTION_HEADING_CLASS}>Cell fate response</h3>
@@ -3501,7 +3520,7 @@ function ResultSummary({
 
       {isComparisonExpanded && (
         <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm animate-modal-overlay"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4 animate-modal-overlay"
           onClick={() => {
             setFigureExportMenu(null);
             setIsComparisonExpanded(false);
@@ -3872,7 +3891,7 @@ export default function PerturbationAnalysisSection({
   if (!state?.available) {
     return (
       <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
-        <h3 className="text-lg font-bold text-slate-950">{readOnly ? "Precomputed perturbation examples" : "CellOracle perturbation is not available yet"}</h3>
+        <h3 className="text-lg font-bold text-slate-950">{projectId === "demo" ? "Precomputed perturbation examples" : "CellOracle perturbation is not available yet"}</h3>
         <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-600">
           {state?.reason || "A completed CellOracle network is required."}
         </p>
@@ -4138,7 +4157,7 @@ export default function PerturbationAnalysisSection({
       )}
 
       {displayedResult ? (
-        <div ref={resultViewRef} className="scroll-mt-2 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+        <div ref={resultViewRef} data-reveal="perturbation" className="scroll-mt-2 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
           <SelectedResultHeader
             readOnly={readOnly}
             result={displayedResult}

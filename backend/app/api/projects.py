@@ -33,8 +33,11 @@ from ..config import PROJECTS_ROOT
 from ..matrix_state_detection import apply_detected_matrix_state
 from ..preprocessing_contract import build_preprocessing_config
 from .client_identity import (
+    create_share_token,
     get_or_create_client_id,
+    read_share_token,
     require_project_owner,
+    revoke_share_token,
 )
 from ..repositories.job_repository import (
     read_jobs_manifest,
@@ -816,7 +819,7 @@ async def mark_project_upload_failed(
 
 
 @router.patch("/api/projects/{project_id}/name")
-async def update_project_name(
+def update_project_name(
     project_id: str,
     payload: UpdateProjectNameRequest,
     request: Request,
@@ -838,7 +841,7 @@ async def update_project_name(
     try:
         project_manifest = read_project_manifest(project_dir)
         project_manifest["project_name"] = new_name
-        write_project_manifest(project_dir, project_manifest)
+        write_project_manifest(project_dir, project_manifest, rename=True)
 
         return {
             "ok": True,
@@ -853,7 +856,7 @@ async def update_project_name(
 
 
 @router.patch("/api/projects/{project_id}/confidence-recovery-rank")
-async def update_confidence_recovery_rank(
+def update_confidence_recovery_rank(
     project_id: str,
     payload: UpdateConfidenceRecoveryRankRequest,
     request: Request,
@@ -935,6 +938,30 @@ async def update_confidence_recovery_rank(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/projects/{project_id}/share-link")
+def get_share_link(project_id: str, request: Request, response: Response):
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    return {"token": read_share_token(project_dir)}
+
+
+@router.post("/api/projects/{project_id}/share-link")
+def create_share_link(project_id: str, request: Request, response: Response):
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    with exclusive_file_lock(project_dir / ".share.lock"):
+        return {"token": create_share_token(project_dir)}
+
+
+@router.delete("/api/projects/{project_id}/share-link")
+def delete_share_link(project_id: str, request: Request, response: Response):
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    with exclusive_file_lock(project_dir / ".share.lock"):
+        revoke_share_token(project_dir)
+    return {"token": None}
 
 
 @router.delete("/api/projects/{project_id}")

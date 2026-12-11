@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import CreateProjectFlow, {
   type CreateProjectPrefill,
@@ -20,6 +21,7 @@ import RenameProjectModal from "./_components/RenameProjectModal";
 import { API_BASE } from "../_lib/apiConfig";
 import { startPolling } from "../_lib/polling";
 import { apiFetch } from "../_lib/clientIdentity";
+import { MODAL_EXIT_MS } from "../_lib/motion";
 import {
   loadProjectHistory as fetchProjectHistory,
   readCachedProjectHistory,
@@ -122,7 +124,8 @@ function ProjectsPageContent() {
     const order = [
       "Running",
       "Queued",
-      "Partial",
+      "Stopping",
+      "Partially completed",
       "Completed",
       "Stopped",
       "Failed",
@@ -391,13 +394,14 @@ function ProjectsPageContent() {
     window.setTimeout(() => {
       setProjectPendingDelete(null);
       setIsDeleteModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmDeleteProject = async () => {
     if (!projectPendingDelete) return;
     try {
       setIsDeletingProject(true);
+      setDeleteError(null);
       const response = await apiFetch(
         `${API_BASE}/projects/${projectPendingDelete.id}`,
         { method: "DELETE" },
@@ -412,7 +416,7 @@ function ProjectsPageContent() {
       window.setTimeout(() => {
         setProjectPendingDelete(null);
         setIsDeleteModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
       window.setTimeout(() => {
         setProjectHistory((currentProjects) => {
           const nextProjects = currentProjects.filter(
@@ -443,7 +447,7 @@ function ProjectsPageContent() {
     window.setTimeout(() => {
       setProjectPendingRename(null);
       setIsRenameModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmRenameProject = async (newName: string) => {
@@ -476,7 +480,7 @@ function ProjectsPageContent() {
       window.setTimeout(() => {
         setProjectPendingRename(null);
         setIsRenameModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
     } catch {
       setRenameError("Could not connect to the server.");
     } finally {
@@ -497,7 +501,7 @@ function ProjectsPageContent() {
     window.setTimeout(() => {
       setProjectPendingStop(null);
       setIsStopModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmStopProject = async () => {
@@ -505,6 +509,7 @@ function ProjectsPageContent() {
     const targetProjectId = projectPendingStop.id;
     try {
       setIsStoppingProject(true);
+      setStopError(null);
       const response = await apiFetch(
         `${API_BASE}/projects/${targetProjectId}/stop`,
         { method: "POST" },
@@ -517,7 +522,7 @@ function ProjectsPageContent() {
       window.setTimeout(() => {
         setProjectPendingStop(null);
         setIsStopModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
     } catch {
       setStopError("Could not connect to the server.");
     } finally {
@@ -563,7 +568,7 @@ function ProjectsPageContent() {
         {isLoading ? (
           <ProjectsLoadingSkeleton />
         ) : historyError && projectHistory.length === 0 ? null : showEmptyLibrary ? (
-          <EmptyProjectsLibrary />
+          <EmptyProjectsLibrary onCreate={openBlankCreateFlow} />
         ) : (
           <>
             <ProjectsToolbar
@@ -614,18 +619,6 @@ function ProjectsPageContent() {
           </>
         )}
 
-        {deleteError ? (
-          <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            {deleteError}
-          </div>
-        ) : null}
-
-        {stopError ? (
-          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700">
-            {stopError}
-          </div>
-        ) : null}
-
         <CreateProjectFlow
           open={isCreateOpen}
           onClose={() => setIsCreateOpen(false)}
@@ -637,6 +630,7 @@ function ProjectsPageContent() {
           project={projectPendingDelete}
           isDeleting={isDeletingProject}
           isClosing={isDeleteModalClosing}
+          error={deleteError}
           onCancel={handleCancelDeleteProject}
           onConfirm={handleConfirmDeleteProject}
         />
@@ -647,6 +641,7 @@ function ProjectsPageContent() {
           queuedCount={stopQueuedCount}
           isStopping={isStoppingProject}
           isClosing={isStopModalClosing}
+          error={stopError}
           onCancel={handleCancelStopProject}
           onConfirm={handleConfirmStopProject}
         />
@@ -690,13 +685,28 @@ function NoMatchingProjects({ onClear }: { onClear: () => void }) {
   );
 }
 
-function EmptyProjectsLibrary() {
+function EmptyProjectsLibrary({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="mt-8 rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
       <h2 className="text-lg font-bold text-slate-950">No projects yet</h2>
       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
         Create your first project to upload an expression matrix and run GRN inference algorithms.
       </p>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={onCreate}
+          className="inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
+        >
+          Create a project
+        </button>
+        <Link
+          href="/projects/demo"
+          className="inline-flex h-10 items-center rounded-full border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+        >
+          Open the demo
+        </Link>
+      </div>
     </div>
   );
 }

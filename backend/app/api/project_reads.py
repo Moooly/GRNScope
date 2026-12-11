@@ -30,7 +30,8 @@ from ..services.pseudotime_service import STATUS_FILENAME, get_pseudotime_estima
 from .client_identity import (
     get_or_create_client_id,
     project_belongs_to_client,
-    require_project_owner,
+    public_manifest,
+    require_project_reader,
 )
 
 router = APIRouter()
@@ -147,7 +148,7 @@ def detail_revision(project_dir: Path) -> str:
 @router.get("/api/projects/{project_id}/status")
 def get_project_status(project_id: str, request: Request, response: Response):
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    require_project_reader(project_dir, get_or_create_client_id(request, response), request)
     revision = detail_revision(project_dir)
     manifest = read_project_manifest(project_dir)
     jobs = read_jobs_manifest(project_dir)
@@ -191,7 +192,7 @@ async def get_project(project_id: str, request: Request, response: Response):
         }
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     try:
         revision = detail_revision(project_dir)
@@ -214,11 +215,14 @@ async def get_project(project_id: str, request: Request, response: Response):
         )
 
         latest_job = jobs_manifest[-1] if jobs_manifest else None
+        project = public_manifest(project_manifest)
+        if not project_belongs_to_client(project_dir, owner_id):
+            project["read_only"] = True
 
         return {
             "ok": True,
             "detail_revision": revision,
-            "project": project_manifest,
+            "project": project,
             "latest_job": latest_job,
             "pseudotime_estimation": get_pseudotime_estimation_state(project_dir),
         }
@@ -235,7 +239,7 @@ async def download_project_validation_report(
     response: Response,
 ):
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    require_project_reader(project_dir, get_or_create_client_id(request, response), request)
     report_path = project_dir / "matrix_validation_issues.csv"
     if not report_path.exists():
         raise HTTPException(status_code=404, detail="Validation report is not available.")
@@ -289,7 +293,7 @@ async def get_project_metadata(project_id: str, request: Request, response: Resp
         }
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     metadata_path = project_dir / "metadata.json"
     if not metadata_path.exists():
@@ -309,7 +313,7 @@ async def get_project_metadata(project_id: str, request: Request, response: Resp
         return {
             "ok": True,
             "project_id": project_id,
-            "metadata": metadata,
+            "metadata": public_manifest(metadata),
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc

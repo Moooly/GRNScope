@@ -12,7 +12,7 @@ export default function ResultsGuideModal({ open, onClose }: ResultsGuideModalPr
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 px-6 py-10 backdrop-blur-sm animate-modal-overlay"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 px-6 py-10 animate-modal-overlay"
       onMouseDown={(event) => event.stopPropagation()}
       onClick={onClose}
     >

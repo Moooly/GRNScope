@@ -15,7 +15,7 @@ export default function NetworkHelpModal({
 }: NetworkHelpModalProps) {
   return createPortal(
   <div
-    className={`fixed inset-0 z-[9999] flex min-h-screen items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] ${
+    className={`fixed inset-0 z-[9999] flex min-h-screen items-center justify-center bg-slate-950/30 px-4 py-8 ${
       isClosing
         ? "animate-modal-overlay-out"
         : "animate-modal-overlay"

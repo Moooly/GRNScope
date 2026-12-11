@@ -1,5 +1,4 @@
 """Real precomputed demo simulations remain public, portable and read-only."""
-import asyncio
 import hashlib
 import json
 from pathlib import Path
@@ -47,16 +46,16 @@ def test_examples_are_real_completed_results_for_current_inputs():
 
 
 def test_demo_api_serves_examples_and_downloads_but_never_launches_runs():
-    state = asyncio.run(get_project_perturbations('demo', request(), Response()))['perturbations']
+    state = get_project_perturbations('demo', request(), Response())['perturbations']
     assert state['available'] and state['read_only'] and state['precomputed']
     for run in state['runs']:
-        payload = asyncio.run(get_project_perturbation_result('demo', run['run_id'], request(), Response()))
+        payload = get_project_perturbation_result('demo', run['run_id'], request(), Response())
         assert payload['result']['gene'] == run['gene']
-        download = asyncio.run(download_perturbation_result('demo', run['run_id'], 'affected_genes.csv', request(), Response()))
+        download = download_perturbation_result('demo', run['run_id'], 'affected_genes.csv', request(), Response())
         assert Path(download.path).is_file()
     with patch('app.api.perturbations.create_perturbation_run') as create:
         with pytest.raises(HTTPException) as exc:
-            asyncio.run(start_project_perturbation('demo', PerturbationRunRequest(gene='FOXL2'), request(), Response()))
+            start_project_perturbation('demo', PerturbationRunRequest(gene='FOXL2'), request(), Response())
         assert exc.value.status_code == 403
         create.assert_not_called()
     for run_id, filename in [('not-a-bundled-run', 'affected_genes.csv'), ('../model', 'result.json'), (state['runs'][0]['run_id'], '../../manifest.json')]:

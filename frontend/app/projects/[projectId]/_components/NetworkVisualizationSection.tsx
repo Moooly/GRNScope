@@ -462,6 +462,8 @@ export default function NetworkVisualizationSection(props: Props) {
   return (
     <div>
       <section
+        data-reveal="network"
+        data-reveal-fade=""
         className="network-atlas grn-atlas"
         data-appearance={activeAppearance}
         style={

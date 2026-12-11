@@ -248,7 +248,7 @@ function TrajectoryHelpModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -624,6 +624,14 @@ function CellTrajectoryChart({
     .filter(point => typeof point.pseudotime[lineageName] === "number")
     .sort((a, b) => a.pseudotime[lineageName]! - b.pseudotime[lineageName]!),
   [embedding, lineageName]);
+  const cellSteps = useMemo(() => {
+    const steps: Array<typeof cells> = Array.from({ length: 24 }, () => []);
+    cells.forEach(point => {
+      const progress = (point.pseudotime[lineageName]! - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin);
+      steps[Math.min(23, Math.floor(progress * 24))].push(point);
+    });
+    return steps.filter(step => step.length);
+  }, [cells, lineageName, pseudotimeMin, pseudotimeMax]);
   const activePathData = smoothSvgPath(activeChartPoints);
   const arrowTip = activeChartPoints.at(-1);
   const arrowFrom = activeChartPoints.at(-2) ?? arrowTip;
@@ -640,7 +648,8 @@ function CellTrajectoryChart({
   const strokeScale = 1 / k;
   // Panning only changes the outer translation. Reuse the entire dot layer.
   const cellMarks = useMemo(() => (
-    <g>
+    <>
+      <g data-plot-enter="cell">
       {embedding.points.map((point) => {
         if (typeof point.pseudotime[lineageName] === "number") return null;
         return (
@@ -655,7 +664,9 @@ function CellTrajectoryChart({
           </circle>
         );
       })}
-      {cells.map(point => {
+      </g>
+      {/* Grouped from early to late: the order in which they first appear. */}
+      {cellSteps.map((step, index) => <g key={index} data-plot-enter="cell">{step.map(point => {
         const pseudotime = point.pseudotime[lineageName] as number;
         const progress =
           (pseudotime - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin);
@@ -672,9 +683,9 @@ function CellTrajectoryChart({
             <title>{`${point.cell} · pseudotime ${formatAxisValue(pseudotime)}`}</title>
           </circle>
         );
-      })}
-    </g>
-  ), [embedding, cells, lineageName, xPosition, yPosition, strokeScale, pseudotimeMin, pseudotimeMax]);
+      })}</g>)}
+    </>
+  ), [embedding, cellSteps, lineageName, xPosition, yPosition, strokeScale, pseudotimeMin, pseudotimeMax]);
   const activeStrokeDasharray = isFittedSlingshotCurve
     ? undefined
     : `${8 * strokeScale} ${6 * strokeScale}`;
@@ -870,7 +881,7 @@ function CellTrajectoryChart({
               const from = chartPoints.at(-2) ?? tip;
               const angle = tip && from ? (Math.atan2(tip.y - from.y, tip.x - from.x) * 180) / Math.PI : 0;
               return (
-                <g key={path.name}>
+                <g key={path.name} data-plot-enter="end">
                   <path
                     d={smoothSvgPath(chartPoints)}
                     fill="none"
@@ -919,6 +930,7 @@ function CellTrajectoryChart({
                     strokeLinejoin="round"
                   />
                 </g>
+                <g data-plot-enter="start">
                 <circle
                   cx={activeChartPoints[0].x}
                   cy={activeChartPoints[0].y}
@@ -939,6 +951,8 @@ function CellTrajectoryChart({
                 >
                   Start
                 </text>
+                </g>
+                <g data-plot-enter="end">
                 {arrowTip ? (
                   <polygon
                     points="-13,-8 3,0 -13,8"
@@ -950,6 +964,7 @@ function CellTrajectoryChart({
                   />
                 ) : null}
                 {tipLabel(activeChartPoints, lineageName, true)}
+                </g>
               </>
             ) : null}
           </g>
@@ -1665,7 +1680,7 @@ export default function TrajectoryInsights({
   return (
     <div className="space-y-5">
       {panels.map((panel) => (
-        <section key={panel.key} className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+        <section key={panel.key} data-reveal={panel.title} className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">

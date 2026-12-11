@@ -77,8 +77,8 @@ def test_read_routes_expose_response_schemas() -> None:
     assert "/api/projects/{project_id}/upload-and-start" in paths
     assert "/api/projects/{project_id}/elastic-net" in paths
     assert "/api/projects/{project_id}/status" in paths
-    assert len(paths) == 44
-    assert sum(len(methods) for methods in paths.values()) == 46
+    assert len(paths) == 45
+    assert sum(len(methods) for methods in paths.values()) == 49
     expected = [
         "/api/algorithms",
         "/api/algorithms/recommended",
@@ -120,8 +120,8 @@ def test_job_and_result_envelopes_keep_manifest_fields() -> None:
     )
     assert json.dumps(encoded, sort_keys=True) == json.dumps(payload, sort_keys=True)
 
-    result = asyncio.run(
-        results.get_algorithm_result("demo", "PIDC", request(), Response(), limit=2)
+    result = results.get_algorithm_result(
+        "demo", "PIDC", request(), Response(), limit=2
     )
     encoded_result = AlgorithmResultResponse.model_validate(result).model_dump(
         exclude_unset=True, mode="json"

@@ -66,6 +66,13 @@ export async function loadCompletedAlgorithmResults(
       const { result } = await response.json() as { result?: AlgorithmStoredResult };
       if (!result) throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
       const normalized = { ...result, algorithm_id: result.algorithm_id || id };
+      // The global scope's edges repeat the main list, so the API sends them once.
+      if (normalized.scopes?.global && !normalized.scopes.global.top_edges) {
+        normalized.scopes = {
+          ...normalized.scopes,
+          global: { ...normalized.scopes.global, top_edges: normalized.top_edges },
+        };
+      }
       resultRevisions.set(normalized, revisions.get(id)!);
       return normalized;
     }));

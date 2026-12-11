@@ -1,5 +1,4 @@
 """Species and assembly boundaries for chromosome coordinates returned to Circos."""
-import asyncio
 import gzip
 import hashlib
 import json
@@ -84,12 +83,12 @@ def test_result_route_uses_project_species_and_replaces_stale_saved_annotations(
     request = Request({'type': 'http', 'method': 'GET', 'path': '/',
                        'headers': [(b'x-grnscope-client-id', client_id.encode())]})
     with patch.object(results, 'PROJECTS_ROOT', tmp_path), patch.object(results, 'read_algorithm_result', return_value=stored), patch.object(results, 'attach_beeline_path_stats', side_effect=lambda value, directory: value):
-        response = asyncio.run(results.get_algorithm_result('qa-project', 'GENIE3', request, Response()))
+        response = results.get_algorithm_result('qa-project', 'GENIE3', request, Response())
         assert response['result']['genome_reference']['assembly'] == 'GRCm39'
         assert response['result']['gene_coordinates']['Sox9']['chromosome'] == 'chr11'
         manifest['preprocessing']['dataset_species'] = 'rat'
         manifest_path.write_text(json.dumps(manifest))
-        response = asyncio.run(results.get_algorithm_result('qa-project', 'GENIE3', request, Response()))
+        response = results.get_algorithm_result('qa-project', 'GENIE3', request, Response())
         assert response['result']['genome_reference'] is None
         assert response['result']['gene_coordinates'] == {}
         assert response['result']['gene_coordinate_count'] == 0
@@ -113,3 +112,21 @@ def test_packaged_mouse_reference_matches_recorded_checksums():
 def test_foreign_ensembl_ids_do_not_search_another_reference(identifier, species):
     with patch.object(coordinates, 'load_gene_coordinate_index', side_effect=AssertionError('Cross-species lookup')):
         assert coordinates.get_gene_coordinate(identifier, species) is None
+
+
+def test_unmatched_gene_symbols_do_not_load_the_transcript_table():
+    with patch(
+        'app.services.gene_coordinate_service.load_transcript_coordinate_index'
+    ) as load:
+        assert coordinates.get_gene_coordinate('NOT_A_GENE', 'human') is None
+        load.assert_not_called()
+
+
+def test_global_scope_edges_are_sent_once():
+    edges = [{'source': 'A', 'target': 'B'}]
+    shared = results.share_global_scope_edges(
+        {'top_edges': edges, 'scopes': {'global': {'status': 'Completed', 'top_edges': list(edges)}}}
+    )
+    assert shared['scopes']['global'] == {'status': 'Completed'}
+    different = {'top_edges': edges, 'scopes': {'global': {'top_edges': []}}}
+    assert results.share_global_scope_edges(different) is different

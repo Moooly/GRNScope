@@ -24,6 +24,8 @@ def auprc_ratio(edges: list[dict], truth: frozenset[tuple[str, str]]) -> float:
             group = groups.setdefault(score, [0, 0])
             group[0] += int(pair in truth)
             group[1] += 1
+    if not groups:
+        return 1.0
     selected = true_positive = 0
     recall, precision, area = 0.0, 1.0, 0.0
     for score in sorted(groups, reverse=True):

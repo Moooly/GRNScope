@@ -11,6 +11,7 @@ import { galaxyElements, galaxySignature, galaxyInput, galaxyInputFromElements }
 import { applyPresentation } from "./presentation";
 import { applyNetworkSpacing, spacePresetPositions } from "./spacing";
 import type { GalaxyResult, Point } from "./galaxyGeometry";
+import { hasPlayed, markPlayed } from "../scrollReveal";
 import { passesEffect, type EdgeWidthBy, type EffectFilter, type NodeSizeBy } from "./encoding";
 import { hasDirection } from "../networkVisualEncoding";
 
@@ -135,25 +136,45 @@ function focusEdge(cy: Core, edge: cytoscape.EdgeSingular | null): HoverTip | nu
     mark: Number(edge.data("direction")) === 0 ? "—" : sign === -1 ? "⊣" : "→", evidence: Number(edge.data("evidence")).toFixed(2) };
 }
 
+const OPENING = "network-opening";
+
+/** On opening, a gene grows out of the best-connected gene it is linked to; the
+ * hubs themselves are already in place. */
+function hubOf(n: cytoscape.NodeSingular): Point | null {
+  const degree = n.degree(false);
+  let hub: cytoscape.NodeSingular | null = null;
+  n.neighborhood("node").forEach(other => {
+    if (other.degree(false) > (hub ?? n).degree(false)) hub = other as cytoscape.NodeSingular;
+  });
+  return hub && degree < (hub as cytoscape.NodeSingular).degree(false) ? { ...(hub as cytoscape.NodeSingular).position() } : null;
+}
+
 /** Genes glide to a new arrangement instead of jumping. A gene that was on
  * screen starts where the reader last saw it; a new gene grows out from the
  * middle of the figure. The camera is already at its final fit. */
 function glide(cy: Core, previous: Map<string, Point>, done: () => void) {
   // A background tab does not animate; place the genes directly there.
-  if (prefersReducedMotion() || cy.nodes().length > 1500 || document.hidden) { done(); return; }
+  // The opening view plays once per visit, and only while it stays smooth.
+  const opening = previous.size === 0;
+  if (prefersReducedMotion() || cy.nodes().length > (opening ? 300 : 1500) || document.hidden ||
+      (opening && hasPlayed(OPENING))) { done(); return; }
+  if (opening) markPlayed(OPENING);
   const zoom = cy.zoom(), pan = cy.pan();
   const box = cy.nodes().boundingBox({ includeLabels: false });
   const centre = { x: box.x1 + box.w / 2, y: box.y1 + box.h / 2 };
   cy.scratch("galaxyAnimating", true);
+  const hubs = new Map(opening ? cy.nodes().map(n => [n.id(), hubOf(n)]) : []);
   let pending = 0;
   const finishOne = () => { if (--pending === 0 && !cy.destroyed()) { cy.scratch("galaxyAnimating", false); applyLabelBudget(cy); done(); } };
   cy.nodes().forEach(n => {
     const target = { ...n.position() }, seen = previous.get(n.id());
+    const hub = hubs.get(n.id());
     const start = seen ? { x: (seen.x - pan.x) / zoom, y: (seen.y - pan.y) / zoom }
+      : opening ? hub ? { x: hub.x + (target.x - hub.x) * 0.3, y: hub.y + (target.y - hub.y) * 0.3 } : target
       : { x: centre.x + (target.x - centre.x) * 0.55, y: centre.y + (target.y - centre.y) * 0.55 };
     n.position(start);
     pending++;
-    n.animate({ position: target }, { duration: seen ? 520 : 620, easing: "ease-in-out-cubic", complete: finishOne });
+    n.animate({ position: target }, { duration: seen ? 520 : opening ? 900 : 620, easing: "ease-in-out-cubic", complete: finishOne });
   });
   if (!pending) { cy.scratch("galaxyAnimating", false); done(); return; }
   // If the tab is hidden mid-glide, finish at the final positions.
@@ -462,7 +483,7 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
         const current=props.selectedGene ? ids.indexOf(props.selectedGene) : -1;
         const step=event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
         props.onSelectEdge(null); props.onSelectGene(ids[(current+step+ids.length)%ids.length]);
-      }} style={{ background: "transparent", opacity: arranging ? 0.45 : 1, pointerEvents: arranging ? "none" : "auto", transition: "opacity 220ms" }} />
+      }} style={{ background: "transparent", opacity: !arranging ? 1 : rendered.nodes ? 0.45 : 0, pointerEvents: arranging ? "none" : "auto", transition: "opacity 320ms" }} />
     {/* Two figures, read as figures. The sentence this replaced set the counts
       * in the same small grey type as the words around them, so the numbers --
       * the only part anyone actually reads off a figure caption -- had to be

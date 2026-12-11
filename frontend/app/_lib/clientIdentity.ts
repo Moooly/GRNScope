@@ -77,6 +77,28 @@ export function withClientIdentity(init: RequestInit = {}): RequestInit {
   };
 }
 
+// A private link is /projects/<id>#share=<token>. Browsers never send the part
+// after # to a server, so the token stays out of access logs.
+const shareTokens = new Map<string, string>();
+
+export function shareLinkFor(projectId: string, token: string) {
+  return `${window.location.origin}/projects/${projectId}#share=${token}`;
+}
+
+function shareTokenFor(url: string) {
+  if (typeof window === "undefined") return null;
+  const projectId = /\/projects\/([^/?#]+)/.exec(url)?.[1];
+  if (!projectId) return null;
+  if (window.location?.pathname === `/projects/${projectId}`) {
+    const token = /^#share=([\w-]+)$/.exec(window.location.hash ?? "")?.[1];
+    if (token) shareTokens.set(projectId, token);
+  }
+  return shareTokens.get(projectId) ?? null;
+}
+
 export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}) {
-  return fetch(input, withClientIdentity(init));
+  const request = withClientIdentity(init);
+  const token = shareTokenFor(input instanceof Request ? input.url : String(input));
+  if (token) (request.headers as Headers).set("X-GRNScope-Share-Token", token);
+  return fetch(input, request);
 }

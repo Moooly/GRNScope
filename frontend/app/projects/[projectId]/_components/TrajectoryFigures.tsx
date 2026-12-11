@@ -205,7 +205,7 @@ export function CascadeHeatmap({
                 ) : null}
                 {lineage.name}
               </text>
-              <g data-plot-enter="fade">
+              <g data-plot-enter="sweep">
                 {rows.map((row, r) => {
                   const values = lineage.expression[row.gene] ?? [];
                   // One scale per gene across every lineage: a gene that is off

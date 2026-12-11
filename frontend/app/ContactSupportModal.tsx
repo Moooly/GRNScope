@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { API_BASE } from "./_lib/apiConfig";
 import { apiFetch } from "./_lib/clientIdentity";
+import { MODAL_EXIT_MS } from "./_lib/motion";
 
 export type ContactSupportContext = {
   question?: string;
@@ -99,7 +100,7 @@ export default function ContactSupportModal({
       closeTimerRef.current = null;
       setIsClosing(false);
       onClose();
-    }, 480);
+    }, MODAL_EXIT_MS);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -124,9 +125,8 @@ export default function ContactSupportModal({
         body: JSON.stringify({
           question: trimmedQuestion,
           reply_to_email: replyToEmail.trim() || null,
-          page_url:
-            context.pageUrl ||
-            (typeof window !== "undefined" ? window.location.href : null),
+          // Drop the fragment: it can hold a private project link.
+          page_url: (context.pageUrl || window.location.href).split("#")[0],
           project_id: trimmedProjectId || null,
           algorithm_id: context.algorithmId || null,
         }),
@@ -157,7 +157,7 @@ export default function ContactSupportModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 px-6 py-10 backdrop-blur-sm ${
+      className={`fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 px-6 py-10 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       onClick={requestClose}
