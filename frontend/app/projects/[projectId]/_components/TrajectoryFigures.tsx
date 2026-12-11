@@ -1,6 +1,7 @@
 "use client";
 
 import { FigureSvg } from "./FigureReveal";
+import { useContainerWidth as useWidth } from "./InsightPrimitives";
 
 /**
  * Journal-style gene-trend figures for the Trajectory tab:
@@ -13,7 +14,7 @@ import { FigureSvg } from "./FigureReveal";
  * Plain SVG, one unit per pixel, so downloads match the screen.
  */
 
-import { useCallback, useId, useRef, useState, type Ref } from "react";
+import { useId, useState, type Ref } from "react";
 import { betaText, type ElasticNetCoefficient } from "../_lib/elasticNet";
 
 const FONT = "Arial, Helvetica, sans-serif";
@@ -102,19 +103,6 @@ export function buildCascadeRows(lineages: CascadeLineage[], orderBy: number) {
     const values = lineages[lineageIndex].expression[gene];
     return !values?.length || range(values) < threshold;
   } };
-}
-
-function useWidth() {
-  const [width, setWidth] = useState(0);
-  const observer = useRef<ResizeObserver | null>(null);
-  const measure = useCallback((node: HTMLDivElement | null) => {
-    observer.current?.disconnect();
-    if (!node) return;
-    setWidth(node.clientWidth);
-    observer.current = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
-    observer.current.observe(node);
-  }, []);
-  return [width, measure] as const;
 }
 
 function niceMax(value: number) {

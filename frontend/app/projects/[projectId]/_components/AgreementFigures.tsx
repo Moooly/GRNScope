@@ -13,7 +13,8 @@ import { FigureSvg } from "./FigureReveal";
  * All three are plain SVG so the PNG/SVG downloads are exactly what is shown.
  */
 
-import { useCallback, useId, useMemo, useRef, useState, type Ref } from "react";
+import { useId, useMemo, useState, type Ref } from "react";
+import { useContainerWidth } from "./InsightPrimitives";
 
 export type AgreementIntersection = { key: string; members: string[]; edges: string[] };
 
@@ -295,15 +296,7 @@ export function UpSetPlot({
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   // Columns widen to fill the available width (text size stays fixed).
-  const [boxWidth, setBoxWidth] = useState(0);
-  const observer = useRef<ResizeObserver | null>(null);
-  const measure = useCallback((node: HTMLDivElement | null) => {
-    observer.current?.disconnect();
-    if (!node) return;
-    setBoxWidth(node.clientWidth);
-    observer.current = new ResizeObserver(([entry]) => setBoxWidth(Math.round(entry.contentRect.width)));
-    observer.current.observe(node);
-  }, []);
+  const [boxWidth, measure] = useContainerWidth();
   const shown = useMemo(() => {
     const top = intersections.slice(0, visibleCount);
     return byDegree

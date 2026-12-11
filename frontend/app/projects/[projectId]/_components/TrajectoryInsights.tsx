@@ -4,11 +4,15 @@ import { FigureSvg } from "./FigureReveal";
 import { playTrajectory } from "./trajectoryMotion";
 import { useCallback, useEffectEvent, useId, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
 import ViewJumpBar from "./ViewJumpBar";
 import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
+import {
+  FormulaBox as TrajectoryFormula,
+  HelpDialog,
+  InsightEmptyState as EmptyTrajectory,
+} from "./InsightPrimitives";
 import { useElasticNet } from "../_hooks/useElasticNet";
 import { trajectoryDisplayOrientation } from "../_lib/trajectoryOrientation";
 import {
@@ -185,31 +189,6 @@ function smoothSvgPath(points: ChartPoint[]) {
 const CELL_CANVAS_WIDTH = 1200;
 const CELL_CANVAS_HEIGHT = 500;
 
-function EmptyTrajectory({
-  title,
-  detail,
-}: {
-  title: string;
-  detail: string;
-}) {
-  return (
-    <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
-      <p className="text-base font-extrabold text-slate-950">{title}</p>
-      <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
-        {detail}
-      </p>
-    </div>
-  );
-}
-
-function TrajectoryFormula({ children }: { children: ReactNode }) {
-  return (
-    <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-slate-900 [&_math]:mx-auto [&_math]:min-w-max [&_math]:text-[1.05rem] sm:[&_math]:text-[1.15rem]">
-      {children}
-    </div>
-  );
-}
-
 function TrajectoryHelpModal({
   mode,
   trajectory,
@@ -223,78 +202,31 @@ function TrajectoryHelpModal({
   expressionLabel: string;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const isCells = mode === "cells";
   const isFittedSlingshotCurve =
     trajectory.embedding?.path_source === "slingshot_curve";
-  const titleId = `${mode}-trajectory-help-title`;
-  const summaryId = `${mode}-trajectory-help-summary`;
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId={`${mode}-trajectory-help-title`}
+      summaryId={`${mode}-trajectory-help-summary`}
+      title={
+        isCells
+          ? "Understanding the cell trajectory"
+          : mode === "timing"
+            ? "Understanding regulator and target plots"
+            : "Understanding the expression timeline"
+      }
+      summary={
+        isCells
+          ? "How cells, pseudotime, lineages, and the trajectory path are displayed."
+          : mode === "timing"
+            ? "How network edges are placed on the trajectory and how the lag is measured."
+            : "How gene trends are fitted, scaled, ordered, and downloaded."
+      }
+      closeLabel={`Close ${isCells ? "cell trajectory" : mode === "timing" ? "regulator and target" : "expression timeline"} help`}
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={summaryId}
-        className="flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id={titleId}
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              {isCells
-                ? "Understanding the cell trajectory"
-                : mode === "timing"
-                  ? "Understanding regulator and target plots"
-                  : "Understanding the expression timeline"}
-            </h3>
-            <p id={summaryId} className="mt-1 text-sm leading-5 text-slate-500">
-              {isCells
-                ? "How cells, pseudotime, lineages, and the trajectory path are displayed."
-                : mode === "timing"
-                  ? "How network edges are placed on the trajectory and how the lag is measured."
-                  : "How gene trends are fitted, scaled, ordered, and downloaded."}
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label={`Close ${isCells ? "cell trajectory" : mode === "timing" ? "regulator and target" : "expression timeline"} help`}
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           {isCells ? (
             <>
               <section>
@@ -525,10 +457,7 @@ function TrajectoryHelpModal({
               </section>
             </>
           )}
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 

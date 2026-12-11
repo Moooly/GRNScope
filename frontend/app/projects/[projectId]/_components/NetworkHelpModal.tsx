@@ -1,6 +1,6 @@
 "use client";
 
-import { createPortal } from "react-dom";
+import { HelpDialog } from "./InsightPrimitives";
 
 type NetworkHelpModalProps = {
   onClose: () => void;
@@ -10,58 +10,17 @@ type NetworkHelpModalProps = {
 
 export default function NetworkHelpModal({
   onClose,
-  isClosing = false,
   galaxy = false,
 }: NetworkHelpModalProps) {
-  return createPortal(
-  <div
-    className={`fixed inset-0 z-[9999] flex min-h-screen items-center justify-center bg-slate-950/30 px-4 py-8 ${
-      isClosing
-        ? "animate-modal-overlay-out"
-        : "animate-modal-overlay"
-    }`}
-    onClick={onClose}
-    role="presentation"
-  >
-    <section
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="network-visual-guide-title"
-      aria-describedby="network-visual-guide-summary"
-      className={`network-help-modal flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white text-slate-900 shadow-2xl ${
-        isClosing
-          ? "animate-modal-panel-out"
-          : "animate-modal-panel"
-      }`}
-      onClick={(event) => event.stopPropagation()}
+  return (
+    <HelpDialog
+      titleId="network-visual-guide-title"
+      summaryId="network-visual-guide-summary"
+      title="Understanding the network"
+      summary="How genes, regulations, evidence, confidence, and controls work together."
+      closeLabel="Close visual guide"
+      onClose={onClose}
     >
-      <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-        <div>
-          <h3
-            id="network-visual-guide-title"
-            className="text-lg font-extrabold tracking-tight text-slate-950"
-          >
-            Understanding the network
-          </h3>
-          <p
-            id="network-visual-guide-summary"
-            className="mt-1 text-sm leading-5 text-slate-500"
-          >
-            How genes, regulations, evidence, confidence, and controls
-            work together.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-          aria-label="Close visual guide"
-        >
-          ×
-        </button>
-      </header>
-
-      <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
         <section>
           <h4 className="font-extrabold text-slate-900">
             What is currently drawn
@@ -407,10 +366,6 @@ export default function NetworkHelpModal({
             </details>
           </div>
         </section>
-
-      </div>
-    </section>
-  </div>,
-    document.body,
+    </HelpDialog>
   );
 }

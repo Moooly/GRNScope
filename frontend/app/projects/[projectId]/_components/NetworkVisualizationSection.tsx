@@ -10,22 +10,12 @@ import {
   type ReactNode,
 } from "react";
 import type { Core } from "cytoscape";
-import NetworkGraph, {
-  MIN_NETWORK_ZOOM,
-  MAX_NETWORK_ZOOM,
-} from "./NetworkGraph";
 import { DownloadIcon } from "./DownloadMenu";
 import CircosNetworkGraph from "./CircosNetworkGraph";
 import { CircosKey } from "./CircosLegend";
 import CircosOverview, { circosFocusLabel } from "./CircosOverview";
 import { buildCircosSummary, circosScope, type CircosFocus } from "./circosModel";
 import NetworkHelpModal from "./NetworkHelpModal";
-import {
-  NETWORK_APPEARANCES,
-  resolveNetworkAppearance,
-  type NetworkAppearance,
-} from "./networkAppearance";
-import NetworkLegend from "./NetworkLegend";
 import { openingEdgeBudget, selectOpeningEdges } from "./networkOpeningView";
 import NetworkCanvas, { fitNetwork } from "./network/NetworkCanvas";
 import { NetworkLinkFilter } from "./network/Legend";
@@ -33,18 +23,15 @@ import { DEFAULT_PALETTE, PALETTES, type PaletteName } from "./network/theme";
 import { figureCounts, passesEffect, type EdgeWidthBy, type EffectFilter, type NodeSizeBy } from "./network/encoding";
 import { nodeDegrees } from "./network/model";
 import { NetworkViewCountsProvider, type NetworkViewCounts } from "./networkViewCounts";
-import NetworkInspectorPanel from "./network/Inspector";
 import NetworkTablePanel from "./network/TablePanel";
-import NetworkInspector from "./NetworkInspector";
-import {
-  edgeMetric,
-  hasDirection,
-  type NetworkMetric,
-} from "./networkVisualEncoding";
+import { hasDirection } from "./networkVisualEncoding";
 import type { AggregatedEdge, NodeInfo, GenomeReference } from "../_lib/types";
 import type { NetworkFigureContext } from "./networkFigureExport";
 import { paperFileBase, type PaperContext } from "./network/paperData";
 import "./networkWorkspace.css";
+
+const MIN_NETWORK_ZOOM = 0.02;
+const MAX_NETWORK_ZOOM = 3;
 
 type Layout = "force" | "hierarchical" | "concentric" | "circular" | "circos";
 type Props = {
@@ -124,37 +111,6 @@ export default function NetworkVisualizationSection(props: Props) {
     scopeLabel,
     resultsControls,
   } = props;
-  // Focused consensus is the default: it shows sign, method agreement,
-  // evidence and connectivity at once, and NetworkGraph hands networks larger
-  // than BRAID_MAX_NODES to the atlas automatically. `?style=` still overrides
-  // it for evaluating the older styles without adding chrome to the toolbar.
-  const [appearance, setAppearance] = useState<NetworkAppearance>("braid");
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const requested = new URLSearchParams(window.location.search).get("style");
-    if (requested && requested in NETWORK_APPEARANCES) {
-      setAppearance(requested as NetworkAppearance);
-    }
-  }, []);
-  // Resolve exactly as the canvas does, so the legend never describes a view
-  // the user is not looking at.
-  const activeAppearance =
-    networkLayout === "circos"
-      ? "classic"
-      : resolveNetworkAppearance(appearance, networkNodes.length);
-  const palette = NETWORK_APPEARANCES[activeAppearance];
-  const [metricChoice, setMetric] = useState<NetworkMetric | null>(null);
-  const hasVerifiedConfidence = filteredNetworkEdges.some(
-    (edge) =>
-      edgeMetric(edge, "confidence", selectedAlgorithmIds.length) !== null,
-  );
-  const metric =
-    metricChoice === "confidence" && !hasVerifiedConfidence
-      ? "evidence"
-      : (metricChoice ?? (hasVerifiedConfidence ? "confidence" : "evidence"));
-  const [highlightedMethod, setHighlightedMethod] = useState<string | null>(
-    null,
-  );
   const [isExportConfirmOpen, setIsExportConfirmOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const [networkZoom, setNetworkZoom] = useState(1);
@@ -252,18 +208,6 @@ export default function NetworkVisualizationSection(props: Props) {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
-  // The rebuilt canvas is what the project page shows. The previous renderer
-  // is still here, reachable with ?canvas=legacy, because the inspector,
-  // Circos, figure export and the trajectory and perturbation views all reach
-  // into it -- it comes out in one piece once nothing depends on it, not by
-  // being deleted underneath them.
-  const [useNewCanvas, setUseNewCanvas] = useState(true);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    setUseNewCanvas(
-      new URLSearchParams(window.location.search).get("canvas") !== "legacy",
-    );
-  }, []);
   const opening = useMemo(
     () =>
       selectOpeningEdges(
@@ -294,7 +238,6 @@ export default function NetworkVisualizationSection(props: Props) {
     [edges, networkNodes],
   );
   const effectiveSizeBy: NodeSizeBy = edges.some((e) => hasDirection(e)) ? sizeBy : "all";
-  const tableMode = useNewCanvas || networkLayout === "circos";
   const hasUnsignedLinks = edges.some((e) => e.sign === 0);
   const effectiveEffect: EffectFilter = effect === "unknown" && !hasUnsignedLinks ? "all" : effect;
   const visibleEdges = useMemo(() => edges.filter((e) => passesEffect(e.sign, effectiveEffect)), [edges, effectiveEffect]);
@@ -326,10 +269,6 @@ export default function NetworkVisualizationSection(props: Props) {
   const selectedVisibleNode =
     selectedNode && nodes.some((n) => n.id === selectedNode.id)
       ? selectedNode
-      : null;
-  const effectiveHighlight =
-    highlightedMethod && selectedAlgorithmIds.includes(highlightedMethod)
-      ? highlightedMethod
       : null;
   const selectGene = (id: string | null) => {
     props.setSelectedGene(id);
@@ -453,12 +392,9 @@ export default function NetworkVisualizationSection(props: Props) {
     try {
       if (networkLayout === "circos") {
         if (svgRef.current) await props.onExportCircosPng(svgRef.current);
-      } else
+      } else {
         await props.onExportNetwork(format, {
-          metric: useNewCanvas ? "evidence" : metric,
-          // Resolved, not requested: an exported figure of a 100-gene network
-          // is an atlas, and its legend has to say so.
-          appearance: activeAppearance,
+          metric: "evidence",
           methodCount: selectedAlgorithmIds.length,
           scope: scopeLabel,
           geneCount: nodes.length,
@@ -467,9 +403,10 @@ export default function NetworkVisualizationSection(props: Props) {
           methods: selectedAlgorithmIds,
           filters: props.filterSummary,
           focus: isolatedGene,
-          highlightedMethod: effectiveHighlight,
+          highlightedMethod: null,
           selectionRule: isolatedGene ? "All matching direct relationships of the focused gene" : opening.trimmed ? `Overview: top ${opening.shown} by method support, then verified bootstrap confidence or evidence` : "All relationships passing the selected filters",
         });
+      }
     } catch (error) {
       setExportError(
         error instanceof Error
@@ -486,14 +423,6 @@ export default function NetworkVisualizationSection(props: Props) {
         data-reveal="network"
         data-reveal-fade=""
         className="network-atlas grn-atlas"
-        data-appearance={activeAppearance}
-        style={
-          {
-            "--grn-network-bg": palette.background,
-            "--grn-network-text": palette.text,
-            "--grn-network-node": palette.node,
-          } as import("react").CSSProperties
-        }
         aria-label="Regulatory network workspace"
       >
         <header className="relative z-40 border-b border-slate-100 bg-white px-5 py-3 sm:px-6">
@@ -586,7 +515,7 @@ export default function NetworkVisualizationSection(props: Props) {
                     ▾
                   </span>
                 </button>
-                {isExportConfirmOpen && useNewCanvas && networkLayout !== "circos" ? (
+                {isExportConfirmOpen && networkLayout !== "circos" ? (
                   <div className="dl-menu" role="dialog" aria-modal="false" aria-label="Download">
                     <div className="dl-line"><span className="dl-t">Network</span><div className="dl-pills">
                       <button type="button" className="dl-pill" disabled={exporting} onClick={() => void downloadPaper("png")}>PNG</button>
@@ -666,21 +595,10 @@ export default function NetworkVisualizationSection(props: Props) {
             {exportError}
           </p>
         )}
-        {!tableMode ? (
-        <NetworkLegend
-          appearance={activeAppearance}
-          metric={metric}
-          methodCount={selectedAlgorithmIds.length}
-          onChangeMetric={setMetric}
-          confidenceDisabled={!hasVerifiedConfidence}
-        />
-        ) : null}
         <div
           ref={splitRef}
-          className={tableMode
-            ? `grn-stage grn-split${tableOpen ? " grn-split-open" : ""}${networkLayout === "circos" ? " grn-stage-circos" : ""}`
-            : `grn-stage${selectedEdge || selectedVisibleNode ? " grn-stage-inspecting" : ""}`}
-          style={tableMode ? { "--grn-table-width": `${tableWidth}px` } as CSSProperties : undefined}
+          className={`grn-stage grn-split${tableOpen ? " grn-split-open" : ""}${networkLayout === "circos" ? " grn-stage-circos" : ""}`}
+          style={{ "--grn-table-width": `${tableWidth}px` } as CSSProperties}
         >
           <div className="grn-graph-region">
             {!nodes.length ? (
@@ -718,7 +636,7 @@ export default function NetworkVisualizationSection(props: Props) {
                 <p>This layout supports human (GRCh38) and mouse (GRCm39) projects with matching gene coordinates.</p>
               </div>
               )
-            ) : useNewCanvas ? (
+            ) : (
               <NetworkCanvas
                 nodes={nodes}
                 edges={edges}
@@ -740,21 +658,6 @@ export default function NetworkVisualizationSection(props: Props) {
                 palette={figurePalette}
                 hoveredEdgeKey={hoveredEdgeKey}
                 highlightedEdgeKeys={highlightedEdgeKeys}
-              />
-            ) : (
-              <NetworkGraph
-                nodes={nodes}
-                edges={edges}
-                layout={networkLayout}
-                appearance={appearance}
-                metric={metric}
-                methodCount={selectedAlgorithmIds.length}
-                highlightedMethod={effectiveHighlight}
-                selectedGene={selectedVisibleNode?.id ?? null}
-                selectedEdgeKey={selectedEdge?.key ?? null}
-                onSelectGene={selectGene}
-                onSelectEdge={selectEdge}
-                onGraphReady={graphReady}
               />
             )}
             {networkLayout !== "circos" && nodes.length > 0 && (
@@ -782,20 +685,18 @@ export default function NetworkVisualizationSection(props: Props) {
                 >
                   +
                 </button>
-                {useNewCanvas && (
-                  <button
-                    type="button"
-                    onClick={() => { const graph = coreRef.current; if (graph && !graph.destroyed()) fitNetwork(graph); }}
-                    className="inline-flex h-full w-9 items-center justify-center border-l border-slate-200/80 text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6]"
-                    aria-label="Fit network to view"
-                    title="Fit view"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => { const graph = coreRef.current; if (graph && !graph.destroyed()) fitNetwork(graph); }}
+                  className="inline-flex h-full w-9 items-center justify-center border-l border-slate-200/80 text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6]"
+                  aria-label="Fit network to view"
+                  title="Fit view"
+                >
+                  <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
+                </button>
               </div>
             )}
-            {tableMode && nodes.length > 0 && networkLayout !== "circos" ? (
+            {nodes.length > 0 && networkLayout !== "circos" ? (
               <div
                 className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-[11.5px] text-slate-600 shadow-sm backdrop-blur-sm"
                 aria-label="Network legend and edge filter"
@@ -953,7 +854,7 @@ export default function NetworkVisualizationSection(props: Props) {
                 </div>
               </div>
             ) : null}
-            {tableMode && networkLayout === "circos" && genomeReference && nodes.length > 0 ? (
+            {networkLayout === "circos" && genomeReference && nodes.length > 0 ? (
               <div
                 className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-[11.5px] text-slate-600 shadow-sm backdrop-blur-sm"
                 aria-label="Circos legend and edge filter"
@@ -966,7 +867,7 @@ export default function NetworkVisualizationSection(props: Props) {
               </div>
             ) : null}
           </div>
-          {tableMode ? (tableOpen ? (
+          {tableOpen ? (
             <>
               <div className="grn-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize table" tabIndex={0}
                 onPointerDown={startResize}
@@ -1006,39 +907,11 @@ export default function NetworkVisualizationSection(props: Props) {
             </>
           ) : (
             <button type="button" className="tp-hide tp-show" onClick={() => setTableOpen(true)} aria-label="Show panel" title="Show panel">⟨</button>
-          )) : useNewCanvas ? (
-            <NetworkInspectorPanel
-              node={selectedVisibleNode}
-              edge={selectedEdge}
-              methodCount={selectedAlgorithmIds.length}
-              onClose={clearSelection}
-              onFocus={id => { focus(id); clearSelection(); }}
-            />
-          ) : (
-          <NetworkInspector
-            edge={selectedEdge}
-            node={selectedVisibleNode}
-            nodes={networkNodes}
-            edges={edges}
-            methods={selectedAlgorithmIds}
-            highlightedMethod={effectiveHighlight}
-            onHighlight={setHighlightedMethod}
-            onSelectEdge={selectEdge}
-            onSelectGene={selectGene}
-            onFocus={focus}
-            onClose={clearSelection}
-            canPerturb={
-              props.cellOracleReady &&
-              !!selectedGene &&
-              props.perturbationGenes.includes(selectedGene)
-            }
-            onPerturb={props.onOpenPerturbation}
-          />
           )}
         </div>
         {showHelp && (
           <NetworkHelpModal
-            galaxy={useNewCanvas && networkLayout !== "circos"}
+            galaxy={networkLayout !== "circos"}
             onClose={() => setShowHelp(false)}
             isClosing={false}
           />

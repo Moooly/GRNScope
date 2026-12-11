@@ -22,6 +22,7 @@ import {
 } from "./DownloadMenu";
 import { FigureBox, FigureLayer } from "./FigureReveal";
 import { RESULT_SECTION_HEADING_CLASS } from "./sectionStyles";
+import { FormulaBox as PerturbationFormula, HelpDialog } from "./InsightPrimitives";
 
 
 const ACTIVE_STATUSES = new Set(["Queued", "Preparing", "Running"]);
@@ -2594,14 +2595,6 @@ function GeneExpressionDistributionInspector({
   );
 }
 
-function PerturbationFormula({ children }: { children: ReactNode }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-slate-900 [&_math]:mx-auto [&_math]:min-w-max [&_math]:text-[1.05rem] sm:[&_math]:text-[1.15rem]">
-      {children}
-    </div>
-  );
-}
-
 function CellFateHelpModal({
   result,
   scope,
@@ -2619,74 +2612,22 @@ function CellFateHelpModal({
   perturbationScorePValue: number | null;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const shiftRatio =
     meanShift !== null && meanRandomShift !== null && meanRandomShift > 0
       ? meanShift / meanRandomShift
       : null;
   const scopeLabel = scope === "global" ? "Global" : scope;
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="cell-fate-help-title"
+      summaryId="cell-fate-help-summary"
+      title="Understanding cell fate response"
+      summary="How CellOracle turns a simulated gene intervention into movement and development-alignment maps."
+      closeLabel="Close cell fate response help"
+      maxHeight="min(820px,calc(100vh-4rem))"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="cell-fate-help-title"
-        aria-describedby="cell-fate-help-summary"
-        className="flex max-h-[min(820px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="cell-fate-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding cell fate response
-            </h3>
-            <p
-              id="cell-fate-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              How CellOracle turns a simulated gene intervention into movement and
-              development-alignment maps.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close cell fate response help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">What this run simulates</h4>
             <p className="mt-2">
@@ -2862,10 +2803,7 @@ function CellFateHelpModal({
               interpreted cautiously. Embedding axes have no direct biological units.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 

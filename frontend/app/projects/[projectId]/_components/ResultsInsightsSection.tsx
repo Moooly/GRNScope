@@ -10,9 +10,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import type {
   AggregatedEdge,
   AlgorithmCatalogItem,
@@ -27,7 +25,13 @@ import TrajectoryInsights, {
 } from "./TrajectoryInsights";
 import DownloadMenu, { DOWNLOAD_BUTTON_CLASS, DownloadIcon } from "./DownloadMenu";
 import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
-import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
+import { HELP_TRIGGER_CLASS } from "./figureTheme";
+import {
+  HelpDialog,
+  InsightEmptyState as EmptyState,
+  InsightPanel as Panel,
+  useContainerWidth,
+} from "./InsightPrimitives";
 import { AgreementDetailPanel, AgreementHeatmap, EulerDiagram, RegulatorHeatmap, UpSetPlot, agreementHeatmapLayout, clusterMethods, formatRank, rankRegulators, regulatorLabelWidth, regulatorPlotTop, upsetPlotTop } from "./AgreementFigures";
 import { downloadCsv } from "../_lib/downloads";
 import { useFileDownloads } from "./OutputExportContext";
@@ -78,62 +82,6 @@ function median(values: number[]) {
 }
 
 
-function EmptyState({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/70 px-6 py-14 text-center">
-      <p className="text-base font-bold text-slate-950">{title}</p>
-      <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
-        {detail}
-      </p>
-    </div>
-  );
-}
-
-function Panel({
-  id,
-  panelIndex,
-  title,
-  description,
-  children,
-  aside,
-  titleAction,
-}: {
-  id?: string;
-  panelIndex?: string;
-  title: string;
-  description: string;
-  children: ReactNode;
-  aside?: ReactNode;
-  titleAction?: ReactNode;
-}) {
-  return (
-    <section
-      id={id}
-      data-reveal={title}
-      className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 basis-80">
-          <div className="flex items-center gap-2">
-            {panelIndex ? (
-              <span className={PANEL_INDEX_CLASS} aria-hidden="true">
-                {panelIndex}
-              </span>
-            ) : null}
-            <h3 className="text-lg font-extrabold text-slate-950">{title}</h3>
-            {titleAction}
-          </div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">
-            {description}
-          </p>
-        </div>
-        {aside}
-      </div>
-      <div className="mt-5">{children}</div>
-    </section>
-  );
-}
-
 function RepeatRunStabilityHelpModal({
   uniformRule,
   onClose,
@@ -141,69 +89,16 @@ function RepeatRunStabilityHelpModal({
   uniformRule: { stopRho: number; stopStreak: number; minRuns: number; stopComparison: string } | null;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="repeat-run-stability-help-title"
+      summaryId="repeat-run-stability-help-summary"
+      title="Understanding repeat-run stability"
+      summary="A consistency check for the networks produced by repeated bootstrap samples."
+      closeLabel="Close repeat-run stability help"
+      maxHeight="min(760px,calc(100vh-4rem))"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="repeat-run-stability-help-title"
-        aria-describedby="repeat-run-stability-help-summary"
-        className="flex max-h-[min(760px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="repeat-run-stability-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding repeat-run stability
-            </h3>
-            <p
-              id="repeat-run-stability-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              A consistency check for the networks produced by repeated
-              bootstrap samples.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close repeat-run stability help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">How to read the table</h4>
             <ul className="mt-2 space-y-2">
@@ -346,10 +241,7 @@ function RepeatRunStabilityHelpModal({
               is separate from the all-pairs median shown by the blue dot.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -426,68 +318,16 @@ function buildSetIntersections(
 }
 
 function MethodAgreementHelpModal({ onClose }: { onClose: () => void }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="method-agreement-help-title"
+      summaryId="method-agreement-help-summary"
+      title="Understanding method agreement"
+      summary="How top-ranked networks are matched and scored across algorithms."
+      closeLabel="Close method agreement help"
+      maxHeight="min(780px,calc(100vh-4rem))"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="method-agreement-help-title"
-        aria-describedby="method-agreement-help-summary"
-        className="flex max-h-[min(780px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="method-agreement-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding method agreement
-            </h3>
-            <p
-              id="method-agreement-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              How top-ranked networks are matched and scored across algorithms.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close method agreement help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">How to read the views</h4>
             <p className="mt-2">
@@ -593,10 +433,7 @@ function MethodAgreementHelpModal({ onClose }: { onClose: () => void }) {
               collapsed before the chosen Top 50–1,000 limit is applied.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -1074,15 +911,7 @@ type StabilityPlotRow = {
  * The SVG is also the PNG download. */
 const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>(
   function StabilityBoxPlot({ rows }, ref) {
-    const [boxWidth, setBoxWidth] = useState(0);
-    const observed = useRef<ResizeObserver | null>(null);
-    const measure = useCallback((node: HTMLDivElement | null) => {
-      observed.current?.disconnect();
-      if (!node) return;
-      setBoxWidth(node.clientWidth);
-      observed.current = new ResizeObserver(([entry]) => setBoxWidth(Math.round(entry.contentRect.width)));
-      observed.current.observe(node);
-    }, []);
+    const [boxWidth, measure] = useContainerWidth();
     const plotted = rows.filter((row) => row.pairRhos.length > 0 || row.medianRho !== null);
     if (!plotted.length) {
       return <p className="py-6 text-sm text-slate-500">No repeat-run correlations are available for these results.</p>;

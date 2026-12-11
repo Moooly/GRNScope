@@ -8,8 +8,9 @@ import { FigureSvg } from "./FigureReveal";
  * so downloads match what is on screen.
  */
 
-import { useCallback, useRef, useState, type Ref } from "react";
+import { useState, type Ref } from "react";
 import type { BootstrapBenchmark } from "../_lib/types";
+import { useContainerWidth as useWidth } from "./InsightPrimitives";
 
 const FONT = "Arial, Helvetica, sans-serif";
 const INK = "#1a1a1a";
@@ -32,19 +33,6 @@ function ramp(stops: Rgb[], value: number) {
   const f = x - i;
   const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
   return `rgb(${c[0]},${c[1]},${c[2]})`;
-}
-
-function useWidth() {
-  const [width, setWidth] = useState(0);
-  const observer = useRef<ResizeObserver | null>(null);
-  const measure = useCallback((node: HTMLDivElement | null) => {
-    observer.current?.disconnect();
-    if (!node) return;
-    setWidth(node.clientWidth);
-    observer.current = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
-    observer.current.observe(node);
-  }, []);
-  return [width, measure] as const;
 }
 
 export type CurvePoint = { x: number; y: number };

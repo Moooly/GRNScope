@@ -1,13 +1,10 @@
 "use client";
 
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import type {
   AlgorithmCatalogItem,
   AlgorithmResultEdge,
@@ -28,6 +25,12 @@ import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
 import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
 import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
+import {
+  FormulaBox as BenchmarkFormula,
+  HelpDialog,
+  InsightEmptyState as EmptyState,
+  InsightPanel as Panel,
+} from "./InsightPrimitives";
 import {
   CurveSmallMultiples,
   DIRECTION_COLORS,
@@ -105,72 +108,6 @@ function edgeKey(source: string, target: string) {
 }
 
 
-function EmptyState({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/70 px-6 py-14 text-center">
-      <p className="text-base font-bold text-slate-950">{title}</p>
-      <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
-        {detail}
-      </p>
-    </div>
-  );
-}
-
-function Panel({
-  id,
-  panelIndex,
-  title,
-  titleAction,
-  description,
-  children,
-  aside,
-}: {
-  id?: string;
-  panelIndex?: string;
-  title: string;
-  titleAction?: ReactNode;
-  description?: string;
-  children: ReactNode;
-  aside?: ReactNode;
-}) {
-  return (
-    <section
-      id={id}
-      data-reveal={title}
-      className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
-    >
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            {panelIndex ? (
-              <span className={PANEL_INDEX_CLASS} aria-hidden="true">
-                {panelIndex}
-              </span>
-            ) : null}
-            <h3 className="text-lg font-extrabold text-slate-950">{title}</h3>
-            {titleAction}
-          </div>
-          {description ? (
-            <p className="mt-1 text-sm leading-6 text-slate-600">
-              {description}
-            </p>
-          ) : null}
-        </div>
-        {aside}
-      </div>
-      <div className="mt-5">{children}</div>
-    </section>
-  );
-}
-
-function BenchmarkFormula({ children }: { children: ReactNode }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-slate-900 [&_math]:mx-auto [&_math]:min-w-max [&_math]:text-[1.05rem] sm:[&_math]:text-[1.15rem]">
-      {children}
-    </div>
-  );
-}
-
 function BenchmarkSummaryHelpModal({
   candidateGeneCount,
   possibleEdges,
@@ -194,71 +131,19 @@ function BenchmarkSummaryHelpModal({
   exampleRow: BenchmarkRow;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const exampleTruePositives = Math.round(
     exampleRow.precisionAtK * exampleRow.earlyPrecisionSelectedCount,
   );
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="benchmark-summary-help-title"
+      summaryId="benchmark-summary-help-summary"
+      title="Understanding the benchmark summary"
+      summary="How predictions are ranked and compared with the uploaded reference."
+      closeLabel="Close benchmark summary help"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="benchmark-summary-help-title"
-        aria-describedby="benchmark-summary-help-summary"
-        className="flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="benchmark-summary-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding the benchmark summary
-            </h3>
-            <p
-              id="benchmark-summary-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              How predictions are ranked and compared with the uploaded reference.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close benchmark summary help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">Current evaluation universe</h4>
             <p className="mt-2">
@@ -430,10 +315,7 @@ function BenchmarkSummaryHelpModal({
               selected-edge counts, directionality, stability and runtime.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -444,66 +326,15 @@ function CurvePerformanceHelpModal({
   randomBaseline: number;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="curve-performance-help-title"
+      summaryId="curve-performance-help-summary"
+      title="Understanding the precision-recall and ROC curves"
+      summary="How ranked predictions become precision–recall and ROC curves."
+      closeLabel="Close precision-recall and ROC curves help"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="curve-performance-help-title"
-        aria-describedby="curve-performance-help-summary"
-        className="flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="curve-performance-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding the precision-recall and ROC curves
-            </h3>
-            <p
-              id="curve-performance-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              How ranked predictions become precision–recall and ROC curves.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close precision-recall and ROC curves help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">One ranking, many thresholds</h4>
             <p className="mt-2">
@@ -591,10 +422,7 @@ function CurvePerformanceHelpModal({
               curve types.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -609,7 +437,6 @@ function AdditionalBenchmarkHelpModal({
   referenceMotifs: MotifCounts;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const isMotif = kind === "motif";
   const title = isMotif
     ? "Understanding motif count ratios"
@@ -618,64 +445,15 @@ function AdditionalBenchmarkHelpModal({
     ? "How small regulatory patterns are counted and compared with the reference."
     : "How correct and incorrect top-ranked edges are classified using the reference.";
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="additional-benchmark-help-title"
+      summaryId="additional-benchmark-help-summary"
+      title={title}
+      summary={summary}
+      closeLabel={"Close " + (isMotif ? "motif ratio" : "top-prediction path") + " help"}
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="additional-benchmark-help-title"
-        aria-describedby="additional-benchmark-help-summary"
-        className="flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="additional-benchmark-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              {title}
-            </h3>
-            <p
-              id="additional-benchmark-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              {summary}
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label={"Close " + (isMotif ? "motif ratio" : "top-prediction path") + " help"}
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           {isMotif ? (
             <>
               <section>
@@ -804,10 +582,7 @@ function AdditionalBenchmarkHelpModal({
               </section>
             </>
           )}
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
