@@ -1,36 +1,84 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 export type ViewJumpItem = {
   id: string;
   label: string;
+  badge?: string;
 };
 
 type ViewJumpBarProps = {
-  summary: string;
+  /** Optional concise context metadata shown on the sub-bar (e.g. benchmark universe). */
+  meta?: ReactNode;
+  /** Optional legacy summary text (only rendered if neither items nor meta are shown). */
+  summary?: string;
   items: ViewJumpItem[];
+  /** Optional tab-wide shared controls aligned cleanly to the right. */
+  controls?: ReactNode;
 };
 
-export default function ViewJumpBar({ summary, items }: ViewJumpBarProps) {
+/**
+ * Clean, borderless sub-navigation bar that sits directly under the 5-tab bar.
+ * Keeps figure jump links lightweight while holding tab-level shared controls
+ * (such as Lineage or Top-K) without extra boxed banners.
+ */
+export default function ViewJumpBar({
+  meta,
+  summary,
+  items,
+  controls,
+}: ViewJumpBarProps) {
+  const hasLeft = items.length > 0 || Boolean(meta) || Boolean(summary);
+  if (!hasLeft && !controls) return null;
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-2.5 text-xs">
-      <p className="min-w-0 flex-1 basis-72 text-[13px] leading-5 text-slate-600">
-        {summary}
-      </p>
-      {items.length > 1 ? (
-        <nav aria-label="Jump to figure" className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">
-            Figures
-          </span>
-          {items.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              className="rounded-full border border-slate-200 bg-[#f7fbff] px-2.5 py-1 text-[11.5px] font-semibold text-slate-700 transition hover:border-[#1b75a6]/35 hover:bg-[#eef6fb] hover:text-[#1b75a6]"
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-b border-slate-200/75 pb-3 text-xs">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+        {items.length > 0 ? (
+          <nav
+            aria-label="Jump to figure"
+            className="flex flex-wrap items-center gap-x-1 gap-y-1"
+          >
+            {items.map((item, index) => (
+              <span key={item.id} className="inline-flex items-center">
+                {index > 0 ? (
+                  <span
+                    className="mx-1.5 text-slate-300 select-none"
+                    aria-hidden="true"
+                  >
+                    ·
+                  </span>
+                ) : null}
+                <a
+                  href={`#${item.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[12.5px] font-semibold text-slate-600 transition hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
+                >
+                  {item.badge ? (
+                    <span className="text-[10.5px] font-bold text-slate-400">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                  <span>{item.label}</span>
+                </a>
+              </span>
+            ))}
+          </nav>
+        ) : null}
+        {meta ? (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500">
+            {items.length > 0 ? (
+              <span className="hidden h-3.5 w-px bg-slate-200 md:inline-block" aria-hidden="true" />
+            ) : null}
+            {meta}
+          </div>
+        ) : !items.length && summary ? (
+          <p className="text-[12.5px] leading-5 text-slate-500">{summary}</p>
+        ) : null}
+      </div>
+
+      {controls ? (
+        <div className="flex flex-wrap items-center gap-2">{controls}</div>
       ) : null}
     </div>
   );

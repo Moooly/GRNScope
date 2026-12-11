@@ -56,12 +56,24 @@ export default function EdgeDistributions({ edges, onHighlightEdges, onSelectEdg
       {distributions.map((d, row) => {
         const offset = row * rowHeight, top = offset + 34, bottom = top + plotHeight, slot = (right - left) / 12;
         const status = !d.total ? d.key === "c" ? "No verified bootstrap confidence" : "No evidence available" : "";
+        const rawValues = d.bins.flatMap((bin) => bin.map((entry) => entry.value)).sort((a, b) => a - b);
+        const medianVal = rawValues.length
+          ? rawValues.length % 2 === 1
+            ? rawValues[(rawValues.length - 1) / 2]
+            : (rawValues[rawValues.length / 2 - 1] + rawValues[rawValues.length / 2]) / 2
+          : null;
+        const medianX =
+          medianVal !== null && d.domain[1] > d.domain[0]
+            ? left + ((Math.max(d.domain[0], Math.min(d.domain[1], medianVal)) - d.domain[0]) / (d.domain[1] - d.domain[0])) * (right - left)
+            : null;
         return <g key={d.key} aria-label={`${d.name}: ${d.total} ${"edges"}`}>
-          <circle cx="4" cy={offset + 10} r="3.5" fill={d.color}/><text x="15" y={offset + 14} fontSize="13" fill="#334652">{d.name}</text>
-          <text x={right} y={offset + 14} textAnchor="end" fontSize="11" fill="#6b7a86">Count</text>
+          <circle cx="4" cy={offset + 10} r="3.5" fill={d.color}/><text x="15" y={offset + 14} fontSize="12.5" fontWeight="700" fill="#1a1a1a">{d.name}</text>
+          <text x={right} y={offset + 14} textAnchor="end" fontSize="10.5" fill="#6b7580" style={{ fontVariantNumeric: "tabular-nums" }}>
+            {medianVal !== null ? `med ${medianVal.toFixed(2)} · Count` : "Count"}
+          </text>
           {Array.from({ length: axis.max / axis.step + 1 }, (_, i) => i * axis.step).map(v => {
             const y = bottom - v / axis.max * plotHeight;
-            return <g key={v}><line x1={left} x2={right} y1={y} y2={y} stroke="#dce4e9" strokeWidth="0.8"/><text x={left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#6b7a86">{v}</text></g>;
+            return <g key={v}><line x1={left} x2={right} y1={y} y2={y} stroke={v === 0 ? "#1a1a1a" : "#e5e7eb"} strokeWidth={v === 0 ? "0.9" : "0.7"}/><text x={left - 8} y={y + 3.5} textAnchor="end" fontSize="10.5" fill="#6b7580" style={{ fontVariantNumeric: "tabular-nums" }}>{v}</text></g>;
           })}
           <FigureLayer name={d.key}>
             {!status && d.bins.map((bin, i) => {
@@ -77,6 +89,18 @@ export default function EdgeDistributions({ edges, onHighlightEdges, onSelectEdg
               </g>;
             })}
           </FigureLayer>
+          {medianX !== null && !status ? (
+            <line
+              x1={medianX}
+              x2={medianX}
+              y1={top - 2}
+              y2={bottom}
+              stroke="#1a1a1a"
+              strokeWidth="1.15"
+              strokeDasharray="3 2.5"
+              pointerEvents="none"
+            />
+          ) : null}
           {status && <text x={(left + right) / 2} y={top + plotHeight / 2} textAnchor="middle" fontSize="11" fill="#6b7a86">{status}</text>}
           {[d.domain[0], (d.domain[0] + d.domain[1]) / 2, d.domain[1]].map((v, i) => <text key={i} x={left + i / 2 * (right - left)} y={bottom + 17} textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"} fontSize="11" fill="#6b7a86">{v}</text>)}
           <text x={(left + right) / 2} y={bottom + 35} textAnchor="middle" fontSize="11" fill="#6b7a86">{"Score"}</text>

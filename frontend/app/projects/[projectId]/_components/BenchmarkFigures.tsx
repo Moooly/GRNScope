@@ -133,7 +133,7 @@ export function SummaryHeatmap({
   const forestExtra = Math.min(160, spare - (colW - 84) * columns.length);
   const groupGap = 18;
   const rowH = 32;
-  const top = 54;
+  const top = 72;
   const consensusGap = consensus ? 10 : 0;
   const colX: number[] = [];
   let x = nameW + rankW + 18;
@@ -141,6 +141,15 @@ export function SummaryHeatmap({
     if (index && columns[index - 1].group !== column.group) x += groupGap;
     colX.push(x);
     x += colW;
+  });
+  const colGroups: Array<{ label: string; startX: number; endX: number }> = [];
+  columns.forEach((column, index) => {
+    const prev = colGroups[colGroups.length - 1];
+    if (prev && prev.label === column.group) {
+      prev.endX = colX[index] + colW;
+    } else {
+      colGroups.push({ label: column.group, startX: colX[index], endX: colX[index] + colW });
+    }
   });
   // Descriptive median and observed range of scores from saved bootstrap fits.
   const forestX = x + groupGap + 8;
@@ -172,17 +181,44 @@ export function SummaryHeatmap({
         </>
       ) : null}
       <text x={nameW + 8} y={top - 10} fontSize="11" fill={MUTED}>Overall rank</text>
+      {colGroups.map((group) => (
+        <g key={group.label}>
+          <text
+            x={(group.startX + group.endX) / 2}
+            y={14}
+            fontSize="10"
+            fontWeight="700"
+            letterSpacing="0.06em"
+            textAnchor="middle"
+            fill={MUTED}
+          >
+            {group.label.toUpperCase()}
+          </text>
+          <line
+            x1={group.startX + 4}
+            x2={group.endX - 4}
+            y1={20}
+            y2={20}
+            stroke="#cbd5e1"
+            strokeWidth="1"
+          />
+        </g>
+      ))}
       {showStats ? (
         <g>
-          <text x={ciTextX + 50} y={20} fontSize="11" textAnchor="middle" fill={INK}>
+          <text x={(forestX + pX + 50) / 2} y={14} fontSize="10" fontWeight="700" letterSpacing="0.06em" textAnchor="middle" fill={MUTED}>
+            BOOTSTRAP RANGE
+          </text>
+          <line x1={forestX} x2={pX + 50} y1={20} y2={20} stroke="#cbd5e1" strokeWidth="1" />
+          <text x={ciTextX + 50} y={38} fontSize="11" textAnchor="middle" fill={INK}>
             <tspan x={ciTextX + 50}>Median ratio</tspan>
             <tspan x={ciTextX + 50} dy={13}>[min–max]</tspan>
           </text>
-          <text x={forestX + forestW / 2} y={20} fontSize="11" textAnchor="middle" fill={INK}>
+          <text x={forestX + forestW / 2} y={38} fontSize="11" textAnchor="middle" fill={INK}>
             <tspan x={forestX + forestW / 2}>AUPRC ratio</tspan>
             <tspan x={forestX + forestW / 2} dy={13}>bootstrap range</tspan>
           </text>
-          <text x={pX + 30} y={20} fontSize="11" textAnchor="middle" fill={INK}>
+          <text x={pX + 30} y={38} fontSize="11" textAnchor="middle" fill={INK}>
             <tspan x={pX + 30}>Runs</tspan>
             <tspan x={pX + 30} dy={13}>scored</tspan>
           </text>
@@ -206,7 +242,7 @@ export function SummaryHeatmap({
         </g>
       ) : null}
       {columns.map((column, index) => (
-        <text key={column.key} x={colX[index] + colW / 2} y={20} fontSize="11" textAnchor="middle" fill={INK}>
+        <text key={column.key} x={colX[index] + colW / 2} y={38} fontSize="11" textAnchor="middle" fill={INK}>
           {column.title.map((line, lineIndex) => (
             <tspan key={line} x={colX[index] + colW / 2} dy={lineIndex ? 13 : 0}>{line}</tspan>
           ))}
@@ -362,6 +398,13 @@ export function CurveSmallMultiples({
                   <path key={other.id} d={path(series(other))} fill="none" stroke="#e1e5e9" strokeWidth="1" />
                 ))}
               </g>
+              {series(row).length >= 2 ? (
+                <path
+                  d={`${path(series(row))}L${sx(series(row)[series(row).length - 1].x).toFixed(1)} ${(oy + ph).toFixed(1)}L${sx(series(row)[0].x).toFixed(1)} ${(oy + ph).toFixed(1)}Z`}
+                  fill={row.consensus ? CONSENSUS : INK}
+                  fillOpacity="0.06"
+                />
+              ) : null}
               <path data-plot-enter="sweep" d={path(series(row))} fill="none" stroke={row.consensus ? CONSENSUS : INK} strokeWidth="1.8" />
             </g>
           );

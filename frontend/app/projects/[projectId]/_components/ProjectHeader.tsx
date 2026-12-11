@@ -6,8 +6,6 @@ type ProjectHeaderProps = {
   projectId?: string | null;
   share?: ReactNode;
   projectDescription?: string;
-  dataSummary?: string | null;
-  onClickDataSummary?: () => void;
   actions?: ReactNode;
   progressPercent?: number | null;
   alertBanner?: ReactNode;
@@ -22,8 +20,6 @@ export default function ProjectHeader({
   projectId,
   share,
   projectDescription,
-  dataSummary,
-  onClickDataSummary,
   actions,
   progressPercent,
   alertBanner,
@@ -63,21 +59,6 @@ export default function ProjectHeader({
 
             {share}
           </div>
-
-          {dataSummary ? (
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500">
-              <span>{dataSummary}</span>
-              {onClickDataSummary ? (
-                <button
-                  type="button"
-                  onClick={onClickDataSummary}
-                  className="font-semibold text-[#1b75a6] transition hover:underline"
-                >
-                  Details
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </div>
 
         {actions ? (

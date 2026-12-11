@@ -23,7 +23,7 @@ const MUTED = "#6b7580";
 const UPSET_INK = "#3b3b3b"; // UpSetR default ("gray23")
 const UPSET_ABSENT = "#dcdcdc";
 const UPSET_SHADE = "#f3f3f3"; // gray88 at the UpSetR shade alpha, on white
-const SELECT = "#087ead";
+const SELECT = "#1b75a6";
 
 /* ------------------------------------------------------------------ */
 /* Clustering                                                          */

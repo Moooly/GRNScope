@@ -29,7 +29,7 @@ type DownloadMenuProps = {
 };
 
 export const DOWNLOAD_BUTTON_CLASS =
-  "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 disabled:cursor-wait disabled:opacity-60";
+  "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-[#1b75a6]/40 hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/10 disabled:cursor-wait disabled:opacity-60";
 
 export function DownloadIcon() {
   return (
@@ -52,8 +52,8 @@ export function DownloadIcon() {
 
 export default function DownloadMenu({
   items,
-  label = "Download",
-  ariaLabel = "Download options",
+  label = "Export",
+  ariaLabel = "Export options",
   align = "right",
   className = "",
   icon,

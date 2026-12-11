@@ -2244,8 +2244,8 @@ useEffect(() => {
         tone: "running" as const,
         title: "Analysis running",
         subtitle: `${completedCount} of ${total} methods complete · ${detail}`,
-        triggerLabel: total > 0 ? `${completedCount}/${total} methods` : "Preparing",
-        triggerDetail: detail,
+        triggerLabel: "Dataset & methods",
+        triggerDetail: total > 0 ? `${completedCount}/${total} · ${detail}` : "Preparing",
         progressPercent: overallProgress,
       };
     }
@@ -2262,7 +2262,7 @@ useEffect(() => {
         tone: "neutral" as const,
         title: "Analysis details",
         subtitle: "Dataset & method configuration",
-        triggerLabel: "Analysis details",
+        triggerLabel: "Dataset & methods",
         triggerDetail: null as string | null,
         progressPercent: null as number | null,
       };
@@ -2273,8 +2273,8 @@ useEffect(() => {
         tone: "issue" as const,
         title: "Analysis details",
         subtitle: [`${completedCount} of ${total} complete`, ...issueParts].join(" · "),
-        triggerLabel: `${completedCount}/${total} methods`,
-        triggerDetail: issueParts.join(" · "),
+        triggerLabel: "Dataset & methods",
+        triggerDetail: `${completedCount}/${total} · ${issueParts.join(" · ")}`,
         progressPercent: null as number | null,
       };
     }
@@ -2283,30 +2283,10 @@ useEffect(() => {
       tone: "complete" as const,
       title: "Completed analysis",
       subtitle: `${total} of ${total} methods complete`,
-      triggerLabel: `${total}/${total} methods`,
-      triggerDetail: null as string | null,
+      triggerLabel: "Dataset & methods",
+      triggerDetail: `${total}/${total}`,
       progressPercent: null as number | null,
     };
-  })();
-
-  const headerDataSummary = (() => {
-    const parts: string[] = [];
-    if (typeof metadata?.cell_count === "number") {
-      parts.push(`${metadata.cell_count.toLocaleString()} ${metadata.cell_count === 1 ? "cell" : "cells"}`);
-    }
-    const inputGenes = metadata?.gene_count;
-    const finalGenes = metadata?.preprocessing_result?.gene_count;
-    if (typeof inputGenes === "number") {
-      if (typeof finalGenes === "number" && finalGenes !== inputGenes) {
-        parts.push(`${finalGenes.toLocaleString()} of ${inputGenes.toLocaleString()} genes`);
-      } else {
-        parts.push(`${inputGenes.toLocaleString()} ${inputGenes === 1 ? "gene" : "genes"}`);
-      }
-    }
-    if (matrixTreatmentLabel) {
-      parts.push(matrixTreatmentLabel);
-    }
-    return parts.length > 0 ? parts.join(" · ") : null;
   })();
 
   const drawerReproFooter = (() => {
@@ -2372,8 +2352,6 @@ useEffect(() => {
             projectId={projectId}
             share={isSharedProject ? <SharedProjectBadge />
               : project && projectId && !isDemoProject ? <ProjectShareLink key={projectId} projectId={projectId} /> : null}
-            dataSummary={headerDataSummary}
-            onClickDataSummary={() => setIsAnalysisDrawerOpen(true)}
             progressPercent={analysisSummary.progressPercent}
             alertBanner={
               projectSetupError ? (

@@ -28,8 +28,8 @@ import {
 import NetworkLegend from "./NetworkLegend";
 import { openingEdgeBudget, selectOpeningEdges } from "./networkOpeningView";
 import NetworkCanvas, { fitNetwork } from "./network/NetworkCanvas";
-import { NetworkKey, NetworkLinkFilter } from "./network/Legend";
-import { DEFAULT_PALETTE, type PaletteName } from "./network/theme";
+import { NetworkLinkFilter } from "./network/Legend";
+import { DEFAULT_PALETTE, PALETTES, type PaletteName } from "./network/theme";
 import { figureCounts, passesEffect, type EdgeWidthBy, type EffectFilter, type NodeSizeBy } from "./network/encoding";
 import { nodeDegrees } from "./network/model";
 import { NetworkViewCountsProvider, type NetworkViewCounts } from "./networkViewCounts";
@@ -229,8 +229,11 @@ export default function NetworkVisualizationSection(props: Props) {
   const [sizeBy, setSizeBy] = useState<NodeSizeBy>("all");
   const [widthBy, setWidthBy] = useState<EdgeWidthBy>("evidence");
   const [effect, setEffect] = useState<EffectFilter>("all");
-  // Palette and spacing are fixed; node size and line width are chosen in the key.
+  const [isDisplayMenuOpen, setIsDisplayMenuOpen] = useState(false);
+  const displayMenuRef = useRef<HTMLDivElement | null>(null);
+  // Palette and spacing are fixed; node size and line width are chosen in Display.
   const figurePalette: PaletteName = DEFAULT_PALETTE;
+  const legendPalette = PALETTES[figurePalette];
   // No control changes this any more (the reset-layout button was removed); kept so the canvas prop stays wired.
   const [layoutNonce] = useState(0);
   // Side-by-side table: open by default, resizable, can be hidden.
@@ -406,6 +409,24 @@ export default function NetworkVisualizationSection(props: Props) {
   };
 
   useEffect(() => {
+    if (!isDisplayMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (displayMenuRef.current && !displayMenuRef.current.contains(event.target as Node)) {
+        setIsDisplayMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsDisplayMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isDisplayMenuOpen]);
+
+  useEffect(() => {
     if (!isExportConfirmOpen) return;
 
     const handlePointerDown = (event: PointerEvent) => {
@@ -475,28 +496,9 @@ export default function NetworkVisualizationSection(props: Props) {
         }
         aria-label="Regulatory network workspace"
       >
-        <header className="relative z-40 border-b border-slate-100 bg-white px-5 py-3.5 sm:px-6">
+        <header className="relative z-40 border-b border-slate-100 bg-white px-5 py-3 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3.5">
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold tracking-[-0.02em] text-slate-950 sm:text-xl">
-                  {tableMode ? "Regulatory network" : "Regulatory atlas"}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowHelp(true);
-                  }}
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#1b75a6]/40 hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
-                  aria-label="Open network visual guide"
-                  aria-haspopup="dialog"
-                  aria-controls="network-visual-guide-title"
-                  title="Open network visual guide"
-                >
-                  ?
-                </button>
-              </div>
-
+            <div className="flex flex-wrap items-center gap-2.5">
               <div
                 className="grn-layout-picker inline-flex h-9 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5"
                 aria-label="Network layout"
@@ -524,6 +526,32 @@ export default function NetworkVisualizationSection(props: Props) {
                   );
                 })}
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHelp(true);
+                }}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#1b75a6]/40 hover:bg-[#eef6fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
+                aria-label="Open network visual guide"
+                aria-haspopup="dialog"
+                aria-controls="network-visual-guide-title"
+                title="How to read the network"
+              >
+                ?
+              </button>
+
+              {isolatedGene ? (
+                <button
+                  type="button"
+                  onClick={() => setIsolatedGene(null)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#168f98]/25 bg-[#e9f7f7] px-3 text-[11.5px] font-bold text-[#116f76] transition hover:bg-[#dff2f2]"
+                  title="Return to the full network"
+                >
+                  Focus: <span className="italic">{isolatedGene}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -538,7 +566,10 @@ export default function NetworkVisualizationSection(props: Props) {
               <div ref={exportMenuRef} className="relative">
                 <button
                   type="button"
-                  onClick={() => setIsExportConfirmOpen((current) => !current)}
+                  onClick={() => {
+                    setIsDisplayMenuOpen(false);
+                    setIsExportConfirmOpen((current) => !current);
+                  }}
                   disabled={exporting || !edges.length || (networkLayout === "circos" && !genomeReference)}
                   aria-label="Export current network figure"
                   aria-expanded={isExportConfirmOpen}
@@ -598,7 +629,7 @@ export default function NetworkVisualizationSection(props: Props) {
                             Complete displayed network with labels and a figure legend.
                           </span>
                         </span>
-                        <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-[#087ead]">
+                        <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-[#1b75a6]">
                           SVG
                         </span>
                       </button>
@@ -619,7 +650,7 @@ export default function NetworkVisualizationSection(props: Props) {
                           High-resolution figure with the same layout and legend.
                         </span>
                       </span>
-                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-[#087ead]">
+                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-[#1b75a6]">
                         PNG
                       </span>
                     </button>
@@ -628,18 +659,6 @@ export default function NetworkVisualizationSection(props: Props) {
               </div>
             </div>
           </div>
-
-          {isolatedGene ? (
-            <button
-              type="button"
-              onClick={() => setIsolatedGene(null)}
-              className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#168f98]/20 bg-[#e9f7f7] px-3 py-1.5 text-[11px] font-bold text-[#116f76] transition hover:bg-[#dff2f2]"
-              title="Return to the full network"
-            >
-              Focus: {isolatedGene}
-              <span aria-hidden="true">×</span>
-            </button>
-          ) : null}
         </header>
 
         {exportError && (
@@ -647,31 +666,7 @@ export default function NetworkVisualizationSection(props: Props) {
             {exportError}
           </p>
         )}
-        {tableMode ? (
-          <div className="grn-workspace-key" data-circos={networkLayout === "circos"}>
-            {/* The same key reserves the same responsive space in every layout.
-                Its controls are inert while Circos supplies its own key. */}
-            <div className="grn-standard-key" inert={networkLayout === "circos"}>
-            {/* Key on top. The edge filter sits with the controls at its right
-                and names the tips itself, with or without the side panel. */}
-            {nodes.length > 0 && (
-              <NetworkKey
-                hasUndirected={edges.some((e) => !hasDirection(e))}
-                widthBy={selectedAlgorithmIds.length > 1 ? widthBy : "evidence"}
-                methodCount={selectedAlgorithmIds.length}
-                counts={figureKeyCounts}
-                palette={figurePalette}
-                sizeBy={effectiveSizeBy}
-                onSizeByChange={setSizeBy}
-                sizeChoice={edges.some((e) => hasDirection(e))}
-                onWidthByChange={setWidthBy}
-                filter={linkFilter("inline")}
-              />
-            )}
-            </div>
-            {networkLayout === "circos" && <div className="grn-circos-key-overlay"><CircosKey />{linkFilter("inline")}</div>}
-          </div>
-        ) : (
+        {!tableMode ? (
         <NetworkLegend
           appearance={activeAppearance}
           metric={metric}
@@ -679,7 +674,7 @@ export default function NetworkVisualizationSection(props: Props) {
           onChangeMetric={setMetric}
           confidenceDisabled={!hasVerifiedConfidence}
         />
-        )}
+        ) : null}
         <div
           ref={splitRef}
           className={tableMode
@@ -800,6 +795,176 @@ export default function NetworkVisualizationSection(props: Props) {
                 )}
               </div>
             )}
+            {tableMode && nodes.length > 0 && networkLayout !== "circos" ? (
+              <div
+                className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-[11.5px] text-slate-600 shadow-sm backdrop-blur-sm"
+                aria-label="Network legend and edge filter"
+              >
+                <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5">
+                    <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill={legendPalette.tf} /></svg>
+                    TF
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill={legendPalette.node} /></svg>
+                    Gene
+                  </span>
+                  {edges.some((e) => !hasDirection(e)) ? (
+                    <span className="inline-flex items-center gap-1.5" title="Dashed edges have unresolved direction">
+                      <svg width="20" height="8" aria-hidden="true"><path d="M1 4H19" stroke={legendPalette.activates} strokeWidth="1.5" strokeDasharray="3.5 2.5" /></svg>
+                      undirected
+                    </span>
+                  ) : null}
+                  {figureKeyCounts?.hasConfidence ? (
+                    <span className="hidden items-center gap-1.5 sm:inline-flex" title="Opacity reflects bootstrap recovery confidence">
+                      <svg width="24" height="8" aria-hidden="true">
+                        {[0.25, 0.55, 1].map((o, i) => (
+                          <path key={i} d={`M${1 + i * 8} 4h6`} stroke={legendPalette.activates} strokeWidth="2" opacity={o} />
+                        ))}
+                      </svg>
+                      confidence
+                    </span>
+                  ) : null}
+                </span>
+                <span className="hidden h-3.5 w-px bg-slate-200 sm:inline-block" aria-hidden="true" />
+                <div className="inline-flex items-center">
+                  {linkFilter("inline")}
+                </div>
+                <span className="hidden h-3.5 w-px bg-slate-200 sm:inline-block" aria-hidden="true" />
+                <div ref={displayMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExportConfirmOpen(false);
+                      setIsDisplayMenuOpen((current) => !current);
+                    }}
+                    aria-expanded={isDisplayMenuOpen}
+                    aria-haspopup="dialog"
+                    aria-label="Node size and line width settings"
+                    title="Node size and line width"
+                    className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30 ${
+                      isDisplayMenuOpen
+                        ? "bg-[#eef6fb] text-[#1b75a6]"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-[#1b75a6]"
+                    }`}
+                  >
+                    <svg viewBox="0 0 18 18" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+                      <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                      <circle cx="6.5" cy="5" r="1.75" fill="currentColor" />
+                      <circle cx="11.5" cy="9" r="1.75" fill="currentColor" />
+                      <circle cx="8" cy="13" r="1.75" fill="currentColor" />
+                    </svg>
+                    {(effectiveSizeBy !== "all" || (selectedAlgorithmIds.length > 1 && widthBy !== "evidence")) ? (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#1b75a6]" aria-hidden="true" />
+                    ) : null}
+                    <span
+                      className={`text-[9px] text-slate-400 transition-transform ${isDisplayMenuOpen ? "rotate-180" : ""}`}
+                      aria-hidden="true"
+                    >
+                      ▴
+                    </span>
+                  </button>
+                  {isDisplayMenuOpen ? (
+                    <div
+                      role="dialog"
+                      aria-modal="false"
+                      aria-label="Network display settings"
+                      className="absolute bottom-[calc(100%+0.6rem)] right-0 z-50 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 text-slate-900 shadow-2xl shadow-slate-900/15"
+                    >
+                      <div>
+                        <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-400">
+                          Node size by
+                        </p>
+                        <div className="mt-2 space-y-1">
+                          {(
+                            [
+                              { id: "all", label: "All edges", sub: "Total incoming + outgoing connections" },
+                              { id: "out", label: "Targets", sub: "Genes regulated by this node" },
+                              { id: "in", label: "Regulators", sub: "Genes regulating this node" },
+                            ] as const
+                          ).map((option) => {
+                            const disabled = option.id !== "all" && !edges.some((e) => hasDirection(e));
+                            const selected = effectiveSizeBy === option.id;
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => setSizeBy(option.id)}
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                                  selected
+                                    ? "bg-[#eef6fb] text-[#1b75a6]"
+                                    : "text-slate-700 hover:bg-slate-50"
+                                }`}
+                              >
+                                <span className="min-w-0">
+                                  <span className="block text-xs font-bold">{option.label}</span>
+                                  <span className="block text-[11px] text-slate-500">{option.sub}</span>
+                                </span>
+                                {selected ? (
+                                  <span className="text-xs font-bold text-[#1b75a6]" aria-hidden="true">✓</span>
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="mt-3.5 border-t border-slate-100 pt-3">
+                        <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-400">
+                          Line width by
+                        </p>
+                        <div className="mt-2 space-y-1">
+                          {(
+                            [
+                              { id: "evidence", label: "Evidence score", sub: "Per-target rank evidence (0–1)" },
+                              { id: "support", label: "Methods agreeing", sub: "Count of selected methods reporting edge" },
+                            ] as const
+                          ).map((option) => {
+                            const disabled = option.id === "support" && selectedAlgorithmIds.length <= 1;
+                            const activeWidth = selectedAlgorithmIds.length > 1 ? widthBy : "evidence";
+                            const selected = activeWidth === option.id;
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => setWidthBy(option.id)}
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                                  selected
+                                    ? "bg-[#eef6fb] text-[#1b75a6]"
+                                    : "text-slate-700 hover:bg-slate-50"
+                                }`}
+                              >
+                                <span className="min-w-0">
+                                  <span className="block text-xs font-bold">{option.label}</span>
+                                  <span className="block text-[11px] text-slate-500">{option.sub}</span>
+                                </span>
+                                {selected ? (
+                                  <span className="text-xs font-bold text-[#1b75a6]" aria-hidden="true">✓</span>
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+            {tableMode && networkLayout === "circos" && genomeReference && nodes.length > 0 ? (
+              <div
+                className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-[11.5px] text-slate-600 shadow-sm backdrop-blur-sm"
+                aria-label="Circos legend and edge filter"
+              >
+                <CircosKey />
+                <span className="hidden h-3.5 w-px bg-slate-200 sm:inline-block" aria-hidden="true" />
+                <div className="inline-flex items-center">
+                  {linkFilter("inline")}
+                </div>
+              </div>
+            ) : null}
           </div>
           {tableMode ? (tableOpen ? (
             <>

@@ -1469,16 +1469,16 @@
 .figure-filter .key-part:disabled { cursor: default; opacity: 0.45; }
 .figure-filter .key-part:focus-visible { outline: 2px solid #1b75a6; outline-offset: 1px; }
 .figure-filter svg, .figure-key-line svg { display: block; flex: none; }
-.figure-key-line { display: flex; align-items: center; flex-wrap: wrap; row-gap: 6px; padding: 10px 24px; border-top: 1px solid #eef1f3; font-size: 11.5px; color: #4a5559; }
+.figure-key-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; column-gap: 18px; row-gap: 8px; padding: 9px 24px; border-top: 1px solid #eef1f3; background: #fcfdfe; font-size: 11.5px; color: #4a5559; }
 .figure-key-line .key-group .key-item + .key-item { margin-left: 6px; }
 .figure-key-line .key-group { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border-left: 1px solid #e6eaed; white-space: nowrap; cursor: default; }
 .figure-key-line .key-group:first-child { padding-left: 0; border-left: 0; }
 .figure-key-line .key-item { display: inline-flex; align-items: center; gap: 5px; }
-/* One continuous row: the key, then the two pickers in the same rhythm
- * (hairline divider, same type). Only the chosen value is a soft chip with a
- * chevron, so it reads as changeable without looking like a toolbar. */
-.figure-key-line .key-static, .figure-key-line .key-controls { display: contents; }
+/* Clean left/right split: static legend marks on left, interactive filters & encodings on right. */
+.figure-key-line .key-static { display: inline-flex; align-items: center; flex-wrap: wrap; row-gap: 4px; }
+.figure-key-line .key-controls { display: inline-flex; align-items: center; flex-wrap: wrap; row-gap: 6px; margin-left: auto; }
 .figure-key-line .key-control { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-left: 1px solid #e6eaed; white-space: nowrap; cursor: pointer; }
+.figure-key-line .key-control:first-child { padding-left: 0; border-left: 0; }
 .figure-key-line .key-control-name { color: #4a5559; }
 .figure-key-line .key-control-name::after { content: ":"; }
 .figure-key-line .key-control select { appearance: none; -webkit-appearance: none; font: inherit; font-weight: 600; color: #1f2a30; background: #f1f4f7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M.5.5 4 4 7.5.5' fill='none' stroke='%235f6b72' stroke-width='1.2'/%3E%3C/svg%3E") no-repeat right 7px center; border: 1px solid transparent; border-radius: 5px; margin-left: -2px; padding: 1px 20px 1px 7px; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
@@ -1525,6 +1525,10 @@
   .figure-filter.is-inline { flex-wrap: wrap; }
 }
 .figure-filter.is-inline .key-control-name { margin-right: 4px; }
+.grn-canvas-legend .figure-filter.is-inline .key-control-name { display: none; }
+.grn-canvas-legend .figure-filter.is-inline .key-part { padding: 2px 7px; border-radius: 999px; gap: 5px; }
+.grn-canvas-legend .figure-filter.is-inline .key-part.is-on { background: #eef6fb; color: #1b75a6; }
+.grn-canvas-legend .figure-filter.is-inline .key-part.is-on b { color: #1b75a6; }
 .figure-key-line .key-filter { cursor: default; }
 /* Size each picker to its current choice, not its longest option (where the browser supports it). */
 .figure-key-line .key-control select { field-sizing: content; }

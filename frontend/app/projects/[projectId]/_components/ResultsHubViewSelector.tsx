@@ -104,9 +104,9 @@ export default function ResultsHubViewSelector({
                 onClick={() => {
                   if (item.available) onChange(item.id);
                 }}
-                className={`relative inline-flex items-center gap-1.5 pb-3 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 ${
+                className={`relative inline-flex items-center gap-1.5 pb-3 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 ${
                   view === item.id
-                    ? "text-[#087ead] after:absolute after:inset-x-0 after:-bottom-px after:h-[3px] after:rounded-full after:bg-[#087ead]"
+                    ? "text-[#1b75a6] after:absolute after:inset-x-0 after:-bottom-px after:h-[2.5px] after:rounded-full after:bg-[#1b75a6]"
                     : item.available
                       ? "text-slate-500 hover:text-slate-900"
                       : "cursor-help text-slate-400"
@@ -158,9 +158,9 @@ export default function ResultsHubViewSelector({
             onClick={() => {
               if (!isPerturbationDisabled) onChange("perturbation");
             }}
-            className={`relative inline-flex items-center gap-1.5 pb-3 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 ${
+            className={`relative inline-flex items-center gap-1.5 pb-3 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 ${
               view === "perturbation"
-                ? "text-[#087ead] after:absolute after:inset-x-0 after:-bottom-px after:h-[3px] after:rounded-full after:bg-[#087ead]"
+                ? "text-[#1b75a6] after:absolute after:inset-x-0 after:-bottom-px after:h-[2.5px] after:rounded-full after:bg-[#1b75a6]"
                 : isPerturbationDisabled
                   ? "cursor-help text-slate-400"
                   : "text-slate-500 hover:text-slate-900"

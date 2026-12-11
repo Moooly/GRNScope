@@ -27,6 +27,7 @@ import {
 import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
 import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
+import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
 import {
   CurveSmallMultiples,
   DIRECTION_COLORS,
@@ -117,6 +118,7 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 
 function Panel({
   id,
+  panelIndex,
   title,
   titleAction,
   description,
@@ -124,6 +126,7 @@ function Panel({
   aside,
 }: {
   id?: string;
+  panelIndex?: string;
   title: string;
   titleAction?: ReactNode;
   description?: string;
@@ -139,6 +142,11 @@ function Panel({
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
+            {panelIndex ? (
+              <span className={PANEL_INDEX_CLASS} aria-hidden="true">
+                {panelIndex}
+              </span>
+            ) : null}
             <h3 className="text-lg font-extrabold text-slate-950">{title}</h3>
             {titleAction}
           </div>
@@ -1288,7 +1296,7 @@ export default function BenchmarkInsights({
       aria-label={labelText}
       aria-haspopup="dialog"
       aria-controls={controls}
-      className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
+      className={HELP_TRIGGER_CLASS}
     >
       ?
     </button>
@@ -1296,20 +1304,50 @@ export default function BenchmarkInsights({
   const allRows = consensusRow ? [...methodRows, consensusRow] : methodRows;
 
   const benchmarkJumpItems: ViewJumpItem[] = [
-    { id: "benchmark-summary", label: "Summary" },
-    { id: "benchmark-curves", label: "PR & ROC curves" },
-    { id: "benchmark-motifs", label: "Motifs & direction" },
-    { id: "benchmark-paths", label: "Path context" },
+    { id: "benchmark-summary", label: "Summary", badge: "A" },
+    { id: "benchmark-curves", label: "PR & ROC curves", badge: "B" },
+    { id: "benchmark-motifs", label: "Motifs", badge: "C" },
+    { id: "benchmark-direction", label: "Direction & sign", badge: "D" },
+    { id: "benchmark-paths", label: "Path context", badge: "E" },
   ];
 
   return (
     <div className="space-y-5">
       <ViewJumpBar
-        summary="How well does each method recover your reference network? Compare overall rankings, PR/ROC curves, motif ratios, direction/sign, and path distance."
         items={benchmarkJumpItems}
+        meta={
+          <>
+            <span>
+              <strong className="font-semibold tabular-nums text-slate-700">
+                {benchmark.candidateGeneCount.toLocaleString()}
+              </strong>{" "}
+              genes
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="font-semibold tabular-nums text-slate-700">
+                {benchmark.eligibleReferenceEdges.toLocaleString()}
+              </strong>{" "}
+              ref edges
+              {activationReferenceCount !== null || inhibitionReferenceCount !== null
+                ? ` (${[
+                    activationReferenceCount !== null ? `+${activationReferenceCount.toLocaleString()}` : null,
+                    inhibitionReferenceCount !== null ? `−${inhibitionReferenceCount.toLocaleString()}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" / ")})`
+                : ""}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              π = <strong className="font-semibold tabular-nums text-slate-700">{benchmark.randomBaseline.toFixed(3)}</strong>
+            </span>
+          </>
+        }
       />
       <Panel
         id="benchmark-summary"
+        panelIndex="A"
         title="Benchmark summary"
         titleAction={helpButton(() => setIsBenchmarkHelpOpen(true), "How to read the benchmark summary", "benchmark-summary-help-title")}
         description="How well each method recovers the uploaded reference network, ranked; values no better than random are grey."
@@ -1400,32 +1438,7 @@ export default function BenchmarkInsights({
           />
         }
       >
-        <p className="flex flex-wrap gap-x-2 gap-y-1 border-y border-slate-100 py-3 text-xs leading-5 text-slate-500">
-          <span>
-            <strong className="font-bold text-slate-700">{benchmark.candidateGeneCount.toLocaleString()}</strong> genes
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <strong className="font-bold text-slate-700">{benchmark.possibleEdges.toLocaleString()}</strong> possible directed interactions
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <strong className="font-bold text-slate-700">{benchmark.eligibleReferenceEdges.toLocaleString()}</strong> reference interactions
-            {activationReferenceCount !== null || inhibitionReferenceCount !== null
-              ? ` (${[
-                  activationReferenceCount !== null ? `${activationReferenceCount.toLocaleString()} activating` : null,
-                  inhibitionReferenceCount !== null ? `${inhibitionReferenceCount.toLocaleString()} inhibitory` : null,
-                ]
-                  .filter(Boolean)
-                  .join(", ")})`
-              : ""}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            random precision <strong className="font-bold text-slate-700">{benchmark.randomBaseline.toFixed(3)}</strong>
-          </span>
-        </p>
-        <div className="mt-4">
+        <div>
           {emptyMethods.length > 0 && (
             <p className="mb-3 text-sm text-slate-600">
               No predicted edges among the evaluated gene pairs for {emptyMethods.map(row => row.algorithmId).join(", ")}.
@@ -1458,6 +1471,7 @@ export default function BenchmarkInsights({
 
       <Panel
         id="benchmark-curves"
+        panelIndex="B"
         title="Precision-recall and ROC curves"
         titleAction={helpButton(() => setIsCurveHelpOpen(true), "How to read the precision-recall and ROC curves", "curve-performance-help-title")}
         description="One panel per method, in black; the other methods in grey for context; dashed = random."
@@ -1508,6 +1522,7 @@ export default function BenchmarkInsights({
           <section id="benchmark-motifs" data-reveal="Motif counts" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2">
+                <span className={PANEL_INDEX_CLASS} aria-hidden="true">C</span>
                 <h3 className="text-lg font-extrabold text-slate-950">Motif counts relative to the reference</h3>
                 {helpButton(() => setAdditionalBenchmarkHelp("motif"), "How to read motif counts", "additional-benchmark-help-title")}
               </div>
@@ -1545,9 +1560,12 @@ export default function BenchmarkInsights({
               />
             </div>
           </section>
-          <section data-reveal="Direction and sign" className="min-w-0 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
+          <section id="benchmark-direction" data-reveal="Direction and sign" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h3 className="text-lg font-extrabold text-slate-950">Direction and sign of recovered edges</h3>
+              <div className="flex items-center gap-2">
+                <span className={PANEL_INDEX_CLASS} aria-hidden="true">D</span>
+                <h3 className="text-lg font-extrabold text-slate-950">Direction and sign of recovered edges</h3>
+              </div>
               <DownloadMenu
                 ariaLabel="Download direction and sign"
                 items={[
@@ -1594,6 +1612,7 @@ export default function BenchmarkInsights({
           <section id="benchmark-paths" data-reveal="Top predictions" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2">
+                <span className={PANEL_INDEX_CLASS} aria-hidden="true">E</span>
                 <h3 className="text-lg font-extrabold text-slate-950">How the top predictions compare with the reference</h3>
                 {helpButton(() => setAdditionalBenchmarkHelp("path"), "How to read top-prediction paths", "additional-benchmark-help-title")}
               </div>

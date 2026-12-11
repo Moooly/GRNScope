@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
 import ViewJumpBar from "./ViewJumpBar";
+import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
 import { useElasticNet } from "../_hooks/useElasticNet";
 import { trajectoryDisplayOrientation } from "../_lib/trajectoryOrientation";
 import {
@@ -1275,7 +1276,12 @@ export default function TrajectoryInsights({
       ),
     [lineages],
   );
-  const cascadeSortIndex = Math.max(0, cascadeLineages.findIndex((item) => item.name === cascadeSortName));
+  const cascadeSortIndex = Math.max(
+    0,
+    cascadeLineages.findIndex(
+      (item) => item.name === (cascadeSortName || lineage?.name || ""),
+    ),
+  );
   const cascade = useMemo(() => buildCascadeRows(cascadeLineages, cascadeSortIndex), [cascadeLineages, cascadeSortIndex]);
   const selectedGene =
     cascade.rows.find((row) => row.gene === requestedGene)?.gene ?? cascade.rows[0]?.gene ?? null;
@@ -1457,21 +1463,17 @@ export default function TrajectoryInsights({
 
   const panels: Array<{
     key: "cells" | "genes" | "timing";
+    badge: string;
     title: string;
     description: string;
-    chips: string[];
     actions?: ReactNode;
     body: ReactNode;
   }> = [
     {
       key: "cells",
+      badge: "A",
       title: "Cell trajectory",
       description: `${trajectory.embedding?.method ?? "2D"} view oriented from early cells on the left toward later cells on the right, coloured by pseudotime.`,
-      chips: [
-        pseudotimeSourceLabel,
-        `${lineage.cell_count.toLocaleString()} lineage cells`,
-        ...(trajectory.embedding ? [`${trajectory.embedding.sampled_cell_count.toLocaleString()} displayed`] : []),
-      ],
       body: (
           hasEmbedding && trajectory.embedding ? (
             <div ref={cellChartRef}>
@@ -1491,14 +1493,14 @@ export default function TrajectoryInsights({
     },
     {
       key: "genes",
+      badge: "B",
       title: "Gene expression timeline",
       description: lineages.length > 1
         ? "Smoothed gene trends along pseudotime, sorted by when each gene peaks. Click a lineage name to sort by that lineage."
         : "Smoothed gene trends along pseudotime, sorted by when each gene peaks.",
-      chips: [],
       actions: (
           <div className="relative">
-            <div className="flex h-9 w-56 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-[#087ead]/50 focus-within:ring-2 focus-within:ring-[#087ead]/10">
+            <div className="flex h-9 w-56 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-[#1b75a6]/50 focus-within:ring-2 focus-within:ring-[#1b75a6]/10">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
@@ -1577,12 +1579,12 @@ export default function TrajectoryInsights({
                 >
                   <div className="border-b border-slate-100 px-5 pb-4 pt-5">
                     <div className="flex items-start justify-between gap-3">
-                      <p className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#087ead]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#087ead]" aria-hidden="true" />
+                      <p className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#1b75a6]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#1b75a6]" aria-hidden="true" />
                         {isDefaultGene ? "Selected · earliest peak" : "Selected gene"}
                       </p>
                       {isDefaultGene ? null : (
-                        <button type="button" onClick={() => setRequestedGene(null)} className="text-[11px] font-semibold text-slate-400 transition hover:text-[#087ead]">
+                        <button type="button" onClick={() => setRequestedGene(null)} className="text-[11px] font-semibold text-slate-400 transition hover:text-[#1b75a6]">
                           Back to first
                         </button>
                       )}
@@ -1626,7 +1628,7 @@ export default function TrajectoryInsights({
                           ),
                         ])
                       }
-                      className="shrink-0 font-bold text-[#087ead] transition hover:text-[#06688f]"
+                      className="shrink-0 font-bold text-[#1b75a6] transition hover:text-[#155d86]"
                     >
                       CSV
                     </button>
@@ -1639,9 +1641,9 @@ export default function TrajectoryInsights({
     },
     {
       key: "timing",
+      badge: "C",
       title: "Regulator and target along pseudotime",
       description: "Click the target box to choose a target, pick its regulators on the left, and compare their expression on one axis.",
-      chips: [],
       body: (
           timingRows.length && timingTarget ? (
             <div className="min-w-0">
@@ -1681,11 +1683,46 @@ export default function TrajectoryInsights({
   return (
     <div className="space-y-5">
       <ViewJumpBar
-        summary="When do genes change? Inspect cell ordering, expression cascades, gene trends, and regulator timing along each lineage."
         items={panels.map((panel) => ({
           id: `trajectory-${panel.key}`,
           label: panel.title,
+          badge: panel.badge,
         }))}
+        meta={
+          <>
+            <span>{pseudotimeSourceLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="font-semibold tabular-nums text-slate-700">
+                {lineage.cell_count.toLocaleString()}
+              </strong>{" "}
+              lineage cells
+            </span>
+            {trajectory.embedding ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="font-semibold tabular-nums text-slate-700">
+                    {trajectory.embedding.sampled_cell_count.toLocaleString()}
+                  </strong>{" "}
+                  displayed
+                </span>
+              </>
+            ) : null}
+          </>
+        }
+        controls={
+          lineages.length > 1 ? (
+            <LineageMenu
+              lineages={lineages}
+              value={lineage.name}
+              onChange={(name) => {
+                setRequestedLineageName(name);
+                setCascadeSortName(name);
+              }}
+            />
+          ) : undefined
+        }
       />
       {panels.map((panel) => (
         <section
@@ -1697,6 +1734,9 @@ export default function TrajectoryInsights({
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
+                <span className={PANEL_INDEX_CLASS} aria-hidden="true">
+                  {panel.badge}
+                </span>
                 <h3 className="text-lg font-extrabold text-slate-950">{panel.title}</h3>
                 <button
                   type="button"
@@ -1704,7 +1744,7 @@ export default function TrajectoryInsights({
                   aria-label={`How to read ${panel.title.toLowerCase()}`}
                   aria-haspopup="dialog"
                   aria-controls={`${panel.key}-trajectory-help-title`}
-                  className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
+                  className={HELP_TRIGGER_CLASS}
                 >
                   ?
                 </button>
@@ -1713,9 +1753,6 @@ export default function TrajectoryInsights({
             </div>
             <div className="flex flex-wrap items-center gap-2 lg:justify-end">
               {panel.actions}
-              {panel.key === "genes" ? null : (
-                <LineageMenu lineages={lineages} value={lineage.name} onChange={setRequestedLineageName} />
-              )}
               <DownloadMenu
                 ariaLabel={`Download ${panel.title.toLowerCase()}`}
                 items={[
@@ -1726,18 +1763,6 @@ export default function TrajectoryInsights({
               />
             </div>
           </div>
-          {panel.chips.length ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {panel.chips.map((chip, index) => (
-                <span
-                  key={chip}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${index === 0 && panel.key === "cells" ? "bg-sky-50 text-[#087ead]" : "bg-slate-100 text-slate-600"}`}
-                >
-                  {chip}
-                </span>
-              ))}
-            </div>
-          ) : null}
           <div className="mt-5">{panel.body}</div>
         </section>
       ))}

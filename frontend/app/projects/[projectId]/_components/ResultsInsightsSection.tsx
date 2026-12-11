@@ -25,8 +25,9 @@ import type { TimingEdge } from "./TrajectoryFigures";
 import TrajectoryInsights, {
   type TrajectoryData,
 } from "./TrajectoryInsights";
-import DownloadMenu from "./DownloadMenu";
+import DownloadMenu, { DOWNLOAD_BUTTON_CLASS, DownloadIcon } from "./DownloadMenu";
 import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
+import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
 import { AgreementDetailPanel, AgreementHeatmap, EulerDiagram, RegulatorHeatmap, UpSetPlot, agreementHeatmapLayout, clusterMethods, formatRank, rankRegulators, regulatorLabelWidth, regulatorPlotTop, upsetPlotTop } from "./AgreementFigures";
 import { downloadCsv } from "../_lib/downloads";
 import { useFileDownloads } from "./OutputExportContext";
@@ -90,6 +91,7 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 
 function Panel({
   id,
+  panelIndex,
   title,
   description,
   children,
@@ -97,6 +99,7 @@ function Panel({
   titleAction,
 }: {
   id?: string;
+  panelIndex?: string;
   title: string;
   description: string;
   children: ReactNode;
@@ -112,6 +115,11 @@ function Panel({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-80">
           <div className="flex items-center gap-2">
+            {panelIndex ? (
+              <span className={PANEL_INDEX_CLASS} aria-hidden="true">
+                {panelIndex}
+              </span>
+            ) : null}
             <h3 className="text-lg font-extrabold text-slate-950">{title}</h3>
             {titleAction}
           </div>
@@ -1321,11 +1329,13 @@ function MethodOutputPanel({
   algorithmMetaMap,
   activeAlgorithmIds,
   selectedResultScopeId,
+  panelIndex,
 }: {
   algorithmResults: Record<string, AlgorithmStoredResult>;
   algorithmMetaMap: Map<string, AlgorithmCatalogItem>;
   activeAlgorithmIds: string[];
   selectedResultScopeId: string;
+  panelIndex?: string;
 }) {
   const [methodId, setMethodId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -1415,17 +1425,19 @@ function MethodOutputPanel({
   return (
     <Panel
       id="comparison-output"
+      panelIndex={panelIndex}
       title="Method output"
       description="One method's ranked edges, with all of its confidence runs combined. Evidence is the mean 0–1 rank score across bootstrap runs; confidence and sign confidence summarize recovery and sign consistency; direction confidence compares an edge with its reverse."
       aside={
         <button
           type="button"
           onClick={handleDownload}
-          aria-label={`Download ${current} output as CSV`}
-          title={`Download ${current} output as CSV`}
-          className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+          aria-label={`Export ${current} output as CSV`}
+          title={`Export ${current} output as CSV`}
+          className={DOWNLOAD_BUTTON_CLASS}
         >
-          Download
+          <DownloadIcon />
+          Export CSV
         </button>
       }
     >
@@ -1532,10 +1544,12 @@ function RepeatRunStabilityPanel({
   algorithmResults,
   activeAlgorithmIds,
   selectedResultScopeId,
+  panelIndex,
 }: {
   algorithmResults: Record<string, AlgorithmStoredResult>;
   activeAlgorithmIds: string[];
   selectedResultScopeId: string;
+  panelIndex?: string;
 }) {
   const { downloadCsv, downloadSvg: downloadSvgFile, downloadSvgPng } = useFileDownloads();
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -1625,6 +1639,7 @@ function RepeatRunStabilityPanel({
     <>
       <Panel
         id="comparison-stability"
+        panelIndex={panelIndex}
         title="Repeat-run stability"
         titleAction={
           <button
@@ -1633,7 +1648,7 @@ function RepeatRunStabilityPanel({
             aria-label="How to read repeat-run stability"
             aria-haspopup="dialog"
             aria-controls="repeat-run-stability-help-title"
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
+            className={HELP_TRIGGER_CLASS}
           >
             ?
           </button>
@@ -1810,9 +1825,13 @@ function AgreementView({
     () => agreementTree?.members ?? eligibleAlgorithmIds,
     [agreementTree, eligibleAlgorithmIds],
   );
+  const [matrixOrder, setMatrixOrder] = useState<"clustered" | "alpha">("clustered");
   const matrixAlgorithmIds = useMemo(
-    () => [...eligibleAlgorithmIds].sort((a, b) => a.localeCompare(b)),
-    [eligibleAlgorithmIds],
+    () =>
+      matrixOrder === "clustered"
+        ? orderedAlgorithmIds
+        : [...eligibleAlgorithmIds].sort((a, b) => a.localeCompare(b)),
+    [eligibleAlgorithmIds, matrixOrder, orderedAlgorithmIds],
   );
   const heatmapLayout = agreementHeatmapLayout(matrixAlgorithmIds);
   const heatmapSvgRef = useRef<SVGSVGElement | null>(null);
@@ -2047,47 +2066,35 @@ function AgreementView({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [selectedPair]);
 
+  const hasAgreement = comparisonAlgorithmIds.length >= 2;
+  const hasRegulators = hasAgreement && orderedAlgorithmIds.length >= 2 && regulatorRows.length > 0;
+  const panelLetters = (() => {
+    const letters = ["A", "B", "C", "D"];
+    let cursor = 0;
+    const agreement = hasAgreement ? letters[cursor++] : undefined;
+    const regulators = hasRegulators ? letters[cursor++] : undefined;
+    const stability = letters[cursor++];
+    const output = letters[cursor++];
+    return { agreement, regulators, stability, output };
+  })();
+
   const jumpItems: ViewJumpItem[] = [
-    { id: "comparison-stability", label: "Stability" },
-    ...(comparisonAlgorithmIds.length >= 2
-      ? [{ id: "comparison-agreement", label: "Method agreement" }]
+    ...(hasAgreement
+      ? [{ id: "comparison-agreement", label: "Method agreement", badge: panelLetters.agreement }]
       : []),
-    ...(comparisonAlgorithmIds.length >= 2 && orderedAlgorithmIds.length >= 2 && regulatorRows.length
-      ? [{ id: "comparison-regulators", label: "Key regulators" }]
+    ...(hasRegulators
+      ? [{ id: "comparison-regulators", label: "Key regulators", badge: panelLetters.regulators }]
       : []),
-    { id: "comparison-output", label: "Method output" },
+    { id: "comparison-stability", label: "Stability", badge: panelLetters.stability },
+    { id: "comparison-output", label: "Method output", badge: panelLetters.output },
   ];
 
   return (
     <div className="space-y-5">
       <ViewJumpBar
-        summary="Do the methods agree? Compare repeat-run stability, pairwise network overlap, shared regulators, and ranked edge tables."
         items={jumpItems}
-      />
-      <RepeatRunStabilityPanel
-        algorithmResults={algorithmResults}
-        activeAlgorithmIds={activeAlgorithmIds}
-        selectedResultScopeId={selectedResultScopeId}
-      />
-      {comparisonAlgorithmIds.length >= 2 ? (
-      <Panel
-        id="comparison-agreement"
-        title="Method agreement"
-        titleAction={
-          <button
-            type="button"
-            onClick={() => setIsAgreementHelpOpen(true)}
-            aria-label="How to read method agreement"
-            aria-haspopup="dialog"
-            aria-controls="method-agreement-help-title"
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-          >
-            ?
-          </button>
-        }
-        description="Compare pairwise agreement and exact overlap among top-ranked networks."
-        aside={
-          <div className="flex flex-wrap items-center gap-2">
+        controls={
+          hasAgreement ? (
             <ComparisonSettingsMenu
               topK={topK}
               metric={metric}
@@ -2097,6 +2104,29 @@ function AgreementView({
               onMetricChange={setMetric}
               onModeChange={setMode}
             />
+          ) : undefined
+        }
+      />
+      {hasAgreement ? (
+      <Panel
+        id="comparison-agreement"
+        panelIndex={panelLetters.agreement}
+        title="Method agreement"
+        titleAction={
+          <button
+            type="button"
+            onClick={() => setIsAgreementHelpOpen(true)}
+            aria-label="How to read method agreement"
+            aria-haspopup="dialog"
+            aria-controls="method-agreement-help-title"
+            className={HELP_TRIGGER_CLASS}
+          >
+            ?
+          </button>
+        }
+        description="Compare pairwise agreement and exact overlap among top-ranked networks."
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
             <DownloadMenu
               ariaLabel={`Download method-agreement ${agreementDisplay}`}
               items={
@@ -2203,9 +2233,9 @@ function AgreementView({
                           : undefined
                       }
                       onClick={() => setAgreementDisplay(option.value)}
-                      className={`relative -mb-px min-h-10 border-b-2 px-0.5 pb-2 text-sm font-bold transition focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30 ${
+                      className={`relative -mb-px min-h-10 border-b-2 px-0.5 pb-2 text-sm font-bold transition focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30 ${
                         isActive
-                          ? "border-[#087ead] text-[#087ead]"
+                          ? "border-[#1b75a6] text-[#1b75a6]"
                           : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
                       }`}
                     >
@@ -2256,16 +2286,47 @@ function AgreementView({
               <p>
                 Select a cell to compare methods. Mirrored cells show the same score.
               </p>
-              <label className="inline-flex items-center gap-2 font-semibold text-slate-600">
-                <input
-                  id="agreement-show-values"
-                  type="checkbox"
-                  checked={showAgreementValues}
-                  onChange={(event) => setShowAgreementValues(event.target.checked)}
-                  className="accent-[#087ead]"
-                />
-                Show values
-              </label>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="inline-flex items-center gap-2">
+                  <span className="font-semibold text-slate-500">Order</span>
+                  <div
+                    className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold"
+                    role="group"
+                    aria-label="Matrix method order"
+                  >
+                    {(
+                      [
+                        { id: "clustered", label: "Clustered" },
+                        { id: "alpha", label: "A–Z" },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={matrixOrder === option.id}
+                        onClick={() => setMatrixOrder(option.id)}
+                        className={`rounded-md px-2 py-0.5 transition ${
+                          matrixOrder === option.id
+                            ? "bg-white text-slate-900 shadow-sm"
+                            : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 font-semibold text-slate-600">
+                  <input
+                    id="agreement-show-values"
+                    type="checkbox"
+                    checked={showAgreementValues}
+                    onChange={(event) => setShowAgreementValues(event.target.checked)}
+                    className="accent-[#1b75a6]"
+                  />
+                  Show values
+                </label>
+              </div>
             </div>
               </div>
               {pairDetails ? (
@@ -2433,7 +2494,7 @@ function AgreementView({
                                   : Math.min(setIntersections.length, upsetVisibleCount + 10),
                               )
                             }
-                            className="font-bold text-[#087ead] transition hover:text-[#06688f]"
+                            className="font-bold text-[#1b75a6] transition hover:text-[#155d86]"
                           >
                             {upsetVisibleCount >= setIntersections.length
                               ? `Show top ${UPSET_INTERSECTION_LIMIT}`
@@ -2472,9 +2533,10 @@ function AgreementView({
         )}
       </Panel>
       ) : null}
-      {comparisonAlgorithmIds.length >= 2 && orderedAlgorithmIds.length >= 2 && regulatorRows.length ? (
+      {hasRegulators ? (
         <Panel
           id="comparison-regulators"
+          panelIndex={panelLetters.regulators}
           title="Key regulators across methods"
           description={`Each cell is a gene's rank as a regulator in one method's top ${topK.toLocaleString()} edges (1 = most targets). Methods often agree more on which regulators matter than on single edges.`}
           aside={
@@ -2565,7 +2627,14 @@ function AgreementView({
           onClose={() => setIsAgreementHelpOpen(false)}
         />
       ) : null}
+      <RepeatRunStabilityPanel
+        panelIndex={panelLetters.stability}
+        algorithmResults={algorithmResults}
+        activeAlgorithmIds={activeAlgorithmIds}
+        selectedResultScopeId={selectedResultScopeId}
+      />
       <MethodOutputPanel
+        panelIndex={panelLetters.output}
         algorithmResults={algorithmResults}
         algorithmMetaMap={algorithmMetaMap}
         activeAlgorithmIds={activeAlgorithmIds}

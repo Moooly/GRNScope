@@ -132,7 +132,7 @@ export default function AnalysisSetupSection({
           </span>
           <span className="whitespace-nowrap">{triggerLabel}</span>
           {triggerDetail ? (
-            <span className="hidden max-w-[14rem] truncate border-l border-current/15 pl-2 font-medium opacity-75 md:inline">
+            <span className="hidden max-w-[14rem] truncate border-l border-current/15 pl-2 font-medium tabular-nums opacity-75 sm:inline">
               {triggerDetail}
             </span>
           ) : null}
