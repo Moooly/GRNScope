@@ -2582,9 +2582,13 @@ useEffect(() => {
           )}
           <ProjectHeader
             projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
-            projectId={projectId}
-            share={isSharedProject ? <SharedProjectBadge />
-              : project && projectId && !isDemoProject && !submitted ? <ProjectShareLink key={projectId} projectId={projectId} expiresAt={project.expires_at} status={latestJob?.overall_status} /> : null}
+            projectId={isDemoProject ? undefined : projectId}
+            share={isDemoProject ? (
+              <Link href="/help#sample" className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-strong hover:underline">
+                Simulated data <span aria-hidden="true">↗</span>
+              </Link>
+            ) : isSharedProject ? <SharedProjectBadge />
+              : project && projectId && !submitted ? <ProjectShareLink key={projectId} projectId={projectId} expiresAt={project.expires_at} status={latestJob?.overall_status} /> : null}
             progressPercent={analysisSummary.progressPercent}
             alertBanner={
               projectSetupError ? (

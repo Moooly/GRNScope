@@ -136,9 +136,9 @@ function LinkPanel({ projectId, submitted, uploading, status, expiresAt, close }
       </div>
       {info?.notifications && active && info.notification_state === "off" && (
         <details className="mt-3">
-          <summary className="w-fit text-xs font-semibold text-brand">Email me when the analysis ends</summary>
+          <summary className="w-fit text-xs font-semibold text-brand">Email me when the analysis ends (optional)</summary>
           <form className="mt-2 flex max-w-md gap-2" onSubmit={event => { event.preventDefault(); void update("PUT", new FormData(event.currentTarget)); }}>
-            <input type="email" name="email" required maxLength={254} aria-label="Completion email" placeholder="Your email address" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2" />
+            <input type="email" name="email" required maxLength={254} aria-label="Completion email (optional)" placeholder="Your email address" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2" />
             <button disabled={busy} className="grn-action grn-action-secondary">Notify me</button>
           </form>
           <p className="mt-2 text-xs">One status email only. Save the link separately to access your data.</p>

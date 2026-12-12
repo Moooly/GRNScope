@@ -687,7 +687,7 @@ export default function CreateProjectModal({
                 <div className="relative min-h-28 px-4 py-4 sm:px-5">
                   <div className="min-w-0">
                     <p className="sm:pr-36 text-xs font-semibold uppercase tracking-widest text-brand">
-                      Expression matrix
+                      {isSampleData ? "Simulated sample · BEELINE" : "Expression matrix"}
                       {expressionMatrixFormat === "h5ad" ? " · AnnData" : ""}
                     </p>
                     <p

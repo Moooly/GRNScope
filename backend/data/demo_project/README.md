@@ -2,7 +2,7 @@
 
 This read-only demo comes from `ExpressionData_run-manifests-4.zip`, exported on November 7, 2026. Its source project is `eb163264f98e`; the archive SHA-256 is recorded in `manifest.json`.
 
-It contains 19 human genes, 2,000 cells and 13 completed methods. The original expression matrix was declared log-normalized. Detection filtering at 10% retained all 19 genes. Pseudotime was estimated with Slingshot; both lineage columns, the saved cell embedding and lineage curves are bundled. The uploaded reference contains 79 interactions, of which 76 connect genes in the expression matrix.
+The matrix and reference network match the [BEELINE example](https://murali-group.github.io/Beeline/running-beeline.html#input-datasets) byte for byte. [BoolODE](https://doi.org/10.1038/s41592-019-0690-6) simulated 2,000 cells from the [human gonadal sex determination model](https://doi.org/10.1186/s12976-015-0023-0). The 19 model rows include the urogenital ridge input (UGR). Human and log-normalized are analysis settings. The 10% detection filter retained all rows. GRNScope estimated two lineages with Slingshot and bundles both pseudotime columns, the cell embedding and lineage curves. The reference has 79 distinct directed pairs, including three self-loops. The benchmark uses the 76 remaining edges.
 
 | Method | Completed bootstrap runs |
 | --- | ---: |

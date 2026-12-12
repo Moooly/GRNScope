@@ -382,6 +382,9 @@ export default function HomePage() {
               <NewProjectButton onClick={() => setIsCreateOpen(true)} />
               <DemoLink />
             </div>
+            <p className="mt-3 text-dense font-medium text-slate-600">
+              Free and open to all users. No registration required.
+            </p>
           </div>
           <DemoNetworkPreview className={styles.preview} />
         </div>
@@ -522,7 +525,7 @@ const resources = [
     title: "Download sample data",
     href: "/samples/grnscope-sample-dataset.zip",
     download: true,
-    detail: "Try the demo dataset with 19 human genes and 2,000 cells.",
+    detail: "Explore 2,000 simulated cells from the BEELINE benchmark.",
     icon: <><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0" /></>,
     color: "bg-indigo-50 text-indigo-700",
   },

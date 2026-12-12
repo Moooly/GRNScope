@@ -114,3 +114,26 @@ def test_sample_download_matches_demo_inputs() -> None:
         rows = list(csv.reader(stream))
     assert len(rows) == 20
     assert len(rows[0]) == 2001
+
+
+def test_sample_provenance_matches_download_and_reference(tmp_path: Path) -> None:
+    from scripts.import_demo_project import write_samples
+
+    samples = DEMO_ROOT.parents[2] / "frontend/public/samples"
+    inputs = DEMO_ROOT / "inputs"
+    expression, pseudotime, network = (
+        (inputs / name).read_bytes()
+        for name in ("ExpressionData.csv", "PseudoTime.csv", "GroundTruthNetwork.csv")
+    )
+    write_samples(tmp_path, expression, pseudotime, network)
+    readme = (samples / "README.txt").read_bytes()
+    assert (tmp_path / "README.txt").read_bytes() == readme
+    with zipfile.ZipFile(samples / "grnscope-sample-dataset.zip") as archive:
+        assert archive.read("README.txt") == readme
+    assert b"BoolODE simulated 2,000 cells" in readme
+    assert b"10.1186/s12976-015-0023-0" in readme
+    pairs = {(r["Gene1"], r["Gene2"]) for r in csv.DictReader(network.decode().splitlines())}
+    assert len(pairs) == 79
+    assert sum(a != b for a, b in pairs) == 76
+    write_samples(tmp_path, b"another matrix", pseudotime, network)
+    assert "BoolODE" not in (tmp_path / "README.txt").read_text()

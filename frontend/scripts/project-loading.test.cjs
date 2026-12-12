@@ -745,3 +745,24 @@ test('private bookmark authorizes the matching project only', async (t) => {
     assert.equal(await apiFetch('/api/projects'), null);
   } finally { window.history.replaceState(null, '', original); }
 });
+
+test('a running project shows its bookmark without opting into optional email', async (t) => {
+  const Share = require('../app/projects/[projectId]/_components/ProjectShareLink.tsx').default;
+  const methods = [];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    methods.push(options.method || 'GET');
+    return json({token: 'test-token', notifications: true, notification_state: 'off'});
+  });
+  let root;
+  await act(async () => {
+    root = create(React.createElement(Share, {projectId: 'notify', submitted: true, status: 'Running'}));
+  });
+  try {
+    const panel = root.container.querySelector('details');
+    assert.equal(panel.open, false);
+    assert.match(panel.querySelector('summary').textContent, /optional/i);
+    assert.match(panel.querySelector('input[type=email]').getAttribute('aria-label'), /optional/i);
+    assert.ok(root.container.querySelector('input[readonly]').value.endsWith('#share=test-token'));
+    assert.deepEqual(methods, ['GET']);
+  } finally { await act(async () => root.unmount()); }
+});

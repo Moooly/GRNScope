@@ -23,16 +23,25 @@ export default function HelpPage() {
   return <Guide title="User guide" intro="Run a sample analysis, prepare your own expression matrix and learn how to read each figure." chapters={[
     { id: "start", title: "Quick start", content: <>
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-line bg-brand-tint p-5">
-        <div><h3 className="font-bold text-ink">Explore a completed analysis</h3><p className="mt-1 text-sm text-slate-600">19 human genes · 2,000 cells · 13 methods</p></div>
+        <div><h3 className="font-bold text-ink">Explore a completed analysis</h3><p className="mt-1 text-sm text-slate-600">2,000 simulated cells · 13 methods</p></div>
         <Link href="/projects/demo" className="grn-action grn-action-primary">Open demo <span aria-hidden="true">→</span></Link>
       </div>
       <ol className="space-y-3 pt-1">
         {[
           <>Open <Link href="/projects?create=1" className={link}>New project</Link> and choose <strong>Load sample data</strong> to try a smaller selection of methods.</>,
-          <>Check that the species is human and the matrix is log-normalized. Choose <strong>Start analysis</strong> and keep the tab open until the upload finishes.</>,
+          <>For this example, keep <strong>Human</strong> and <strong>Log-normalized</strong> selected. Choose <strong>Start analysis</strong> and keep the tab open until the upload finishes.</>,
           <>Copy your private link. When results appear, select a gene in <strong>Network</strong> and compare its highest-ranked connections across methods.</>,
         ].map((step, index) => <li key={index} className="flex gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-dense font-bold text-ink">{index + 1}</span><span>{step}</span></li>)}
       </ol>
+    </> },
+    { id: "sample", title: "Sample dataset", content: <>
+      <p>The demo uses the <a className={link} href="https://murali-group.github.io/Beeline/running-beeline.html#input-datasets">BEELINE example dataset</a>. BoolODE simulated 2,000 cells from a model of human gonadal sex determination. This gives you a known network against which to compare the predictions.</p>
+      <Definitions rows={[
+        ["Expression matrix", "All 19 rows and 2,000 columns come from the example. The rows represent 18 genes and one model input, the urogenital ridge (UGR). All rows passed the 10% detection filter."],
+        ["Pseudotime", <>GRNScope estimated two lineages using <a className={link} href="https://doi.org/10.1186/s12864-018-4772-0">Slingshot</a>. The sample download includes these estimates so you can reuse the same cell ordering.</>],
+        ["Reference network", <>The BEELINE network contains 79 distinct directed pairs. Excluding three self-loops leaves 76 edges for the <Link href="/projects/demo?view=benchmark" className={link}>demo benchmark</Link>.</>],
+      ]} />
+      <p className="text-sm leading-6">The original model is described by <a className={link} href="https://doi.org/10.1186/s12976-015-0023-0">Ríos et al. (2015)</a>. For the simulation and benchmark, see <a className={link} href="https://doi.org/10.1038/s41592-019-0690-6">Pratapa et al. (2020)</a>.</p>
     </> },
     { id: "inputs", title: "Input files", content: <>
       <p>Start with one expression matrix, up to <strong>500 MB per file</strong>. Use unique gene and cell identifiers. Keep spelling and capitalization identical across files.</p>

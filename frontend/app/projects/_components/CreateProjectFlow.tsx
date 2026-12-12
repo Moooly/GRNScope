@@ -1189,6 +1189,12 @@ export default function CreateProjectFlow({
     }
   };
 
+  const isSampleData = sampleFile !== null && expressionFile === sampleFile;
+  // The BEELINE example includes a non-gene model input (UGR).
+  const dimensions = isSampleData && geneCount !== null && cellCount !== null
+    ? `${geneCount.toLocaleString()} rows × ${cellCount.toLocaleString()} cells`
+    : expressionMatrixDimensions;
+
   return (
     <CreateProjectModal
       isCreateVisible={open}
@@ -1196,7 +1202,7 @@ export default function CreateProjectFlow({
       projectName={projectName}
       expressionFileName={expressionFileName}
       isSampleLoading={isSampleLoading}
-      isSampleData={sampleFile !== null && expressionFile === sampleFile}
+      isSampleData={isSampleData}
       onLoadSample={loadSampleData}
       expressionMatrixFormat={expressionMatrixFormat}
       expressionMatrixLayer={expressionMatrixLayer}
@@ -1204,7 +1210,7 @@ export default function CreateProjectFlow({
         value: matrix.key,
         label: matrix.label,
       }))}
-      expressionMatrixDimensions={expressionMatrixDimensions}
+      expressionMatrixDimensions={dimensions}
       isExpressionMatrixInspecting={isExpressionMatrixInspecting}
       pseudotimeFileName={pseudotimeFileName}
       groundTruthFileName={groundTruthFileName}
