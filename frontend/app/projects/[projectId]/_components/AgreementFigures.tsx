@@ -1,5 +1,6 @@
 "use client";
 
+import { FIG_BLUES, FIG_CATEGORICAL, interpolateRamp, rampText } from "./figureTheme";
 import { FigureSvg } from "./FigureReveal";
 
 /**
@@ -71,12 +72,39 @@ export function clusterMethods(ids: string[], similarity: (a: string, b: string)
 /* ------------------------------------------------------------------ */
 
 function blues(t: number) {
-  const stops = [[239, 245, 250], [198, 219, 239], [107, 174, 214], [33, 113, 181], [8, 48, 107]];
-  const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(x));
-  const f = x - i;
-  const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
-  return `rgb(${c[0]},${c[1]},${c[2]})`;
+  return interpolateRamp(FIG_BLUES, t);
+}
+
+/** Height is proportional to the actual average-linkage merge distance.
+ * Leaf order comes from the same tree as the two heatmaps. */
+function MethodTree({ tree, cell, left }: { tree: ClusterNode; cell: number; left: number }) {
+  const branches: React.ReactNode[] = [];
+  const baseline = 61;
+  let leaf = 0;
+  function visit(node: ClusterNode): { x: number; y: number } {
+    if (!node.left || !node.right) return { x: left + (++leaf - 0.5) * cell, y: baseline };
+    const a = visit(node.left);
+    const b = visit(node.right);
+    const y = baseline - 48 * node.height / (tree.height || 1);
+    branches.push(
+      <path key={branches.length} d={`M${a.x} ${a.y}V${y}H${b.x}V${b.y}`} fill="none" stroke="#374957" strokeWidth="1.25">
+        <title>{`${node.members.join(", ")} · merge distance ${node.height.toFixed(3)}`}</title>
+      </path>,
+    );
+    return { x: (a.x + b.x) / 2, y };
+  }
+  visit(tree);
+  return (
+    <g fontSize="10.5" fill={MUTED}>
+      {branches}
+      <text x={left - 19} y="40" textAnchor="end">1 − score</text>
+      {tree.height > 0 && <>
+        <path d={`M${left - 10} 13h-4V61h4`} fill="none" stroke={MUTED} />
+        <text x={left - 19} y="16" textAnchor="end">{Number(tree.height.toFixed(3))}</text>
+        <text x={left - 19} y="64" textAnchor="end">0</text>
+      </>}
+    </g>
+  );
 }
 
 /** Shared sizing and colour range for the agreement and regulator heatmaps. */
@@ -112,8 +140,8 @@ function chartButton(selected: boolean, label: string, activate: () => void) {
   };
 }
 
-/** Equal gutters center the actual cell grids, including when only B has
- * a median column. Never shrink numbers below a readable cell width. */
+/** Equal gutters center the actual cell grids, including when the summaries
+ * differ between panels. Never shrink numbers below a readable cell width. */
 export function agreementHeatmapLayout(methods: string[], labelWidth: number, available: number) {
   const longest = Math.max(0, ...methods.map(id => id.length));
   const gutter = Math.ceil(Math.max(120, longest * 8 + 20, labelWidth));
@@ -132,6 +160,8 @@ function upsetPlotTop(byDegree: boolean) {
 }
 
 export function AgreementHeatmap({
+  captionContext,
+  tree,
   layout,
   methods,
   similarity,
@@ -143,7 +173,9 @@ export function AgreementHeatmap({
   onSelectPair,
   svgRef,
 }: {
+  captionContext?: string;
   layout: HeatmapLayout;
+  tree?: ClusterNode | null;
   methods: string[];
   similarity: (a: string, b: string) => number;
   sizeOf: (id: string) => number;
@@ -158,12 +190,13 @@ export function AgreementHeatmap({
   const order = methods;
   const gradientId = useId().replace(/:/g, "");
   const n = order.length;
-  const { cell, left, top, plotSize, width: W } = layout;
+  const { cell, left, plotSize, width: W } = layout;
+  const top = layout.top + (tree ? 60 : 0);
   const H = top + n * HEATMAP_ROW_HEIGHT + 12;
   const rowH = HEATMAP_ROW_HEIGHT;
   const radius = 2;
   const legendHeight = Math.min(n * rowH, 160);
-  const legendX = left + plotSize + 24;
+  const legendX = left + plotSize + 65;
   const legendY = top + (n * rowH - legendHeight) / 2;
   // What a short method does to a cell, for the hover text.
   const sizeNote = (a: string, b: string) => {
@@ -197,6 +230,7 @@ export function AgreementHeatmap({
       style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
       role="group"
+      data-figure-caption={`${captionContext ? captionContext + " · " : ""}${metricLabel} · Top ${topK} edges · ${n} methods · ${tree ? "Average linkage" : "Alphabetical order"} · Off-diagonal means`}
       aria-label={`Symmetric matrix of ${metricLabel} between methods' top ${topK} edges`}
     >
       <defs>
@@ -206,12 +240,19 @@ export function AgreementHeatmap({
           ))}
         </linearGradient>
       </defs>
+      {tree && <MethodTree tree={tree} cell={cell} left={left} />}
+      <text x={left - 8} y={top - 10} textAnchor="end" fontSize="11.5" fontWeight="700" fill={INK}>{metricLabel}</text>
+      <text x={left + plotSize + 27} y={top - 10} textAnchor="middle" fontSize="11" fontWeight="700" fill={INK}>Mean</text>
       {order.map((id, index) => {
         const y = top + index * rowH;
         const rowSelected = selectedPair?.[0] === id;
         const columnSelected = selectedPair?.[1] === id;
         return (
           <g key={id}>
+            <text x={left + plotSize + 27} y={y + rowH / 2 + 4} fontSize="11.5" textAnchor="middle" fill={INK}>
+              <title>Mean agreement excluding the diagonal</title>
+              {n > 1 ? (order.reduce((sum, other) => sum + (other === id ? 0 : similarity(id, other)), 0) / (n - 1)).toFixed(2) : "–"}
+            </text>
             <text x={left - 8} y={y + rowH / 2 + 4} fontSize="12.5" textAnchor="end" fill={rowSelected ? SELECT : INK} fontWeight={rowSelected ? 700 : 400} data-export-fill={INK} data-export-weight="400">
               {id}
             </text>
@@ -230,7 +271,7 @@ export function AgreementHeatmap({
               return (
                 <g key={`self-${r}`} aria-label={`${rowId} compared with itself: ${metricLabel} 1.00`}>
                   <title>{`${rowId} compared with itself: ${metricLabel} 1.00.`}</title>
-                  <rect x={x} y={y} width={cell} height={rowH} rx={radius} fill={blues(heatmapTone(1))} stroke="#ffffff" strokeWidth="1" />
+                  <rect x={x} y={y} width={cell} height={rowH} rx={radius} fill={hi < 1 ? "#374957" : blues(heatmapTone(1))} stroke="#ffffff" strokeWidth="1" />
                   {showValues && (
                     <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill="#ffffff">
                       1.00
@@ -277,7 +318,7 @@ export function AgreementHeatmap({
                 <title>{`${rowId} vs ${columnId}: ${metricLabel} ${v.toFixed(3)}.${sizeNote(rowId, columnId)} Click to inspect shared edges.`}</title>
                 <rect x={x} y={y} width={cell} height={rowH} rx={radius} fill={blues(t)} stroke="#ffffff" strokeWidth="1" />
                 {showValues && (
-                  <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill={t > 0.55 ? "#ffffff" : "#1f2a33"} pointerEvents="none">
+                  <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill={rampText(FIG_BLUES, t)} pointerEvents="none">
                     {valueText(v)}
                   </text>
                 )}
@@ -295,10 +336,11 @@ export function AgreementHeatmap({
         )}
       </g>
       <g aria-label={`${metricLabel} color scale: ${lo.toFixed(1)} at the bottom to ${hi.toFixed(1)} at the top`}>
-        <rect x={legendX} y={legendY} width="7" height={legendHeight} rx="3.5" fill={`url(#${gradientId})`} />
+        <rect x={legendX} y={legendY} width="10" height={legendHeight} fill={`url(#${gradientId})`} />
+        {legendHeight >= 80 && <text x={legendX + 15} y={legendY + legendHeight / 2 + 4} fontSize="11" fill={MUTED}>{Number(((lo + hi) / 2).toFixed(2))}</text>}
         <text x={legendX + 15} y={legendY + 4} fontSize="11" fill={MUTED}>{hi.toFixed(1)}</text>
         <text x={legendX + 15} y={legendY + legendHeight} fontSize="11" fill={MUTED}>{lo.toFixed(1)}</text>
-        <text transform={`translate(${legendX + 49} ${legendY + legendHeight / 2}) rotate(-90)`} fontSize="10.5" textAnchor="middle" fill={MUTED}>Higher agreement</text>
+
       </g>
     </FigureSvg>
   );
@@ -309,6 +351,7 @@ export function AgreementHeatmap({
 /* ------------------------------------------------------------------ */
 
 export function UpSetPlot({
+  captionContext,
   methodOrder,
   intersections,
   visibleCount,
@@ -317,6 +360,7 @@ export function UpSetPlot({
   onSelect,
   svgRef,
 }: {
+  captionContext?: string;
   methodOrder: string[];
   intersections: AgreementIntersection[];
   visibleCount: number;
@@ -375,10 +419,17 @@ export function UpSetPlot({
       style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
       role="group"
+      data-figure-caption={`${captionContext ? captionContext + " · " : ""}Exact intersections · ${methodOrder.length} methods · ${k} of ${intersections.length} groups displayed`}
       aria-label="UpSet plot of edges shared between methods"
     >
       <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
       {methodOrder.map((id, r) => (r % 2 === 0 ? <rect key={id} x={setW} y={gy + r * rowH} width={W - setW - 8} height={rowH} fill={UPSET_SHADE} /> : null))}
+      <g transform="translate(8 36)" fill={INK}>
+        <text fontSize="12" fontWeight="700">Exact intersections</text>
+        <text y="21" fontSize="11.5">{`${methodOrder.length} methods`}</text>
+        <text y="39" fontSize="11.5">{`${intersections.reduce((n, item) => n + item.edges.length, 0).toLocaleString()} distinct edges`}</text>
+        <text y="57" fontSize="11.5">{`${shown.reduce((n, item) => n + item.edges.length, 0).toLocaleString()} in shown groups`}</text>
+      </g>
       {/* y axis */}
       <line x1={gx - 6} x2={gx - 6} y1={top} y2={top + barH} stroke={INK} strokeWidth="0.8" />
       {Array.from({ length: niceMax.max / niceMax.step + 1 }, (_, i) => i * niceMax.step).map((t) => (
@@ -476,12 +527,14 @@ function distanceForOverlap(r1: number, r2: number, target: number) {
 }
 
 export function EulerDiagram({
+  captionContext,
   methods,
   intersections,
   selectedKey,
   onSelect,
   svgRef,
 }: {
+  captionContext?: string;
   methods: string[];
   intersections: AgreementIntersection[];
   /** The selected region (an intersection key) and what a click on a region does. */
@@ -555,6 +608,7 @@ export function EulerDiagram({
       style={{ display: "block", maxWidth: "100%", height: "auto", margin: "0 auto" }}
       fontFamily={FONT}
       role="img"
+      data-figure-caption={`${captionContext ? captionContext + " · " : ""}${union} distinct edges · Region percentages use the union of all ${methods.length} methods`}
       aria-label={`Area-proportional Euler diagram of ${methods.join(", ")}`}
       onClick={onSelect ? (event) => {
         // The region under the pointer is the set of circles that contain it.
@@ -583,7 +637,7 @@ export function EulerDiagram({
           )}
         </g>
       )}
-      {P.map(([x, y], i) => <circle data-plot-enter="pop" key={methods[i]} cx={x} cy={y} r={radius[i]} fill="rgba(8,126,173,0.05)" stroke={INK} strokeWidth="1.2" style={onSelect ? { cursor: "pointer" } : undefined} />)}
+      {P.map(([x, y], i) => <circle data-plot-enter="pop" key={methods[i]} cx={x} cy={y} r={radius[i]} fill={FIG_CATEGORICAL[i]} fillOpacity=".12" stroke={FIG_CATEGORICAL[i]} strokeWidth="1.2" style={onSelect ? { cursor: "pointer" } : undefined} />)}
       {[...regionCount].map(([code, count]) => {
         const c = centroids.get(code);
         if (!c || !count) return null;
@@ -695,6 +749,8 @@ export function regulatorLabelWidth(rows: { gene: string }[]) {
 }
 
 export function RegulatorHeatmap({
+  captionContext,
+  tree,
   methods,
   directed,
   rows,
@@ -704,17 +760,20 @@ export function RegulatorHeatmap({
   onSelect,
   svgRef,
 }: {
+  captionContext?: string;
   methods: string[];
   directed: boolean[];
   rows: RegulatorRow[];
   topK: number;
   layout: HeatmapLayout;
+  tree?: ClusterNode | null;
   selectedGene: string | null;
   onSelect: (gene: string | null) => void;
   svgRef?: Ref<SVGSVGElement>;
 }) {
   const n = methods.length;
-  const { cell, left, top, width: W } = layout;
+  const { cell, left, width: W } = layout;
+  const top = layout.top + (tree ? 60 : 0);
   const rowH = HEATMAP_ROW_HEIGHT;
   const medX = left + n * cell + 12;
   const medW = 44;
@@ -732,16 +791,20 @@ export function RegulatorHeatmap({
       style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
       role="group"
+      data-figure-caption={`${captionContext ? captionContext + " · " : ""}Regulator ranks · Top ${topK} edges · Coverage counts methods ranking each gene (n = ${n})`}
       aria-label={`Regulator rank in each method's top ${topK} edges`}
     >
       <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
+      {tree && <MethodTree tree={tree} cell={cell} left={left} />}
+      <text x={left - 8} y={top - 10} textAnchor="end" fontSize="11.5" fontWeight="700" fill={INK}>Regulator</text>
+      <text x={medX + 78} y={top - 10} fontSize="11" textAnchor="middle" fontWeight="700" fill={INK}>Coverage</text>
       {methods.map((id, index) => (
         <text key={id} transform={`translate(${left + index * cell + cell / 2 + 4} ${top - 10}) rotate(-50)`} fontSize="12" fill={INK}>
           {id}
         </text>
       ))}
-      <text transform={`translate(${medX + medW / 2 + 4} ${top - 10}) rotate(-50)`} fontSize="12" fontWeight="700" fill={INK}>
-        Median rank
+      <text x={medX + medW / 2} y={top - 10} textAnchor="middle" fontSize="12" fontWeight="700" fill={INK}>
+        Median
       </text>
       <g data-plot-enter="fade">
         {rows.map((row, r) => {
@@ -775,7 +838,7 @@ export function RegulatorHeatmap({
                   <g key={method}>
                     <title>{`${row.gene} in ${method}: rank ${rank} (${row.links[c]} ${unit} in top ${topK})`}</title>
                     <rect x={x} y={y} width={cell} height={rowH} fill={blues(t)} stroke="#ffffff" strokeWidth="1" />
-                    <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill={t > 0.55 ? "#ffffff" : "#1f2a33"} pointerEvents="none">
+                    <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill={rampText(FIG_BLUES, t)} pointerEvents="none">
                       {rank}
                     </text>
                   </g>
@@ -784,6 +847,12 @@ export function RegulatorHeatmap({
               <text x={medX + medW / 2} y={y + rowH / 2 + 4} fontSize="12" fontWeight="700" textAnchor="middle" fill={INK}>
                 {formatRank(row.median)}
               </text>
+              <g transform={`translate(${medX + 51} ${y + rowH / 2})`}>
+                <title>{`Ranked by ${row.rankedBy} of ${n} methods`}</title>
+                <rect y="-4" width="32" height="8" fill="#e4ebef" />
+                <rect y="-4" width={32 * row.rankedBy / Math.max(1, n)} height="8" fill="#147d79" />
+                <text x="50" y="4" textAnchor="end" fontSize="11" fill={INK}>{row.rankedBy}</text>
+              </g>
               {on ? (
                 <>
                   <rect x={left + 1.5} y={y + 1.5} width={n * cell - 3} height={rowH - 3} fill="none" stroke="#111111" strokeWidth="3" pointerEvents="none" data-ui="" />

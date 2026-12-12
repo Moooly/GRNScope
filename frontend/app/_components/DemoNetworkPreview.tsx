@@ -1,79 +1,127 @@
-/** Static illustration of the bundled demo. No graph library or data request on home. */
-const GENES: Record<string, [x: number, y: number, radius: number, isTF: boolean]> = {
-  SOX9: [373, 183, 24, true],
-  FOXL2: [126, 218, 19, true],
-  SRY: [242, 158, 18, true],
-  NR0B1: [339, 79, 14, true],
-  NR5A1: [66, 130, 14, true],
-  CBX2: [161, 75, 13, true],
-  UGR: [252, 39, 9, false],
-  DMRT1: [252, 278, 13, true],
-  WT1pKTS: [156, 150, 10, false],
-  DKK1: [300, 218, 9, false],
-  WNT4: [411, 29, 9, false],
-  GATA4: [93, 51, 10, true],
-  AMH: [497, 151, 10, false],
-  RSPO1: [24, 218, 9, false],
-  FGF9: [464, 79, 9, false],
-  CTNNB1: [80, 300, 8, false],
-  WT1mKTS: [27, 79, 7, false],
-  PGD2: [416, 305, 8, false],
-  DHH: [503, 243, 8, false],
-};
+"use client";
 
-const LINKS: Array<[source: string, target: string]> = [
-  ["FOXL2", "CTNNB1"], ["CBX2", "UGR"], ["SOX9", "DMRT1"], ["FOXL2", "WT1pKTS"],
-  ["SRY", "DMRT1"], ["NR0B1", "WNT4"], ["SOX9", "DKK1"], ["FOXL2", "NR5A1"],
-  ["GATA4", "WT1mKTS"], ["NR0B1", "AMH"], ["SRY", "DKK1"], ["NR5A1", "CBX2"],
-  ["NR5A1", "RSPO1"], ["NR5A1", "WT1pKTS"], ["FOXL2", "RSPO1"], ["SOX9", "PGD2"],
-  ["SOX9", "DHH"], ["SRY", "WT1pKTS"], ["DMRT1", "DKK1"], ["SOX9", "FGF9"],
-  ["SOX9", "SRY"], ["SOX9", "WNT4"], ["SOX9", "AMH"], ["NR0B1", "UGR"],
-  ["CBX2", "GATA4"], ["SRY", "UGR"], ["NR0B1", "FGF9"], ["FOXL2", "SRY"],
-  ["FOXL2", "SOX9"],
+import { useState } from "react";
+
+// Curated subgraph of public/samples/sample_ground_truth_network.csv.
+// Coordinates and arc offsets are editorial, independent of the analysis layout.
+const genes = {
+  UGR:    [37, 132, 8, 0, -17],
+  CBX2:   [110, 61, 11, -5, -21],
+  GATA4:  [50, 225, 10, -3, 29],
+  NR5A1:  [136, 268, 13, -4, 34],
+  SRY:    [174, 156, 28, 0, 0],
+  DKK1:   [222, 44, 9, 0, -19],
+  DMRT1:  [258, 290, 11, 0, 31],
+  SOX9:   [311, 161, 36, 0, 0],
+  PGD2:   [327, 54, 9, 0, -20],
+  FGF9:   [393, 97, 10, 2, -21],
+  DHH:    [338, 231, 8, 0, 25],
+  WNT4:   [487, 68, 18, 2, -29],
+  CTNNB1: [476, 172, 13, 40, 27],
+  FOXL2:  [441, 276, 19, 0, 38],
+  RSPO1:  [522, 111, 8, 11, 37],
+} satisfies Record<string, [number, number, number, number, number]>;
+
+type Gene = keyof typeof genes;
+type Link = [Gene, Gene, "+" | "-", number?];
+const links: Link[] = [
+  ["UGR", "CBX2", "+"], ["UGR", "GATA4", "+"], ["UGR", "NR5A1", "+", -22],
+  ["CBX2", "NR5A1", "+", 45], ["CBX2", "SRY", "+"], ["CBX2", "SOX9", "+", -37],
+  ["NR5A1", "GATA4", "+"], ["GATA4", "SRY", "+"], ["NR5A1", "SRY", "+"],
+  ["NR5A1", "SOX9", "+", -9], ["SRY", "DKK1", "+"], ["SRY", "DMRT1", "+"],
+  ["SRY", "SOX9", "+", -34], ["SOX9", "SRY", "+", -34],
+  ["SOX9", "DMRT1", "+"], ["SOX9", "DKK1", "+"], ["SOX9", "DHH", "+"],
+  ["SOX9", "PGD2", "+", -26], ["PGD2", "SOX9", "+", -26],
+  ["FGF9", "SOX9", "+", -17], ["SOX9", "FGF9", "+", -17],
+  ["WNT4", "RSPO1", "+"], ["WNT4", "CTNNB1", "+"], ["RSPO1", "CTNNB1", "+"],
+  ["CTNNB1", "FOXL2", "+"], ["WNT4", "FOXL2", "+"],
+  ["WNT4", "FGF9", "-"], ["SOX9", "CTNNB1", "-", -16], ["CTNNB1", "SOX9", "-", -16],
+  ["SOX9", "FOXL2", "-", -26], ["FOXL2", "SOX9", "-", -26],
+  ["FOXL2", "DMRT1", "-", -23], ["DMRT1", "FOXL2", "-", -23],
 ];
 
-// Place the labels in open space, clear of the edges at every scale.
-const LABELS: Record<string, [number, number]> = {
-  NR5A1: [58, 100], CBX2: [164, 45], NR0B1: [327, 47],
-  FOXL2: [137, 263], SRY: [213, 125], SOX9: [357, 237], DMRT1: [250, 318],
-};
+const ink = { "+": "#377398", "-": "#b0543c" };
+const ids = Object.keys(genes) as Gene[];
+
+function edgePath([source, target, , bend = 0]: Link) {
+  const [x, y, r] = genes[source], [u, v, s] = genes[target];
+  // Route the outer link around the two labels at the right edge.
+  if (source === "WNT4" && target === "FOXL2") return "M507 66 C599 70 587 261 465 274";
+  const length = Math.hypot(u - x, v - y);
+  const cx = (x + u) / 2 - bend * (v - y) / length;
+  const cy = (y + v) / 2 + bend * (u - x) / length;
+  const offset = (a: number, b: number, radius: number) => {
+    const t = radius / Math.hypot(cx - a, cy - b);
+    return `${(a + t * (cx - a)).toFixed(2)} ${(b + t * (cy - b)).toFixed(2)}`;
+  };
+  return `M${offset(x, y, r + 2)} Q${cx} ${cy} ${offset(u, v, s + 5)}`;
+}
+
+const paths = links.map(edgePath);
 
 export default function DemoNetworkPreview({ className }: { className?: string }) {
+  const [hovered, setHovered] = useState<Gene | null>(null);
+  const [focused, setFocused] = useState<Gene | null>(null);
+  const active = hovered ?? focused;
+  const related = (a: Gene, b: Gene) => a === active || b === active;
+  const neighbours = new Set(links.filter(([a, b]) => related(a, b)).flatMap(([a, b]) => [a, b]));
   return (
-    <svg viewBox="0 0 532 340" className={className} fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="tf" x2=".55" y2="1">
-          <stop stopColor="#389cd0" />
-          <stop offset="1" stopColor="#0a5b99" />
-        </linearGradient>
-        <linearGradient id="gene" x2=".55" y2="1">
-          <stop stopColor="#50d5be" />
-          <stop offset="1" stopColor="#0a9d97" />
-        </linearGradient>
-      </defs>
-      <g stroke="#84acbb" strokeWidth="1.6">
-        {LINKS.map(([source, target]) => {
-          const [x, y] = GENES[source];
-          const [tx, ty] = GENES[target];
-          const bend = source === "FOXL2" && target === "SOX9" ? 94 : 0;
+    <figure className={className} aria-label="Selected interactions from the demo reference network">
+      <svg viewBox="0 0 580 354" fill="none" className="block w-full" onPointerLeave={() => setHovered(null)}>
+        <defs>
+          <marker id="preview-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+            <path d="M0 0 7 3.5 0 7 1.6 3.5Z" fill={ink["+"]} />
+          </marker>
+          <marker id="preview-bar" markerWidth="7" markerHeight="8" refX="5" refY="4" orient="auto">
+            <path d="M5 0V8" stroke={ink["-"]} strokeWidth="1.8" />
+          </marker>
+          <linearGradient id="preview-blue" x2=".45" y2="1">
+            <stop stopColor="#277da9" /><stop offset="1" stopColor="#16426c" />
+          </linearGradient>
+          <linearGradient id="preview-green" x2=".45" y2="1">
+            <stop stopColor="#1fb2a1" /><stop offset="1" stopColor="#07766f" />
+          </linearGradient>
+        </defs>
+        {links.map(([a, b, sign], i) => (
+          <path key={a + b} d={paths[i]} stroke={ink[sign]} markerEnd={sign === "+" ? "url(#preview-arrow)" : "url(#preview-bar)"}
+            strokeWidth={related(a, b) ? 2.1 : 1.48} opacity={active ? related(a, b) ? 1 : 0.12 : 0.79}>
+            <title>{`${a} ${sign === "+" ? "activates" : "represses"} ${b}`}</title>
+          </path>
+        ))}
+        {ids.map((id, index) => {
+          const [x, y, r, dx, dy] = genes[id];
+          const hub = r > 20;
+          const teal = id === "WNT4" || links.some(([source, target]) => source === "WNT4" && target === id);
+          const color = teal ? "#09897f" : "#236a98";
           return (
-            <path key={source + target} d={`M${x} ${y} Q${(x + tx) / 2} ${(y + ty) / 2 + bend} ${tx} ${ty}`} />
+            <g key={id} transform={`translate(${x} ${y})`} opacity={active && !neighbours.has(id) ? .35 : 1}
+              onPointerEnter={() => setHovered(id)} onPointerLeave={() => setHovered(null)}
+              onFocus={() => setFocused(id)} onBlur={() => setFocused(null)}
+              onKeyDown={event => {
+                const delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+                if (!delta) return;
+                event.preventDefault();
+                setHovered(null);
+                const nodes = event.currentTarget.parentElement?.querySelectorAll<SVGGElement>("g[tabindex]");
+                nodes?.[(index + delta + ids.length) % ids.length].focus();
+              }}
+              tabIndex={id === (focused ?? "SOX9") ? 0 : -1} role="img" aria-label={`${id}, ${links.filter(([a]) => a === id).length} outgoing and ${links.filter(([, b]) => b === id).length} incoming links`}>
+              <circle r={r + 9} fill="transparent" />
+              {(r > 12 || id === active) && (
+                <circle r={r + (hub ? 10 : 6)} fill={color} fillOpacity=".075" stroke={color} strokeOpacity={id === active ? 1 : .28} />
+              )}
+              <circle r={r} fill={teal ? "url(#preview-green)" : "url(#preview-blue)"} stroke="#fff" strokeWidth="2.4" />
+              <text x={dx} y={dy || 6} fontSize={hub ? 18 : 16} fontWeight={hub || r > 12 ? 700 : 580} textAnchor="middle"
+                fill={hub ? "white" : "#193c53"} stroke={hub ? "none" : "#eff9fa"} strokeWidth="4" paintOrder="stroke">{id}</text>
+            </g>
           );
         })}
-      </g>
-      {Object.entries(GENES).map(([gene, [x, y, radius, isTF]]) => (
-        <g key={gene} transform={`translate(${x} ${y})`}>
-          {radius >= 13 && (
-            <circle r={radius * 1.48} fill="#0085b2" fillOpacity=".08" stroke="#0085b2" strokeOpacity=".2" />
-          )}
-          <circle r={radius} fill={isTF ? "url(#tf)" : "url(#gene)"} stroke="white" strokeWidth="2.5" />
-        </g>
-      ))}
-      <g fill="#244662" fontSize="16" fontWeight="600" textAnchor="middle" stroke="#f0f9fb" strokeWidth="4" paintOrder="stroke">
-        {Object.entries(LABELS).map(([gene, [x, y]]) => (
-          <text key={gene} x={x} y={y}>{gene}</text>
-        ))}
-      </g>
-    </svg>
+      </svg>
+      <figcaption className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs font-medium text-slate-600">
+        <span className="font-semibold text-ink">Demo network</span>
+        <span className="inline-flex items-center gap-1.5"><svg width="23" height="12" aria-hidden="true"><path d="M0 6H18" stroke={ink["+"]} strokeWidth="1.5"/><path d="M14 1L23 6L14 11Z" fill={ink["+"]}/></svg>Activation</span>
+        <span className="inline-flex items-center gap-1.5"><svg width="23" height="12" aria-hidden="true"><path d="M0 6H21M21 0V12" stroke={ink["-"]} strokeWidth="1.8"/></svg>Repression</span>
+      </figcaption>
+    </figure>
   );
 }

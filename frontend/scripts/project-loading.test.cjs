@@ -610,3 +610,93 @@ test('direct upload accepts one CSV or H5AD and recovers from invalid drops', as
   assert.deepEqual(selected, ['matrix.CSV', 'matrix.h5ad']);
   await act(async () => root.unmount());
 });
+
+test('homepage network uses the signed demo links and a single keyboard entry point', async () => {
+  const Preview = require('../app/_components/DemoNetworkPreview.tsx').default;
+  const reference = new Set(fs.readFileSync('public/samples/sample_ground_truth_network.csv', 'utf8').trim().split(/\r?\n/).slice(1));
+  let root;
+  await act(async () => { root = create(React.createElement(Preview)); });
+  try {
+    const edges = root.container.querySelectorAll('path[marker-end]');
+    assert.equal(edges.length, 33);
+    for (const edge of edges) {
+      const [source, action, target] = edge.querySelector('title').textContent.split(' ');
+      const positive = action === 'activates';
+      assert.ok(reference.has([source, target, positive ? '+' : '-'].join(',')), edge.textContent);
+      assert.equal(edge.getAttribute('marker-end'), positive ? 'url(#preview-arrow)' : 'url(#preview-bar)');
+    }
+    const nodes = root.container.querySelectorAll('g[tabindex]');
+    assert.equal(nodes.length, 15);
+    const start = root.container.querySelector('g[tabindex="0"]');
+    await act(async () => start.focus());
+    await act(async () => start.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' })));
+    assert.notEqual(document.activeElement, start);
+    assert.equal(root.container.querySelectorAll('g[tabindex="0"]').length, 1);
+    assert.equal(root.container.querySelector('g[tabindex="0"]'), document.activeElement);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test('distribution quartiles interpolate without changing the original observations', () => {
+  const { quartiles } = require('../app/projects/[projectId]/_lib/figureStatistics.ts');
+  const values = [4, 1, NaN, 2, 3];
+  assert.deepEqual(quartiles(values), { q1: 1.75, median: 2.5, q3: 3.25 });
+  assert.deepEqual(values, [4, 1, NaN, 2, 3]);
+  assert.deepEqual(quartiles([4]), { q1: 4, median: 4, q3: 4 });
+  assert.equal(quartiles([Infinity]), null);
+});
+
+test('paired field projections preserve angles and share bounds even for asymmetric data', () => {
+  const { fieldProjection } = require('../app/projects/[projectId]/_lib/figureStatistics.ts');
+  const groups = [[{x: 0, y: 0}], [{x: 14, y: 1}], [{x: -6, y: -2}]];
+  const left = fieldProjection(groups, 520, 304, 24);
+  const right = fieldProjection(groups.reverse(), 520, 304, 24);
+  assert.ok(Math.abs(left.mapX(1) - left.mapX(0) - (left.mapY(0) - left.mapY(1))) < 1e-9);
+  assert.equal(left.mapX(14), right.mapX(14));
+  assert.equal(left.mapY(1), right.mapY(1));
+  assert.equal(left.mapX(-6), 24);
+  assert.equal(right.mapX(14), 496);
+  assert.equal(fieldProjection([], 520, 304, 24).mapY(0), 152);
+});
+
+test('standalone SVG captions survive XML round trips without selection or hover artifacts', async () => {
+  const { downloadSvg } = require('../app/projects/[projectId]/_lib/downloads.ts');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 400 100');
+  svg.setAttribute('data-figure-caption', 'A & B · agreement < 1');
+  svg.innerHTML = '<g data-ui=""><text>Hover</text></g><text tabindex="0" fill="blue" data-export-fill="black">Score</text>';
+  const old = global.XMLSerializer;
+  global.XMLSerializer = window.XMLSerializer;
+  try {
+    let file;
+    downloadSvg(svg, 'fig.svg', blob => { file = blob; });
+    const parsed = new window.DOMParser().parseFromString(await file.text(), 'image/svg+xml');
+    assert.equal(parsed.querySelector('parsererror'), null);
+    assert.equal(parsed.querySelector('title').textContent, svg.dataset.figureCaption);
+    assert.equal(parsed.querySelector('svg svg text').getAttribute('fill'), 'black');
+    assert.equal(parsed.querySelector('[data-ui], [tabindex]'), null);
+    assert.ok(Number(parsed.documentElement.getAttribute('height')) > 100);
+    assert.ok(svg.querySelector('[data-ui]'));
+  } finally {
+    if (old === undefined) delete global.XMLSerializer;
+    else global.XMLSerializer = old;
+  }
+});
+
+test('benchmark plots include saved bootstrap observations and omit the track when absent', () => {
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { SummaryHeatmap } = require('../app/projects/[projectId]/_components/BenchmarkFigures.tsx');
+  const chart = bootstrap => {
+    const parent = document.createElement('div');
+    const rows = [{ id: 'Test', auprcRatio: 1, eprRatio: 1, auroc: 0.5, runtime: null, bootstrap }];
+    parent.innerHTML = renderToStaticMarkup(React.createElement(SummaryHeatmap, { rows, showSigned: false, showStability: false }));
+    return parent;
+  };
+  const runs = [1.1, 1.25, 1.6].map((auprc_ratio, i) => ({ run_id: 'run-' + i, auprc_ratio }));
+  const plot = chart({ runs, run_count: runs.length, minimum: 1.1, median: 1.25, maximum: 1.6 });
+  const marks = plot.querySelectorAll('circle title');
+  assert.deepEqual([...marks].map(mark => mark.textContent), runs.map(run => run.run_id + ' · ' + run.auprc_ratio.toFixed(3) + '×'));
+  assert.match(plot.textContent, /1\.25 \[1\.10–1\.60\]/);
+  assert.doesNotMatch(chart(null).textContent, /bootstrap range/i);
+});

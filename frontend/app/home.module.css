@@ -28,7 +28,7 @@
 }
 .preview {
   width: 100%;
-  max-width: 32rem;
+  max-width: 37rem;
   justify-self: center;
 }
 @media (min-width: 48rem) {
@@ -44,10 +44,11 @@
     mask-image: radial-gradient(ellipse 75% 32% at 50% 78%, black, transparent);
   }
   .intro { text-align: center; padding-bottom: 1.25rem; }
-  .preview { max-width: 22rem; }
+  .preview { max-width: 31rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .preview { animation: arrive 420ms ease-out; }
+  .preview :is(g, path, circle) { transition: opacity 130ms, stroke-opacity 130ms; }
   .resource:hover { transform: translateY(-2px); }
   @keyframes arrive {
     from { opacity: .45; transform: translateY(6px); }

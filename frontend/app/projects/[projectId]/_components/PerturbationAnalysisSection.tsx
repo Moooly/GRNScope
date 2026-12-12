@@ -18,7 +18,9 @@ import type {
   PerturbationRun,
   PerturbationState,
 } from "../_lib/types";
-import {
+import { fieldProjection } from "../_lib/figureStatistics";
+import { downloadSvg, downloadSvgPng } from "../_lib/downloads";
+import DownloadMenu, {
   DOWNLOAD_BUTTON_CLASS,
   DownloadIcon,
 } from "./DownloadMenu";
@@ -223,24 +225,26 @@ function buildComparisonFigureSvg({
     <path d="M 116 25 L 124 31 L 116 37" fill="none" stroke="#1b75a6" stroke-width="2"/>
     <text x="136" y="36">Average local shift</text>
   </g>${clusterLegend}
-  <text x="${leftX}" y="157" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700">${escapeXml(predictedTitle)}</text>
-  <text x="${rightX}" y="157" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700">${escapeXml(randomizedTitle)}</text>
-  <rect x="${leftX}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" rx="18" fill="#f7fbff" stroke="#e2e8f0" stroke-width="2"/>
-  <rect x="${rightX}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" rx="18" fill="#f7fbff" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="${leftX}" y="157" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700">A   ${escapeXml(predictedTitle)}</text>
+  <text x="${rightX}" y="157" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700">B   ${escapeXml(randomizedTitle)}</text>
+  <rect x="${leftX}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" fill="#fff" stroke="#c1ced7"/>
+  <rect x="${rightX}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" fill="#fff" stroke="#c1ced7"/>
   <svg x="${leftX}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" viewBox="${escapeXml(predictedViewBox)}" preserveAspectRatio="xMidYMid meet" overflow="hidden">${predictedContents}</svg>
   <svg x="${rightX}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" viewBox="${escapeXml(randomizedViewBox)}" preserveAspectRatio="xMidYMid meet" overflow="hidden">${randomizedContents}</svg>
   <line x1="40" y1="658" x2="1560" y2="658" stroke="#e2e8f0"/>
-  <text x="40" y="682" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="13">Current synchronized view · CellOracle density-smoothed grid field · Shared arrow scale</text>
+  <text x="40" y="682" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="13">CellOracle density-smoothed grid field · Shared arrow scale · Magnitudes below 3.5% of the pooled 85th percentile omitted</text>
 </svg>`;
 }
 
 function buildDevelopmentFigureSvg({
   panels,
   title,
+  summary,
   limit,
 }: {
   panels: Array<{ svg: SVGSVGElement; title: string }>;
   title: string;
+  summary: string;
   limit: number;
 }) {
   const panelWidth = panels.length === 1 ? 1080 : 740;
@@ -251,8 +255,8 @@ function buildDevelopmentFigureSvg({
     const viewBox = svg.getAttribute("viewBox") ?? "0 0 480 330";
     const x = panelXs[index];
     return `
-  <text x="${x}" y="111" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700">${escapeXml(title)}</text>
-  <rect x="${x}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" rx="18" fill="#f7fbff" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="${x}" y="111" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700">${panels.length > 1 ? (index === 0 ? "A   " : "B   ") : ""}${escapeXml(title)}</text>
+  <rect x="${x}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" fill="#fff" stroke="#c1ced7"/>
   <svg x="${x}" y="${panelY}" width="${panelWidth}" height="${panelHeight}" viewBox="${escapeXml(viewBox)}" preserveAspectRatio="xMidYMid meet" overflow="hidden">${cleanPlotSvgContents(svg)}</svg>`;
   }).join("");
 
@@ -260,9 +264,9 @@ function buildDevelopmentFigureSvg({
 <svg xmlns="http://www.w3.org/2000/svg" width="${FIGURE_WIDTH}" height="${FIGURE_HEIGHT}" viewBox="0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}" role="img" aria-label="Development impact comparison">
   <defs>
     <linearGradient id="development-alignment-scale" x1="0" x2="1">
-      <stop offset="0" stop-color="rgb(226,75,74)"/>
-      <stop offset="0.5" stop-color="rgb(226,232,240)"/>
-      <stop offset="1" stop-color="rgb(22,163,120)"/>
+      <stop offset="0" stop-color="${divergingScoreColor(-1, 1)}"/>
+      <stop offset="0.5" stop-color="${divergingScoreColor(0, 1)}"/>
+      <stop offset="1" stop-color="${divergingScoreColor(1, 1)}"/>
     </linearGradient>
   </defs>
   <rect width="${FIGURE_WIDTH}" height="${FIGURE_HEIGHT}" fill="#ffffff"/>
@@ -276,7 +280,7 @@ function buildDevelopmentFigureSvg({
     <text x="130" y="52" fill="#94a3b8" font-size="12" text-anchor="middle">0</text>
     <text x="260" y="52" fill="#94a3b8" font-size="12" text-anchor="end">${escapeXml(formatChange(limit))}</text>
   </g>${panelMarkup}
-  <text x="40" y="666" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="13">Color shows the inner product of perturbation and developmental flow.</text>
+  <text x="40" y="666" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="13">${escapeXml(summary)}</text>
 </svg>`;
 }
 
@@ -551,20 +555,15 @@ function VectorFieldPlot({
     viewportRef.current = viewport;
   }, [viewport]);
 
-  const allX = [...points.map((point) => point.x), ...vectors.map((vector) => vector.x)];
-  const allY = [...points.map((point) => point.y), ...vectors.map((vector) => vector.y)];
-  const minX = allX.length > 0 ? Math.min(...allX) : 0;
-  const maxX = allX.length > 0 ? Math.max(...allX) : 1;
-  const minY = allY.length > 0 ? Math.min(...allY) : 0;
-  const maxY = allY.length > 0 ? Math.max(...allY) : 1;
-  const xRange = Math.max(1e-9, maxX - minX);
-  const yRange = Math.max(1e-9, maxY - minY);
-  const plotWidth = PLOT_WIDTH - PLOT_PADDING * 2;
-  const plotHeight = PLOT_HEIGHT - PLOT_PADDING * 2;
-  const mapX = (value: number) => PLOT_PADDING + ((value - minX) / xRange) * plotWidth;
-  const mapY = (value: number) => PLOT_HEIGHT - PLOT_PADDING - ((value - minY) / yRange) * plotHeight;
-  const arrowScale = (Math.min(plotWidth, plotHeight) * 0.06) / referenceMagnitude;
-  const maxArrowLength = Math.min(plotWidth, plotHeight) * 0.085;
+  const { mapX, mapY } = useMemo(
+    () => fieldProjection([points, vectors, comparisonVectors], PLOT_WIDTH, PLOT_HEIGHT - 26, PLOT_PADDING),
+    [points, vectors, comparisonVectors],
+  );
+  const arrowKeyLength = 17;
+  const arrowScale = arrowKeyLength / referenceMagnitude;
+  const maxArrowLength = PLOT_PADDING;
+  const zoomFactor = viewport.width / PLOT_WIDTH;
+  const vectorColor = randomized ? "#526477" : "#166993";
   const activeVector = activeVectorIndex === null ? null : vectors[activeVectorIndex] ?? null;
   const comparisonVector = activeVectorIndex === null
     ? null
@@ -694,7 +693,7 @@ function VectorFieldPlot({
         <svg
           ref={setSvgElement}
           viewBox={`${viewport.x} ${viewport.y} ${viewport.width} ${viewport.height}`}
-          className={`h-auto w-full rounded-xl border border-slate-100 bg-canvas ${canPan ? isDragging ? "cursor-grabbing" : "cursor-grab" : ""}`}
+          className={`h-auto w-full border border-slate-200 bg-white ${canPan ? isDragging ? "cursor-grabbing" : "cursor-grab" : ""}`}
           role="img"
           aria-label={`${title}. Pinch to zoom. When zoomed in, drag with a mouse to pan.`}
           onPointerDown={handlePointerDown}
@@ -712,35 +711,37 @@ function VectorFieldPlot({
                 cy={mapY(point.y)}
                 r="1.25"
                 fill={fill}
-                fillOpacity={clusterColors ? 0.55 : 0.3}
+                fillOpacity={clusterColors ? 0.58 : 0.48}
               />
             );
           })}
           <FigureLayer>{vectors.map((vector, index) => {
             const magnitude = Math.hypot(vector.dx, vector.dy);
             const isActive = activeVectorIndex === index;
-            if (magnitude < referenceMagnitude * 0.035 && !isActive) return null;
+            const belowThreshold = magnitude < referenceMagnitude * 0.035;
+            if (belowThreshold && !isActive) return null;
             const startX = mapX(vector.x);
             const startY = mapY(vector.y);
             const scale = Math.min(arrowScale, maxArrowLength / Math.max(magnitude, 1e-9));
             const endX = startX + vector.dx * scale;
             const endY = startY - vector.dy * scale;
             const angle = Math.atan2(endY - startY, endX - startX);
-            const headSize = isActive ? 4.2 : 3.4;
+            const headSize = Math.min(isActive ? 4.2 : 3.4, magnitude * scale * 0.7);
             const leftX = endX - headSize * Math.cos(angle - Math.PI / 6);
             const leftY = endY - headSize * Math.sin(angle - Math.PI / 6);
             const rightX = endX - headSize * Math.cos(angle + Math.PI / 6);
             const rightY = endY - headSize * Math.sin(angle + Math.PI / 6);
-            const color = isActive ? "#0f172a" : randomized ? "#94a3b8" : "#1b75a6";
+            const color = isActive ? "#0f172a" : vectorColor;
             const strokeWidth = isActive ? 2.25 : 1.35;
             return (
               <g
                 key={`vector-${index}`}
-                opacity={isActive ? "1" : randomized ? "0.58" : "0.78"}
+                opacity={isActive ? "1" : "0.82"}
                 data-vector
+                data-export-ignore={belowThreshold || undefined}
                 data-plot-enter="arrow"
-                data-export-color={randomized ? "#94a3b8" : "#1b75a6"}
-                data-export-opacity={randomized ? "0.58" : "0.78"}
+                data-export-color={vectorColor}
+                data-export-opacity="0.82"
                 data-export-stroke-width="1.35"
               >
                 {isActive && (
@@ -772,6 +773,14 @@ function VectorFieldPlot({
               </g>
             );
           })}</FigureLayer>
+          <g transform={`translate(${viewport.x} ${viewport.y}) scale(${zoomFactor})`}
+            fontFamily="Arial, sans-serif" fontSize="11" fill="#354758" pointerEvents="none">
+            <rect y="304" width={PLOT_WIDTH} height="26" fill="white" fillOpacity=".94"/>
+            <path d="M10 304H510" stroke="#c9d5df" />
+            <text x="12" y="321">{points.length.toLocaleString()} cells · {vectors.length.toLocaleString()} grid sites</text>
+            <path d={`M268 317h${arrowKeyLength}m-4 -3 4 3 -4 3`} fill="none" stroke={vectorColor} strokeWidth="1.5"/>
+            <text x="291" y="321">{formatNumber(referenceMagnitude * zoomFactor)} shift · cap {formatNumber(maxArrowLength / arrowScale)}</text>
+          </g>
         </svg>
 
         {showTooltip && (
@@ -1565,8 +1574,8 @@ const DEV_ARROW_TARGET = 900;
 const DEV_CELL_TARGET = 2600; // cap on background cell dots for performance
 
 const DEV_NEUTRAL_RGB = [226, 232, 240] as const; // slate-200, the zero color
-const DEV_GREEN_RGB = [22, 163, 120] as const; // promotes
-const DEV_RED_RGB = [226, 75, 74] as const; // blocks
+const PROMOTES_RGB = [8, 125, 131] as const; // promotes
+const BLOCKS_RGB = [185, 71, 43] as const; // blocks
 
 function computeDevBounds(points: Array<XY>): DevBounds | null {
   if (points.length === 0) return null;
@@ -1676,9 +1685,7 @@ function subsampleCells<T extends XY>(points: Array<T>, max: number): Array<T> {
 }
 
 // Deterministic categorical palette for cluster coloring, assigned by sorted
-// cluster label so a cluster always keeps its color. Deliberately avoids
-// saturated red and green so cluster hues never rhyme with the promotes (green)
-// / blocks (red) diverging scale used on the perturbation-alignment map.
+// cluster label so a cluster always keeps its color. The score map uses a separate diverging scale.
 const CLUSTER_PALETTE = [
   "#4E79A7", "#F28E2B", "#B07AA1", "#76B7B2", "#EDC948", "#9C755F", "#5B8FB0", "#FFBE7D", "#D4A6C8", "#86BCB6",
   "#B6992D", "#79706E", "#D37295", "#8CD0E8", "#C7A5CE", "#BAB0AC", "#9D8CC7", "#E8A752", "#7FB0C4", "#B5926A",
@@ -1701,19 +1708,12 @@ function buildClusterColorMap(points: Array<CellPoint>): Map<string, string> | n
   return map;
 }
 
-// Continuous, zero-centred diverging color: red (blocks) -> neutral (~0) -> green
-// (promotes). `absLimit` is a robust symmetric limit so one outlier can't wash
-// out the scale. Alpha ramps with magnitude so near-zero tiles stay faint and let
-// the cell manifold show through.
+// Both legends use the same endpoints and interpolation as the grid.
 function divergingScoreColor(score: number, absLimit: number): string {
-  const t = clamp(score / absLimit, -1, 1);
-  const mag = Math.abs(t);
-  const target = t >= 0 ? DEV_GREEN_RGB : DEV_RED_RGB;
-  const r = Math.round(DEV_NEUTRAL_RGB[0] + (target[0] - DEV_NEUTRAL_RGB[0]) * mag);
-  const g = Math.round(DEV_NEUTRAL_RGB[1] + (target[1] - DEV_NEUTRAL_RGB[1]) * mag);
-  const b = Math.round(DEV_NEUTRAL_RGB[2] + (target[2] - DEV_NEUTRAL_RGB[2]) * mag);
-  const alpha = 0.22 + 0.7 * mag;
-  return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+  const fraction = Math.min(1, Math.abs(score / absLimit));
+  const target = score >= 0 ? PROMOTES_RGB : BLOCKS_RGB;
+  const rgb = DEV_NEUTRAL_RGB.map((channel, i) => Math.round(channel + (target[i] - channel) * fraction));
+  return `rgb(${rgb.join(",")})`;
 }
 
 function robustScoreLimit(grid: Array<ScorePoint>): number {
@@ -1749,6 +1749,7 @@ function renderScoreTiles(grid: Array<ScorePoint>, proj: DevProjector, absLimit:
       width={w}
       height={h}
       fill={divergingScoreColor(point.score, absLimit)}
+      fillOpacity={0.86}
       shapeRendering="crispEdges"
     />
   ));
@@ -1768,13 +1769,13 @@ function renderFlowArrows(vectors: Array<Arrow>, proj: DevProjector, onColor = f
   const stroke = onColor ? "#1e293b" : "#334155"; // slate-800 / slate-700
   const strokeWidth = 1.05;
   const opacity = onColor ? 0.85 : 0.8;
-  const headSize = 2.9;
   return drawn.map((vector, index) => {
     const magnitude = Math.hypot(vector.dx, vector.dy);
     if (magnitude < 1e-9) return null;
     const startX = proj.mapX(vector.x);
     const startY = proj.mapY(vector.y);
     const length = Math.min(magnitude * arrowScale, maxArrowLength);
+    const headSize = Math.min(2.9, length * 0.7);
     const unitX = vector.dx / magnitude;
     const unitY = -vector.dy / magnitude; // screen y is inverted vs data y
     const endX = startX + unitX * length;
@@ -1791,7 +1792,7 @@ function renderFlowArrows(vectors: Array<Arrow>, proj: DevProjector, onColor = f
   });
 }
 
-const DEV_SVG_CLASS = "h-auto w-full rounded-xl border border-slate-100 bg-canvas";
+const DEV_SVG_CLASS = "mx-auto block h-auto w-full border border-slate-200 bg-white";
 
 function InteractiveDevelopmentSvg({
   proj,
@@ -1917,6 +1918,7 @@ function InteractiveDevelopmentSvg({
     <svg
       ref={setSvgElement}
       viewBox={`${viewport.x * proj.vbW} ${viewport.y * proj.vbH} ${viewport.width * proj.vbW} ${viewport.height * proj.vbH}`}
+      style={{ maxWidth: `calc(clamp(410px, 66svh, 820px) * ${proj.vbW / proj.vbH})` }}
       className={`${DEV_SVG_CLASS} ${canPan ? isDragging ? "cursor-grabbing" : "cursor-grab" : ""}`}
       role="img"
       aria-label={`${label}. Pinch to zoom. When zoomed in, drag with a mouse to pan.`}
@@ -2047,7 +2049,7 @@ function DirectionalityColorBar({ limit }: { limit: number }) {
         className="h-2 w-44 rounded-full"
         style={{
           background:
-            "linear-gradient(to right, rgba(226,75,74,0.92), rgb(226,232,240) 50%, rgba(22,163,120,0.92))",
+            `linear-gradient(to right, ${divergingScoreColor(-1, 1)}, ${divergingScoreColor(0, 1)} 50%, ${divergingScoreColor(1, 1)})`,
         }}
       />
       <div className="flex w-44 items-center justify-between text-xs font-medium text-slate-500">
@@ -2138,6 +2140,14 @@ function DevelopmentImpactPanel({
   // Robust, symmetric color limit so one extreme grid point can't wash out the scale.
   const absLimit = useMemo(() => robustScoreLimit(result.inner_product_grid ?? []), [result.inner_product_grid]);
 
+  const gridSummary = useMemo(() => {
+    const grid = result.inner_product_grid ?? [];
+    if (!grid.length) return "";
+    const negative = grid.filter(point => point.score < 0).length;
+    const positive = grid.filter(point => point.score > 0).length;
+    return `${grid.length} grid sites · ${negative} negative · ${grid.length - negative - positive} zero · ${positive} positive · Inner product scale capped at the 98th percentile of absolute scores`;
+  }, [result.inner_product_grid]);
+
   // One bounding box + projector shared by every panel. Frame to the analyzed
   // region (the gradient grid + arrow fields), NOT the full embedding: the
   // embedding's sparse stragglers otherwise pad the plot with empty space. Cells
@@ -2203,6 +2213,7 @@ function DevelopmentImpactPanel({
         panels,
         title: `${formatPerturbation(result.gene, result.perturbation_value)} · Development impact`,
         limit: absLimit,
+        summary: gridSummary,
       });
       const perturbationLabel = result.perturbation_value === 0
         ? "knockout"
@@ -2398,6 +2409,7 @@ function DevelopmentImpactPanel({
       </div>
 
       {renderDevelopmentMaps("main")}
+      {gridSummary && <p className="mt-2 text-xs leading-5 tabular-nums text-slate-600">{gridSummary}</p>}
     </div>
     {isExpanded && (
       <div
@@ -2452,6 +2464,10 @@ function DevelopmentImpactPanel({
             </div>
           </div>
           {renderDevelopmentMaps("expanded")}
+          {gridSummary && <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs tabular-nums text-slate-600">{gridSummary}</p>
+            <DirectionalityColorBar limit={absLimit} />
+          </div>}
         </div>
       </div>
     )}
@@ -2477,12 +2493,15 @@ function describeGeneExpressionResponse(distribution: GeneExpressionDistribution
 }
 
 function GeneExpressionDistributionInspector({
+  intervention,
   gene,
   distribution,
 }: {
   gene: string;
+  intervention: string;
   distribution: GeneExpressionDistribution | null;
 }) {
+  const chart = useRef<SVGSVGElement>(null);
   if (!distribution) {
     return (
       <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4">
@@ -2500,6 +2519,15 @@ function GeneExpressionDistributionInspector({
   );
   const histogramMinimum = distribution.histogram[0]?.start ?? 0;
   const histogramMaximum = distribution.histogram.at(-1)?.end ?? 0;
+  const span = histogramMaximum - histogramMinimum;
+  const x = (v: number) => 62 + (span > 0 ? (v - histogramMinimum) / span : 0.5) * 478;
+  const y = (n: number) => 182 - 136 * n / maxBinCount;
+  const series = [
+    { name: "Baseline", color: "#236391", mean: distribution.baseline_mean, key: "baseline_count" },
+    { name: "Simulated", color: "#b65b23", mean: distribution.simulated_mean, key: "simulated_count" },
+  ] as const;
+  const filename = `${gene.replace(/[^a-z0-9._-]/gi, "_")}-expression`;
+  const caption = `${gene} expression · ${intervention} · ${distribution.scope_label || distribution.scope_type} · ${distribution.cell_count} modeled cells`;
   const increasedPercent = Math.round(distribution.increased_cell_fraction * 100);
   const decreasedPercent = Math.round(distribution.decreased_cell_fraction * 100);
 
@@ -2518,54 +2546,62 @@ function GeneExpressionDistributionInspector({
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_15rem] lg:items-end">
-        <div>
-          <div
-            className="flex h-24 items-end gap-1 rounded-lg border border-slate-200 bg-white px-3 pt-3"
-            role="img"
-            aria-label={`Baseline and simulated CellOracle expression distributions for ${gene}`}
-          >
-            {distribution.histogram.map((bin, index) => (
-              <span
-                key={`${bin.start}-${index}`}
-                className="flex h-full min-w-0 flex-1 items-end justify-center gap-px"
-                title={`${formatNumber(bin.start)}–${formatNumber(bin.end)}: baseline ${bin.baseline_count}, simulated ${bin.simulated_count}`}
-              >
-                <span
-                  className="w-[42%] rounded-t-sm bg-slate-300"
-                  style={{
-                    height: bin.baseline_count
-                      ? `${Math.max(2, (bin.baseline_count / maxBinCount) * 78)}px`
-                      : 0,
-                  }}
-                  aria-hidden="true"
-                />
-                <span
-                  className="w-[42%] rounded-t-sm bg-brand"
-                  style={{
-                    height: bin.simulated_count
-                      ? `${Math.max(2, (bin.simulated_count / maxBinCount) * 78)}px`
-                      : 0,
-                  }}
-                  aria-hidden="true"
-                />
-              </span>
-            ))}
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{formatNumber(histogramMinimum)}</span>
-            <span>CellOracle expression</span>
-            <span>{formatNumber(histogramMaximum)}</span>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600" aria-label="Distribution legend">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-slate-300" aria-hidden="true" />
-              Baseline
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-brand" aria-hidden="true" />
-              Simulated
-            </span>
-          </div>
+        <div className="min-w-0">
+          {distribution.histogram.length > 0 ? (
+            <>
+              <div className="overflow-x-auto bg-white">
+                <svg ref={chart} role="img" aria-label={caption} data-figure-caption={caption}
+                  viewBox="0 0 580 232" className="mx-auto block w-full min-w-[430px] max-w-[740px]"
+                  fontFamily="Arial, sans-serif" fill="#293b49" fontSize="12">
+                  {series.map(({ color, name, mean }, i) => (
+                    <g key={name} transform={`translate(${62 + i * 190} 17)`}>
+                      <rect y="-9" width="10" height="10" fill={color}/>
+                      <text x="15">{name} (μ = {formatNumber(mean)})</text>
+                    </g>
+                  ))}
+                  <path d="M452 13H475" stroke="#354554" strokeWidth="1.5" strokeDasharray="4 3"/>
+                  <text x="482" y="17">Mean</text>
+                  <text transform="translate(14 114) rotate(-90)" textAnchor="middle">Cells</text>
+                  {Array.from(new Set([0, .25, .5, .75, 1].map(t => Math.round(maxBinCount * t)))).map(n => (
+                    <g key={n}>
+                      <path d={`M58 ${y(n)}H540`} stroke={n === 0 ? "#415362" : "#dbe2e8"}/>
+                      <text x="54" y={y(n) + 4} textAnchor="end">{n}</text>
+                    </g>
+                  ))}
+                  {(span > 0 ? [0, .25, .5, .75, 1] : [0]).map(t => {
+                    const value = histogramMinimum + t * span;
+                    return <g key={t} transform={`translate(${x(value)} 182)`}>
+                      <path d="M0 0v5" stroke="#415362"/>
+                      <text y="19" textAnchor="middle">{formatNumber(value)}</text>
+                    </g>;
+                  })}
+                  <text x="301" y="224" textAnchor="middle">CellOracle expression</text>
+                  {distribution.histogram.map((bin, i) => {
+                    const width = span > 0 ? x(bin.end) - x(bin.start) : 36;
+                    const start = (x(bin.start) + x(bin.end) - width) / 2;
+                    return <g key={i}>
+                      <title>{formatNumber(bin.start)}–{formatNumber(bin.end)} · baseline {bin.baseline_count} · simulated {bin.simulated_count}</title>
+                      {series.map(({ key, color }, j) => (
+                        <rect key={key} x={start + width * (.05 + .46 * j)} y={y(bin[key])}
+                          width={width * .43} height={182 - y(bin[key])} fill={color}/>
+                      ))}
+                    </g>;
+                  })}
+                  {series.map(({ name, mean, color }, i) => (
+                    <path key={name} d={`M${x(mean)} 36V182`} stroke={color} strokeWidth="2" strokeDasharray="4 4" strokeDashoffset={i * 4}>
+                      <title>{name} mean {formatNumber(mean)}</title>
+                    </path>
+                  ))}
+                </svg>
+              </div>
+              <div className="mt-1 flex justify-end">
+                <DownloadMenu variant="quiet" ariaLabel={`Export ${gene} expression distribution`} items={[
+                  { label: "Expression distribution", format: "SVG", onSelect: () => { if (chart.current) downloadSvg(chart.current, filename + ".svg"); } },
+                  { label: "Expression distribution", format: "PNG", onSelect: () => { if (chart.current) return downloadSvgPng(chart.current, filename + ".png"); } },
+                ]}/>
+              </div>
+            </>
+          ) : <p className="text-xs text-slate-600">No histogram saved for this run.</p>}
         </div>
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-200 pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
@@ -2786,7 +2822,7 @@ function CellFateHelpModal({
               Current PS: <strong>{perturbationScore === null ? "Unavailable" : formatNumber(perturbationScore)}</strong>
               {" · "}Directional paired-Wilcoxon p-value:{" "}
               <strong>{perturbationScorePValue === null ? "Unavailable" : formatPValue(perturbationScorePValue)}</strong>.
-              Green and red map colors show the local score. Their symmetric display range
+              Teal and rust map colors show the local score. Their symmetric display range
               is capped at the 98th percentile of absolute scores so an outlier cannot wash
               out the map; this changes only the colors, not PS or its p-value.
             </p>
@@ -2977,14 +3013,7 @@ function ResultSummary({
       .slice(0, 15);
   const increaseGenes = rankedChangedGenes.filter((row) => row.mean_change > 0).slice(0, 5);
   const decreaseGenes = rankedChangedGenes.filter((row) => row.mean_change < 0).slice(0, 5);
-  const maxIncreaseMagnitude = Math.max(
-    ...increaseGenes.map((row) => row.mean_absolute_change),
-    DISPLAY_CHANGE_EPSILON
-  );
-  const maxDecreaseMagnitude = Math.max(
-    ...decreaseGenes.map((row) => row.mean_absolute_change),
-    DISPLAY_CHANGE_EPSILON
-  );
+  const maxChange = Math.max(DISPLAY_CHANGE_EPSILON, ...[...increaseGenes, ...decreaseGenes].map(row => Math.abs(row.mean_change)));
   const expressionDistributions = useMemo(() => {
     const byGene = new Map<string, GeneExpressionDistribution>();
     for (const distribution of result.gene_expression_distributions ?? []) {
@@ -3127,7 +3156,7 @@ function ResultSummary({
               Predicted gene changes{isClusterScope ? ` · ${resultScope}` : ""}
             </h3>
             <p className="mt-1 text-xs leading-5 text-slate-500">
-              Genes with the largest predicted increase and decrease.
+              Bar length shows the absolute mean change on a shared scale.
             </p>
           </div>
           <div ref={downloadMenuRef} className="relative shrink-0">
@@ -3177,15 +3206,15 @@ function ResultSummary({
                 {increaseGenes.length > 0 ? (
                   increaseGenes.map((row) => (
                     <div key={row.gene} className="flex items-center gap-3 py-1.5 text-sm">
-                      <span className="w-24 shrink-0 truncate font-bold text-slate-950">{row.gene}</span>
-                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                      <span className="w-1/4 max-w-24 shrink-0 truncate font-bold text-slate-950" title={row.gene}>{row.gene}</span>
+                      <span className="h-2 flex-1 overflow-hidden bg-slate-100">
                         <span
                           data-plot-enter="right"
-                          className="block h-full rounded-full bg-emerald-600"
-                          style={{ width: `${Math.max(4, (row.mean_absolute_change / maxIncreaseMagnitude) * 100)}%` }}
+                          className="block h-full bg-emerald-600"
+                          style={{ width: `${(Math.abs(row.mean_change) / maxChange) * 100}%` }}
                         />
                       </span>
-                      <span className="shrink-0 font-bold tabular-nums text-emerald-700">
+                      <span className="w-20 shrink-0 text-right font-bold tabular-nums text-emerald-700">
                         {formatChange(row.mean_change)}
                       </span>
                     </div>
@@ -3201,15 +3230,15 @@ function ResultSummary({
                 {decreaseGenes.length > 0 ? (
                   decreaseGenes.map((row) => (
                     <div key={row.gene} className="flex items-center gap-3 py-1.5 text-sm">
-                      <span className="w-24 shrink-0 truncate font-bold text-slate-950">{row.gene}</span>
-                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                      <span className="w-1/4 max-w-24 shrink-0 truncate font-bold text-slate-950" title={row.gene}>{row.gene}</span>
+                      <span className="h-2 flex-1 overflow-hidden bg-slate-100">
                         <span
                           data-plot-enter="right"
-                          className="block h-full rounded-full bg-rose-500"
-                          style={{ width: `${Math.max(4, (row.mean_absolute_change / maxDecreaseMagnitude) * 100)}%` }}
+                          className="block h-full bg-rose-500"
+                          style={{ width: `${(Math.abs(row.mean_change) / maxChange) * 100}%` }}
                         />
                       </span>
-                      <span className="shrink-0 font-bold tabular-nums text-rose-600">
+                      <span className="w-20 shrink-0 text-right font-bold tabular-nums text-rose-600">
                         {formatNumber(row.mean_change)}
                       </span>
                     </div>
@@ -3284,6 +3313,7 @@ function ResultSummary({
                       <tr id={inspectorId} className="border-b border-slate-200">
                         <td colSpan={4} className="bg-white px-3 py-3">
                           <GeneExpressionDistributionInspector
+                            intervention={formatPerturbation(result.gene, result.perturbation_value)}
                             gene={row.gene}
                             distribution={distribution}
                           />
@@ -4037,7 +4067,7 @@ function PerturbationAnalysisSection({
                     <span
                       key={`${bin.start}-${index}`}
                       className={`min-w-0 flex-1 rounded-t-sm ${targetExceedsSafeLimit ? "bg-rose-300" : targetAboveObservedRange ? "bg-amber-300" : "bg-sky-200"}`}
-                      style={{ height: `${Math.max(2, (bin.count / maxHistogramCount) * 20)}px` }}
+                      style={{ height: `${(bin.count / maxHistogramCount) * 20}px` }}
                     />
                   ))}
                 </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { FIG_RDBU as DIVERGING, interpolateRamp as ramp, rampText, type Rgb } from "./figureTheme";
 import { FigureSvg } from "./FigureReveal";
 import ScrollX from "./ScrollX";
 
@@ -16,26 +17,15 @@ import { useContainerWidth as useWidth } from "./InsightPrimitives";
 const FONT = "Arial, Helvetica, sans-serif";
 const INK = "#1a1a1a";
 const MUTED = "#6b7580";
-const FAINT = "#9aa3ab";
+const FAINT = "#687785";
 const BELOW = "#d5d9dd";
 const CONSENSUS = "#0072b2";
 const WARN = "#d55e00";
 
-type Rgb = [number, number, number];
 const BLUES: Rgb[] = [[198, 219, 239], [107, 174, 214], [33, 113, 181], [8, 48, 107]];
 const ORANGES: Rgb[] = [[253, 208, 162], [253, 141, 60], [217, 72, 1], [127, 39, 4]];
 const GREENS: Rgb[] = [[199, 233, 192], [116, 196, 118], [35, 139, 69], [0, 68, 27]];
 const PURPLES: Rgb[] = [[218, 218, 235], [158, 154, 200], [106, 81, 163], [63, 0, 125]];
-const DIVERGING: Rgb[] = [[33, 102, 172], [103, 169, 207], [209, 229, 240], [247, 247, 247], [253, 219, 199], [239, 138, 98], [178, 24, 43]];
-
-function ramp(stops: Rgb[], value: number) {
-  const x = Math.max(0, Math.min(1, value)) * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(x));
-  const f = x - i;
-  const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
-  return `rgb(${c[0]},${c[1]},${c[2]})`;
-}
-
 export type CurvePoint = { x: number; y: number };
 
 export type FigureRow = {
@@ -152,13 +142,13 @@ export function SummaryHeatmap({
   const ciTextX = forestX + forestW + 14;
   const pX = ciTextX + 112;
   const W = showStats ? pX + 50 : x + 8;
-  const axisH = showStats ? 34 : 0;
+  const axisH = (showStats ? 34 : 0) + 26;
   const H = top + display.length * rowH + consensusGap + 12 + axisH;
   const rowY = (index: number) => top + index * rowH + (consensus && index === display.length - 1 ? consensusGap : 0);
 
   return (
     <ScrollX measure={measure} label="Benchmark summary figure" stickyWidth={nameW + 4}>
-    <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label="Benchmark summary heatmap">
+    <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block", marginInline: "auto" }} fontFamily={FONT} role="img" data-figure-caption={`Performance against the reference network · ${methods.length} methods${consensus ? " and consensus" : ""}`} aria-label="Benchmark summary heatmap">
       <rect width={W} height={H} fill="#ffffff" />
       {display.map((row, index) =>
         index % 2 === 0 && !row.consensus ? <rect key={row.id} x={0} y={rowY(index)} width={W} height={rowH} fill="#f6f8fa" /> : null,
@@ -169,6 +159,10 @@ export function SummaryHeatmap({
           <rect x={0} y={rowY(display.length - 1)} width={W} height={rowH} fill="#eaf3f9" />
         </>
       ) : null}
+      <text x="8" y={H - 6} fontSize="11" fill={MUTED}>
+        Mean rank across accuracy metrics · Grey indicates scores at or below chance
+        {showStats && " · Bootstrap AUPRC ratio · Individual fits, median and range"}
+      </text>
       <text x={nameW + 8} y={top - 10} fontSize="11" fill={MUTED}>Overall rank</text>
       {colGroups.map((group) => (
         <g key={group.label}>
@@ -299,6 +293,12 @@ export function SummaryHeatmap({
                     <line x1={fx(lo)} x2={fx(lo)} y1={y - 4} y2={y + 4} stroke={color} strokeWidth="1.6" />
                     <line x1={fx(hi)} x2={fx(hi)} y1={y - 4} y2={y + 4} stroke={color} strokeWidth="1.6" />
                   </> : null}
+                  {b.runs?.map((run, i) => (
+                    <circle key={run.run_id} cx={fx(run.auprc_ratio)} cy={y + (i % 2 ? 1 : -1) * (7 + i % 4)}
+                      r="2.3" fill="#397ca5" fillOpacity=".78" stroke="white" strokeWidth=".5">
+                      <title>{`${run.run_id} · ${run.auprc_ratio.toFixed(3)}×`}</title>
+                    </circle>
+                  ))}
                   <rect x={fx(mid) - 4.5} y={y - 4.5} width={9} height={9} fill={color} />
                   <text x={ciTextX + 50} y={y + 4} fontSize="11" textAnchor="middle" fill={INK}>
                     {b.run_count > 1 ? `${mid.toFixed(2)} [${lo.toFixed(2)}–${hi.toFixed(2)}]` : `${mid.toFixed(2)} [one run]`}
@@ -343,22 +343,44 @@ export function CurveSmallMultiples({
   const pw = (available - gapX * (cols - 1)) / cols;
   const ph = Math.min(170, pw * 0.72);
   const gapY = 54;
-  const top = 26;
+  const top = 55;
   const rowsCount = Math.ceil(display.length / cols);
   const W = left + cols * pw + (cols - 1) * gapX + 10;
   const H = top + rowsCount * (ph + gapY) + 18;
-  const yMax = kind === "pr" ? Math.min(1, Math.max(0.5, Math.ceil(Math.max(...display.flatMap((row) => row.pr.slice(1).map((p) => p.y))) * 10) / 10)) : 1;
-  const series = (row: FigureRow) => (kind === "pr" ? row.pr.slice(1) : row.roc);
+  let yMax = 1;
+  if (kind === "pr") {
+    let peak = Math.max(0.5, randomBaseline);
+    for (const { pr } of display) {
+      for (let i = 1; i < pr.length; i++) peak = Math.max(peak, pr[i].y);
+    }
+    yMax = Math.min(1, Math.ceil(peak * 10) / 10);
+  }
+  // All panels share scales. Construct each path once in local coordinates.
+  const traces = display.map(row => {
+    const points = kind === "pr" ? row.pr.slice(1) : row.roc;
+    const path = points.map((p, i) => `${i ? "L" : "M"}${(p.x * pw).toFixed(2)} ${(ph - Math.min(yMax, p.y) / yMax * ph).toFixed(2)}`).join("");
+    return { points, path };
+  });
   return (
     <ScrollX measure={measure} label="Benchmark curves">
-      <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={kind === "pr" ? "Precision–recall curve for each method" : "ROC curve for each method"}>
+      <FigureSvg ref={svgRef} data-figure-caption={kind === "pr" ? "Precision–recall curves · Ranked by AUPRC ratio" : "Receiver operating characteristic curves · Ranked by AUROC"} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={kind === "pr" ? "Precision–recall curve for each method" : "ROC curve for each method"}>
         <rect width={W} height={H} fill="#ffffff" />
+        <g transform={`translate(${left} 10)`} fill={INK} fontSize="11">
+          <path d="M0 0h26" stroke={INK} strokeWidth="2" />
+          <text x="33" y="4">Focal method</text>
+          <path d="M125 0h26" stroke="#b8c5cf" strokeWidth="1.6" />
+          <text x="158" y="4">Other methods</text>
+          <path d="M258 0h26" stroke={WARN} strokeWidth="1.4" strokeDasharray="4 3" />
+          <text x="291" y="4">{kind === "pr" ? `Random precision = ${randomBaseline.toFixed(3)}` : "Random classifier"}</text>
+          {consensus && <><path d="M464 0h26" stroke={CONSENSUS} strokeWidth="2" /><text x="497" y="4">Consensus</text></>}
+        </g>
         {display.map((row, index) => {
           const ox = left + (index % cols) * (pw + gapX);
           const oy = top + Math.floor(index / cols) * (ph + gapY);
           const sx = (v: number) => ox + v * pw;
           const sy = (v: number) => oy + ph - (Math.min(yMax, v) / yMax) * ph;
-          const path = (points: CurvePoint[]) => points.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)} ${sy(p.y).toFixed(1)}`).join("");
+          const { path, points } = traces[index];
+          const color = row.consensus ? CONSENSUS : INK;
           const metric = kind === "pr" ? `AUPRC ratio ${row.auprcRatio.toFixed(2)}` : `AUROC ${row.auroc.toFixed(3)}`;
           return (
             <g key={row.id}>
@@ -377,24 +399,19 @@ export function CurveSmallMultiples({
                   <text x={sx(v)} y={oy + ph + 14} fontSize="10" textAnchor="middle" fill={INK}>{v}</text>
                 </g>
               ))}
-              {kind === "pr" ? (
-                <line x1={ox} x2={ox + pw} y1={sy(randomBaseline)} y2={sy(randomBaseline)} stroke={FAINT} strokeDasharray="4 3" />
-              ) : (
-                <line x1={sx(0)} y1={sy(0)} x2={sx(1)} y2={sy(1)} stroke={FAINT} strokeDasharray="4 3" />
-              )}
-              <g data-plot-enter="fade">
-                {display.filter((other) => other.id !== row.id).map((other) => (
-                  <path key={other.id} d={path(series(other))} fill="none" stroke="#e1e5e9" strokeWidth="1" />
-                ))}
+              <g transform={`translate(${ox} ${oy})`}>
+                <path d={`M0 ${ph / 2}H${pw}M${pw / 2} 0V${ph}`} fill="none" stroke="#e1e6eb" strokeDasharray="2 3" />
+                <g data-plot-enter="fade">
+                  {traces.map((trace, i) => i !== index && (
+                    <path key={display[i].id} d={trace.path} fill="none" stroke="#bac8d4" strokeOpacity=".65" strokeWidth=".85" />
+                  ))}
+                </g>
+                {points.length >= 2 && (
+                  <path d={`${path}L${points.at(-1)!.x * pw} ${ph}L${points[0].x * pw} ${ph}Z`} fill={CONSENSUS} fillOpacity=".1" />
+                )}
+                <path d={kind === "pr" ? `M0 ${sy(randomBaseline) - oy}H${pw}` : `M0 ${ph}L${pw} 0`} stroke={WARN} strokeWidth="1.2" strokeDasharray="4 3" fill="none" />
+                <path data-plot-enter="sweep" d={path} fill="none" stroke={color} strokeWidth="1.75" strokeLinejoin="round" />
               </g>
-              {series(row).length >= 2 ? (
-                <path
-                  d={`${path(series(row))}L${sx(series(row)[series(row).length - 1].x).toFixed(1)} ${(oy + ph).toFixed(1)}L${sx(series(row)[0].x).toFixed(1)} ${(oy + ph).toFixed(1)}Z`}
-                  fill={row.consensus ? CONSENSUS : INK}
-                  fillOpacity="0.06"
-                />
-              ) : null}
-              <path data-plot-enter="sweep" d={path(series(row))} fill="none" stroke={row.consensus ? CONSENSUS : INK} strokeWidth="1.8" />
             </g>
           );
         })}
@@ -423,29 +440,31 @@ function formatSeconds(seconds: number) {
 
 export type MotifRow = { id: string; ratios: [number | null, number | null, number | null] };
 
-export function MotifHeatmap({ rows, svgRef }: { rows: MotifRow[]; svgRef?: Ref<SVGSVGElement> }) {
+export function MotifHeatmap({ rows, reference, svgRef }: { rows: MotifRow[]; reference: number[]; svgRef?: Ref<SVGSVGElement> }) {
   const cols = [
     ["Feedback loops", "A→B→C→A"],
     ["Feed-forward loops", "A→B, A→C, B→C"],
     ["Mutual interactions", "A↔B"],
   ];
   const nameW = Math.min(170, 24 + Math.max(...rows.map((row) => row.id.length)) * 7.4);
-  const cw = 124;
+  const [boxWidth, measure] = useWidth();
+  const cw = Math.min(132, Math.max(112, Math.floor(((boxWidth || 600) - nameW - 92) / cols.length)));
   const rh = 28;
   // 68 leaves room for a two-row legend in the stacked bars beside it, so the rows line up.
   const top = 68;
-  const keyX = nameW + 8 + cols.length * cw + 26;
-  const W = keyX + 80;
+  const keyX = nameW + 8 + cols.length * cw + 14;
+  const W = keyX + 70;
   const H = Math.max(top + rows.length * rh + 12, top + 190);
-  const color = (v: number) => ramp(DIVERGING, (Math.log2(Math.max(v, 1 / 8)) + 3) / 6);
+  const tone = (v: number) => (Math.log2(Math.max(v, 1 / 8)) + 3) / 6;
   return (
-    <ScrollX label="Network motif figure" stickyWidth={nameW + 4}>
-    <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label="Motif counts relative to the reference">
+    <ScrollX measure={measure} label="Network motif figure" stickyWidth={nameW + 4}>
+    <FigureSvg ref={svgRef} data-figure-caption="Motif ratios · Observed count divided by reference count · Log₂ colour scale" viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block", marginInline: "auto" }} fontFamily={FONT} role="img" aria-label="Motif counts relative to the reference">
       <rect width={W} height={H} fill="#ffffff" />
       {cols.map(([title, sub], i) => (
         <g key={title}>
-          <text x={nameW + 8 + i * cw + cw / 2} y={36} fontSize="12" fontWeight="700" textAnchor="middle" fill={INK}>{title}</text>
-          <text x={nameW + 8 + i * cw + cw / 2} y={52} fontSize="10.5" textAnchor="middle" fill={MUTED}>{sub}</text>
+          <text x={nameW + 8 + i * cw + cw / 2} y={16} fontSize={cw < 120 ? 11 : 12} fontWeight="700" textAnchor="middle" fill={INK}>{title}</text>
+          <text x={nameW + 8 + i * cw + cw / 2} y={33} fontSize="11" textAnchor="middle" fill={MUTED}>{sub}</text>
+          <text x={nameW + 8 + i * cw + cw / 2} y="54" fontSize="11.5" textAnchor="middle" fill={INK}>Ref. n = {reference[i]}</text>
         </g>
       ))}
       <g data-plot-enter="fade">
@@ -464,12 +483,12 @@ export function MotifHeatmap({ rows, svgRef }: { rows: MotifRow[]; svgRef?: Ref<
                     </g>
                   );
                 }
-                const strong = Math.abs(Math.log2(Math.max(value, 1 / 8))) > 1.6;
+                const t = tone(value);
                 return (
                   <g key={i}>
                     <title>{`${row.id} · ${cols[i][0]}: ${value.toFixed(3)}× the reference`}</title>
-                    <rect x={x} y={y} width={cw} height={rh} fill={color(value)} stroke="#ffffff" strokeWidth="1.5" />
-                    <text x={x + cw / 2} y={y + rh / 2 + 4} fontSize="11.5" textAnchor="middle" fill={strong ? "#ffffff" : INK}>
+                    <rect x={x} y={y} width={cw} height={rh} fill={ramp(DIVERGING, t)} stroke="#ffffff" strokeWidth="1.5" />
+                    <text x={x + cw / 2} y={y + rh / 2 + 4} fontSize="11.5" textAnchor="middle" fill={rampText(DIVERGING, t)}>
                       {value === 0 ? "0" : `${value.toFixed(2)}×`}
                     </text>
                   </g>
@@ -482,8 +501,9 @@ export function MotifHeatmap({ rows, svgRef }: { rows: MotifRow[]; svgRef?: Ref<
       {Array.from({ length: 60 }, (_, i) => (
         <rect key={i} x={keyX} y={top + 150 - ((i + 1) * 150) / 60} width="12" height={150 / 60 + 0.4} fill={ramp(DIVERGING, i / 59)} />
       ))}
-      <text x={keyX + 18} y={top + 4} fontSize="11" fill={INK}>8×</text>
+      <text x={keyX + 18} y={top + 4} fontSize="11" fill={INK}>≥8×</text>
       <text x={keyX + 18} y={top + 79} fontSize="11" fill={INK}>1×</text>
+      {[4, 2, 0.5, 0.25].map(v => <text key={v} x={keyX + 18} y={top + 79 - Math.log2(v) * 25} fontSize="11" fill={INK}>{v}×</text>)}
       <text x={keyX + 18} y={top + 154} fontSize="11" fill={INK}>≤⅛×</text>
       <text transform={`translate(${keyX + 60} ${top + 75}) rotate(90)`} fontSize="11" textAnchor="middle" fill={INK}>vs reference</text>
     </FigureSvg>
@@ -526,14 +546,14 @@ export function StackedBars({
   const [hover, setHover] = useState<{ row: number; part: number } | null>(null);
   const nameW = Math.min(170, 24 + Math.max(...rows.map((row) => row.id.length)) * 7.4);
   // Counts on an axis are labelled inside the bar, so the bars can use the full width.
-  const right = axis ? 18 : 170;
+  const right = axis ? 64 : 120;
   const barW = Math.max(300, Math.min(1100, (boxWidth || 640) - nameW - 10 - right));
   const W = nameW + 10 + barW + right;
   // Row pitch and first-row offset match MotifHeatmap, so the two figures line up side by side.
   const rh = 28;
   const pale = (color: string) => color === "#ffffff" || color === "#f1f3f5" || color === "#eff3ff";
   // Legend: one evenly spaced row when it fits; otherwise aligned columns, never a ragged wrap.
-  const itemW = categories.map((name) => 16 + name.length * 4.9);
+  const itemW = categories.map((name) => 16 + name.length * 5.55);
   const legendW = itemW.reduce((sum, w) => sum + w + 14, -14);
   const oneRow = legendW <= W - 4;
   // Starts at the bars; slides left only when one row would not fit otherwise.
@@ -552,7 +572,7 @@ export function StackedBars({
   const axisTicks = axis ? [...Array.from({ length: Math.floor(axis.max / axisStep) + 1 }, (_, i) => i * axisStep).filter((v) => axis.max - v >= axisStep * 0.45), axis.max] : [];
   return (
     <ScrollX measure={measure} label={ariaLabel} stickyWidth={nameW + 4}>
-    <FigureSvg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block" }} fontFamily={FONT} role="img" aria-label={ariaLabel}>
+    <FigureSvg ref={svgRef} data-figure-caption={ariaLabel} viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block", marginInline: "auto" }} fontFamily={FONT} role="img" aria-label={ariaLabel}>
       <rect width={W} height={H} fill="#ffffff" />
       {categories.map((name, i) => {
         const x = legendX + legend[i].x;
@@ -564,11 +584,11 @@ export function StackedBars({
           </g>
         );
       })}
+      <text x={nameW + 18 + barW} y={top - 6} fontSize="10.5" fill={MUTED}>{axis ? "Pairs" : "Exact / total"}</text>
       {rows.map((row, r) => {
         const y = top + r * rh;
         const total = row.parts.reduce((sum, v) => sum + v, 0);
         const scale = axis ? axis.max : total;
-        const counted = axis ? total - (row.parts.at(-1) ?? 0) : total;
         let x = nameW + 10;
         return (
           <g key={row.id}>
@@ -577,8 +597,8 @@ export function StackedBars({
               <g data-plot-enter="right">{row.parts.map((value, i) => {
                 const w = (value / scale) * barW;
                 const rect = w > 0 ? (
+                  <g key={i}>
                   <rect
-                    key={i}
                     x={x}
                     y={y + 5}
                     width={w}
@@ -591,6 +611,11 @@ export function StackedBars({
                     onMouseEnter={() => setHover({ row: r, part: i })}
                     onMouseLeave={() => setHover(null)}
                   />
+                  {w > 10 + String(value).length * 6 && (
+                    <text x={x + w / 2} y={y + rh / 2 + 3.5} fontSize="10.5" textAnchor="middle" pointerEvents="none"
+                      fill={i < (axis ? 1 : 2) ? "#fff" : INK}>{value}</text>
+                  )}
+                  </g>
                 ) : null;
                 x += w;
                 return rect;
@@ -599,7 +624,7 @@ export function StackedBars({
               <text x={nameW + 10} y={y + rh / 2 + 4} fontSize="11" fill={FAINT}>none</text>
             )}
             {row.note ? (
-              <text x={axis ? nameW + 10 + (counted / scale) * barW + 5 : nameW + 18 + barW} y={y + rh / 2 + 4} fontSize="11" fill={MUTED} pointerEvents="none">{row.note}</text>
+              <text x={nameW + 18 + barW} y={y + rh / 2 + 4} fontSize="11" fill={MUTED} pointerEvents="none">{axis || !total ? row.note : `${row.parts[0]} / ${total} (${Math.round(100 * row.parts[0] / total)}%)`}</text>
             ) : null}
           </g>
         );

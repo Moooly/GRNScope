@@ -1330,6 +1330,7 @@ function BenchmarkInsights({
             <div className="mt-3 min-w-0">
               <MotifHeatmap
                 svgRef={motifSvgRef}
+                reference={[benchmark.referenceMotifs.feedbackLoops, benchmark.referenceMotifs.feedForwardLoops, benchmark.referenceMotifs.mutualInteractions]}
                 rows={byAuprc.map((row) => ({
                   id: row.algorithmId,
                   ratios: (["feedbackLoops", "feedForwardLoops", "mutualInteractions"] as const).map((key) => {

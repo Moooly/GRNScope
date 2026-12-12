@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { quartiles } from "../../_lib/figureStatistics";
 import { FigureLayer } from "../FigureReveal";
 import type { NetworkEdge } from "../networkGraphTypes";
 import { displayEndpoints, hasDirection } from "../networkVisualEncoding";
@@ -13,7 +14,10 @@ export default function EdgeDistributions({ edges, onHighlightEdges, onSelectEdg
   onSelectEdge: (key: string) => void; onHoverEdge: (key: string | null) => void;
   onExportFigure?: (figure: SVGSVGElement | null) => void;
 }) {
-  const distributions = useMemo(() => edgeDistributions(edges), [edges]);
+  const distributions = useMemo(() => edgeDistributions(edges).map(d => ({
+    ...d,
+    stats: quartiles(d.bins.flatMap(bin => bin.map(entry => entry.value))),
+  })), [edges]);
   const [hovered, setHovered] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
@@ -38,7 +42,7 @@ export default function EdgeDistributions({ edges, onHighlightEdges, onSelectEdg
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const axis = countAxis(distributions), left = 28, right = width - 6, plotHeight = 100, rowHeight = 178;
+  const axis = countAxis(distributions), left = 32, right = width - 8, plotHeight = 98, rowHeight = 192;
   const interval = (domain: [number, number], i: number) => {
     const step = (domain[1] - domain[0]) / 12;
     return `${(domain[0] + i * step).toFixed(2)}–${(domain[0] + (i + 1) * step).toFixed(2)}`;
@@ -51,26 +55,27 @@ export default function EdgeDistributions({ edges, onHighlightEdges, onSelectEdg
         <button type="button" role="menuitem" onClick={() => { setMenu(false); if (figure.current) downloadSvg(figure.current, "edge-distributions.svg"); }}>SVG</button>
       </div>}
     </header>
-    <svg ref={node => { figure.current = node; onExportFigure?.(node); }} width="100%" viewBox={`0 0 ${width} ${distributions.length * rowHeight}`} role="group" aria-label="Evidence and verified confidence distributions; shared count scale" fontFamily="Arial, Helvetica, sans-serif">
+    <svg ref={node => { figure.current = node; onExportFigure?.(node); }} width="100%" viewBox={`0 0 ${width} ${distributions.length * rowHeight}`} role="group" data-figure-caption="Edge scores · Shared count axis · Dashed lines mark medians" aria-label="Evidence and verified confidence distributions; shared count scale" fontFamily="Arial, Helvetica, sans-serif">
       <title>Edge distributions</title>
+      <desc>Bars show counts. The horizontal strip spans the first to third quartile. A dashed rule marks the median.</desc>
       {distributions.map((d, row) => {
-        const offset = row * rowHeight, top = offset + 34, bottom = top + plotHeight, slot = (right - left) / 12;
+        const offset = row * rowHeight, top = offset + 47, bottom = top + plotHeight, slot = (right - left) / 12;
         const status = !d.total ? d.key === "c" ? "No verified bootstrap confidence" : "No evidence available" : "";
-        const rawValues = d.bins.flatMap((bin) => bin.map((entry) => entry.value)).sort((a, b) => a - b);
-        const medianVal = rawValues.length
-          ? rawValues.length % 2 === 1
-            ? rawValues[(rawValues.length - 1) / 2]
-            : (rawValues[rawValues.length / 2 - 1] + rawValues[rawValues.length / 2]) / 2
-          : null;
-        const medianX =
-          medianVal !== null && d.domain[1] > d.domain[0]
-            ? left + ((Math.max(d.domain[0], Math.min(d.domain[1], medianVal)) - d.domain[0]) / (d.domain[1] - d.domain[0])) * (right - left)
-            : null;
+        const scoreX = (v: number) => left + (v - d.domain[0]) / (d.domain[1] - d.domain[0]) * (right - left);
+        const medianX = d.stats && scoreX(d.stats.median);
         return <g key={d.key} aria-label={`${d.name}: ${d.total} ${"edges"}`}>
           <circle cx="4" cy={offset + 10} r="3.5" fill={d.color}/><text x="15" y={offset + 14} fontSize="12.5" fontWeight="700" fill="#1a1a1a">{d.name}</text>
           <text x={right} y={offset + 14} textAnchor="end" fontSize="10.5" fill="#6b7580" style={{ fontVariantNumeric: "tabular-nums" }}>
-            {medianVal !== null ? `med ${medianVal.toFixed(2)} · Count` : "Count"}
+            {d.stats ? `n = ${d.total}   ·   Median ${d.stats.median.toFixed(2)}` : "Count"}
           </text>
+          {d.stats && <g>
+            <text x={left - 7} y={top - 12} fontSize="10" textAnchor="end" fill="#495763">IQR</text>
+            <path d={`M${left} ${top - 15}H${right}`} stroke="#d0dbe2" />
+            <path d={`M${scoreX(d.stats.q1)} ${top - 15}H${scoreX(d.stats.q3)}`} stroke={d.color} strokeWidth="5">
+              <title>{`Q1–Q3 · ${d.stats.q1.toFixed(3)}–${d.stats.q3.toFixed(3)}`}</title>
+            </path>
+            <circle cx={scoreX(d.stats.median)} cy={top - 15} r="4" fill="#142738" stroke="white" />
+          </g>}
           {Array.from({ length: axis.max / axis.step + 1 }, (_, i) => i * axis.step).map(v => {
             const y = bottom - v / axis.max * plotHeight;
             return <g key={v}><line x1={left} x2={right} y1={y} y2={y} stroke={v === 0 ? "#1a1a1a" : "#e5e7eb"} strokeWidth={v === 0 ? "0.9" : "0.7"}/><text x={left - 8} y={y + 3.5} textAnchor="end" fontSize="10.5" fill="#6b7580" style={{ fontVariantNumeric: "tabular-nums" }}>{v}</text></g>;
@@ -93,17 +98,22 @@ export default function EdgeDistributions({ edges, onHighlightEdges, onSelectEdg
             <line
               x1={medianX}
               x2={medianX}
-              y1={top - 2}
+              y1={top}
               y2={bottom}
               stroke="#1a1a1a"
-              strokeWidth="1.15"
+              strokeWidth="1"
               strokeDasharray="3 2.5"
               pointerEvents="none"
             />
           ) : null}
+          {!status && d.bins.map((bin, i) => bin.length > 0 && slot > String(bin.length).length * 5.6 + 2 && (
+            <text key={i} x={left + (i + .5) * slot} y={bottom - bin.length / axis.max * plotHeight - 3}
+              textAnchor="middle" fontSize="10" fontWeight="600" fill="#162536" stroke="#fff"
+              strokeWidth="2.5" paintOrder="stroke" pointerEvents="none">{bin.length}</text>
+          ))}
           {status && <text x={(left + right) / 2} y={top + plotHeight / 2} textAnchor="middle" fontSize="11" fill="#6b7a86">{status}</text>}
-          {[d.domain[0], (d.domain[0] + d.domain[1]) / 2, d.domain[1]].map((v, i) => <text key={i} x={left + i / 2 * (right - left)} y={bottom + 17} textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"} fontSize="11" fill="#6b7a86">{v}</text>)}
-          <text x={(left + right) / 2} y={bottom + 35} textAnchor="middle" fontSize="11" fill="#6b7a86">{"Score"}</text>
+          {[0, .25, .5, .75, 1].map((v, i) => <text key={i} x={scoreX(v)} y={bottom + 17} textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"} fontSize="11" fill="#6b7a86">{v}</text>)}
+          <text x={(left + right) / 2} y={bottom + 35} textAnchor="middle" fontSize="11" fill="#6b7a86">Score · Bar height in edges</text>
         </g>;
       })}
     </svg>

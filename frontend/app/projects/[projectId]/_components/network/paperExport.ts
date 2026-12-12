@@ -103,7 +103,9 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
       const a = pos.get(sId), b = pos.get(tId);
       if (!a || !b || sId === tId) return;
       const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
-      const lane = (pairCount.get(pairKey(sId, tId)) ?? 1) > 1 ? (sId < tId ? 0.55 : -0.55) : 0;
+      // A reversed link already reverses the normal. The same signed offset
+      // places the two tips on opposite sides of the centreline.
+      const lane = (pairCount.get(pairKey(sId, tId)) ?? 1) > 1 ? 0.55 : 0;
       const nx = -u.y * lane, ny = u.x * lane;
       const w = PAPER.linkPt[Math.max(0, Math.min(3, Number(e.data("widthStep")) || 0))] * PT;
       const gap = 0.45;
@@ -168,6 +170,7 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
     // Plain ASCII/Latin-1 ends so the standard PDF fonts can set them.
     const [low, high] = widthBy === "support" ? widthEnds(widthBy, methodCount) : ["<0.5", "0.9–1"];
     const groups: Part[][] = [
+      [text(`${nodes.length} genes  ·  ${edges.length} edges`)],
       [...(hasTF ? [dot(T.tf), text("TF")] : []), ...(hasGene ? [dot(T.node), text("Other gene")] : [])],
       [sizes, text(`${sizeLabel} (larger = more)`)],
       [...(signs.has(1) ? [act, text("Activation")] : []), ...(signs.has(-1) ? [rep, text("Repression")] : []), ...(signs.has(0) ? [plain, text("Sign unknown")] : []), ...(undirected ? [dashed, text("Direction unknown")] : [])],
@@ -184,6 +187,7 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
       if (row.length && used + need > netW) { rows.push([g]); used = gw(g); } else { row.push(g); used += need; }
     });
     const keyTop = PAPER.marginMm + netH + k * 1.4;
+    parts.push(`<path d="M${PAPER.marginMm} ${f(keyTop - k)}h${f(netW)}" stroke="#b3bfc8" stroke-width="0.16"/>`);
     rows.forEach((row, r) => {
       let x = PAPER.marginMm + 0.5;
       const y = keyTop + r * lineH;

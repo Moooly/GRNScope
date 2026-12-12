@@ -329,10 +329,10 @@ function MethodAgreementHelpModal({ onClose }: { onClose: () => void }) {
               self-agreement (1.00).
             </p>
             <p className="mt-2">
-              Darker blue means higher agreement. The scale beside the matrix
-              shows the displayed range. Jaccard and RBO use 0 to 1. Negative
-              Spearman correlations extend the lower end of the scale.
-              Methods are ordered alphabetically.
+              Darker blue means higher agreement between methods. The color scale
+              spans the observed pairwise scores. Row means exclude self-comparisons.
+              The tree groups similar methods by average linkage using one minus
+              the score as distance. Select A–Z for alphabetical order.
             </p>
             <p className="mt-2">
               The overlap view changes automatically with the comparison: Venn
@@ -840,15 +840,15 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
       return <p className="py-6 text-sm text-slate-500">No repeat-run correlations are available for these results.</p>;
     }
     const font = "Arial, Helvetica, sans-serif";
-    const INK = "#000", GREY = "#9aa3ab";
-    const left = 64, right = 16, top = 30, plotH = 300;
+    const INK = "#172736", GREY = "#39799f";
+    const left = 72, right = 16, top = 70, plotH = 300;
     // One SVG unit = one screen pixel, so text stays the same size at any width.
     // Fixed column width, as in a journal figure: wide enough for a horizontal
     // algorithm name, independent of how wide the panel is. Very narrow panels
     // fall back to rotated labels in tighter columns.
     const slot = Math.max(56, Math.min(96, ((boxWidth || 900) - left - right) / plotted.length));
     const horizontal = slot >= 92;
-    const labelH = horizontal ? 46 : 96;
+    const labelH = horizontal ? 46 : 108;
     const width = left + plotted.length * slot + right;
     const labelBase = top + plotH + 4;
     const height = labelBase + labelH;
@@ -880,6 +880,7 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
             ref={ref}
             viewBox={`0 0 ${width} ${height}`}
             role="img"
+            data-figure-caption="Repeat-run stability · Each point represents one run pair where pairwise scores are available"
             aria-label="Box plot of pairwise Spearman correlation between repeat runs per algorithm"
             width={width}
             height={height}
@@ -887,7 +888,12 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
             fontFamily={font}
           >
             <rect x="0" y="0" width={width} height={height} fill="#ffffff" />
-            <text x="4" y="16" fontSize="11.5" fill="#4b5560">Whole-ranking agreement between runs</text>
+            <g fill={INK} fontSize="11.5">
+              <text x={left - 9} y="17" textAnchor="end" fontWeight="700">Median ρ</text>
+              <text x={left - 9} y="35" textAnchor="end">IQR</text>
+              <text x={left - 9} y="53" textAnchor="end">Pairs</text>
+            </g>
+            <line x1={left} x2={width - right} y1="60" y2="60" stroke="#bac8d2" />
             {ticks.map((t) => (
               <line key={`grid-${t}`} x1={left} x2={width - right} y1={y(t)} y2={y(t)} stroke="#e9edf0" strokeWidth="0.8" />
             ))}
@@ -908,8 +914,13 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
               return (
                 <g data-plot-enter="fade" key={row.algorithmId} className="grn-stability-column">
                   <title>{`${row.algorithmId}\nmedian ρ ${stats.med.toFixed(3)} · IQR ${stats.q1.toFixed(3)}–${stats.q3.toFixed(3)}\nrange ${min.toFixed(3)}–${max.toFixed(3)}\n${row.runCount} runs · ${values.length} run pairs · ${outcome}`}</title>
+                  <g textAnchor="middle" fontSize="11.5" fill={INK}>
+                    <text x={cx} y="17" fontWeight="700">{stats.med.toFixed(3)}</text>
+                    <text x={cx} y="35">{row.pairRhos.length > 1 ? (stats.q3 - stats.q1).toFixed(3) : "–"}</text>
+                    <text x={cx} y="53">{row.pairRhos.length || "–"}</text>
+                  </g>
                   <rect x={cx - slot / 2} y={top} width={slot} height={plotH} fill="#1b75a6" fillOpacity="0" data-hl-bg="" />
-                  <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="#eef1f4" />
+                  <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="#dfeff7" />
                   {(() => {
                     const radius = dense ? 1.4 : 2.1;
                     const ys = values.map((value) => y(value));
@@ -1996,6 +2007,8 @@ function AgreementView({
             <ScrollX label="Method agreement matrix" stickyWidth={heatmapLayout.left} className="pb-1">
               {matrixAlgorithmIds.length > 0 ? (
                 <AgreementHeatmap
+                  captionContext={COMPARISON_MODE_LABELS[mode]}
+                  tree={matrixOrder === "clustered" ? agreementTree : null}
                   layout={heatmapLayout}
                   svgRef={heatmapSvgRef}
                   methods={matrixAlgorithmIds}
@@ -2172,6 +2185,7 @@ function AgreementView({
                     <div className={COMPARISON_GRID}>
                       <div className="min-w-0">
                         <EulerDiagram
+                          captionContext={`${COMPARISON_MODE_LABELS[mode]} · Top ${topK} edges`}
                           svgRef={overlapSvgRef}
                           methods={eligibleAlgorithmIds}
                           intersections={setIntersections}
@@ -2206,6 +2220,7 @@ function AgreementView({
                         <div className="min-w-0">
                       <ScrollX label="Method overlap figure">
                         <UpSetPlot
+                          captionContext={`${COMPARISON_MODE_LABELS[mode]} · Top ${topK} edges`}
                           svgRef={overlapSvgRef}
                           methodOrder={orderedAlgorithmIds}
                           intersections={setIntersections}
@@ -2292,6 +2307,8 @@ function AgreementView({
             <div className="min-w-0" ref={agreementDisplay === "overlap" ? measureFigure : undefined}>
               <ScrollX label="Key regulators figure" stickyWidth={heatmapLayout.left}>
                 <RegulatorHeatmap
+                  captionContext={`Column clustering by ${AGREEMENT_METRIC_SHORT_LABELS[metric]} · ${COMPARISON_MODE_LABELS[mode]}`}
+                  tree={agreementTree}
                   layout={heatmapLayout}
                   svgRef={regulatorSvgRef}
                   methods={orderedAlgorithmIds}

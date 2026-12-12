@@ -5,6 +5,7 @@ import { playTrajectory } from "./trajectoryMotion";
 import { memo, useCallback, useEffectEvent, useId, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useFileDownloads } from "./OutputExportContext";
+import { quartiles } from "../_lib/figureStatistics";
 import DownloadMenu from "./DownloadMenu";
 import ViewJumpBar from "./ViewJumpBar";
 import { HELP_TRIGGER_CLASS } from "./figureTheme";
@@ -491,7 +492,7 @@ function CellTrajectoryChart({
   const bottom = 32;
   const width = CELL_CANVAS_WIDTH;
   const height = CELL_CANVAS_HEIGHT;
-  const totalHeight = height + 150;
+  const totalHeight = height + 185;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -712,9 +713,10 @@ function CellTrajectoryChart({
     densityCounts[bin] += 1;
   });
   const densityMax = Math.max(1, ...densityCounts);
+  const summary = quartiles(activeValues);
   const stripLeft = left + 40;
   const stripWidth = plotWidth - 80;
-  const stripTop = height + 26;
+  const stripTop = height + 52;
   const stripHeight = 46;
   const barTop = stripTop + stripHeight + 4;
   const { ticks: pseudotimeTicks, step: pseudotimeStep } = niceTicks(pseudotimeMin, pseudotimeMax, 6);
@@ -756,6 +758,7 @@ function CellTrajectoryChart({
         className={`block h-auto w-full ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
         fontFamily="Arial, Helvetica, sans-serif"
         role="img"
+        data-figure-caption={`${embedding.method} · ${lineageName} · ${activeValues.length} displayed lineage cells · ${isFittedSlingshotCurve ? "Fitted Slingshot curve" : "Pseudotime trajectory"}`}
         aria-label={`${embedding.method} cell embedding colored by ${lineageName} pseudotime (viridis, dark early to yellow late), with cell density along pseudotime below. Drag to pan; pinch or use the zoom controls to magnify.`}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
@@ -928,9 +931,25 @@ function CellTrajectoryChart({
 
         {/* Cell density along pseudotime, with the colour key as its axis. */}
         <g>
-          <text x={stripLeft - 10} y={stripTop + 14} textAnchor="end" fontSize="13" fill={FIG_MUTED}>
-            Cells
+          <line x1={left} x2={width - right} y1={height} y2={height} stroke="#c4cdd4" />
+          <text x={stripLeft} y={height + 25} fontSize="15" fontWeight="700" fill={FIG_INK}>
+            {`${lineageName} · ${activeValues.length} displayed cells`}
           </text>
+          {summary && (
+            <g>
+              <text x={stripLeft + stripWidth} y={height + 25} fontSize="14" textAnchor="end" fill={FIG_INK}>
+                {`Median pseudotime ${summary.median.toFixed(2)}   ·   Q1–Q3   ${summary.q1.toFixed(2)}–${summary.q3.toFixed(2)}`}
+              </text>
+              <line x1={stripX(summary.q1)} x2={stripX(summary.q3)} y1={stripTop - 11} y2={stripTop - 11} stroke={FIG_INK} strokeWidth="3" />
+              <circle cx={stripX(summary.median)} cy={stripTop - 11} r="5" fill={FIG_INK} stroke="#fff" strokeWidth="1.5" />
+            </g>
+          )}
+          {[0, densityMax].map(value => (
+            <g key={value} transform={`translate(${stripLeft} ${stripTop + stripHeight * (1 - value / densityMax)})`}>
+              <text x="-9" y="4" fontSize="13" fill={FIG_INK} textAnchor="end">{value}</text>
+              <path d={`M0 0h${stripWidth}`} stroke="#dfe5ea" />
+            </g>
+          ))}
           {densityCounts.map((count, index) => {
             const barWidth = stripWidth / DENSITY_BINS;
             const barHeight = (count / densityMax) * stripHeight;
@@ -941,7 +960,7 @@ function CellTrajectoryChart({
                 y={stripTop + stripHeight - barHeight}
                 width={Math.max(0.5, barWidth - 1.5)}
                 height={barHeight}
-                fill="#8e979f"
+                fill={interpolateColor((index + 0.5) / DENSITY_BINS)}
               >
                 <title>{`${count} displayed cells`}</title>
               </rect>
@@ -1346,7 +1365,7 @@ function TrajectoryInsights({
       ]),
     ]);
   const downloadChart = async (panel: PanelKey, format: "svg" | "png") => {
-    const svg = chartRefOf(panel).current?.querySelector("svg");
+    const svg = chartRefOf(panel).current?.querySelector<SVGSVGElement>("svg[data-figure-caption]");
     if (!svg) throw new Error("The current chart is not available to export.");
     if (format === "svg") {
       downloadSvg(svg, `${filenameOf(panel)}.svg`);
