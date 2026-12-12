@@ -37,7 +37,6 @@ const CircosNetworkGraph = dynamic(() => import("./CircosNetworkGraph"), {
 const CircosOverview = dynamic(() => import("./CircosOverview"), { ssr: false });
 const NetworkHelpModal = dynamic(() => import("./NetworkHelpModal"), { ssr: false });
 
-const MIN_NETWORK_ZOOM = 0.02;
 const MAX_NETWORK_ZOOM = 3;
 
 type Layout = "force" | "hierarchical" | "concentric" | "circular" | "circos";
@@ -120,15 +119,14 @@ function NetworkVisualizationSection(props: Props) {
   } = props;
   const [isExportConfirmOpen, setIsExportConfirmOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
-  const [networkZoom, setNetworkZoom] = useState(1);
-  const [networkMinZoom, setNetworkMinZoom] = useState(MIN_NETWORK_ZOOM);
+  const [zoomBounds, setZoomBounds] = useState({ canZoomOut: true, canZoomIn: true });
   const graphZoomHandlerRef = useRef<(() => void) | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const coreRef = useRef<Core | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const { onGraphReady } = props;
+  const { onGraphReady, setSelectedGene: setSelectedGeneProp, setSelectedEdgeKey: setSelectedEdgeKeyProp } = props;
   const graphReady = useCallback(
     (graph: Core | null) => {
       const previousGraph = coreRef.current;
@@ -142,17 +140,21 @@ function NetworkVisualizationSection(props: Props) {
       graphZoomHandlerRef.current = null;
 
       if (graph && !graph.destroyed()) {
-        const handleZoom = () => {
-          setNetworkZoom(graph.zoom());
-          setNetworkMinZoom(graph.minZoom());
+        const updateBounds = () => {
+          const z = graph.zoom();
+          const canZoomOut = z > graph.minZoom() + 0.001;
+          const canZoomIn = z < MAX_NETWORK_ZOOM - 0.001;
+          setZoomBounds((prev) =>
+            prev.canZoomOut === canZoomOut && prev.canZoomIn === canZoomIn
+              ? prev
+              : { canZoomOut, canZoomIn },
+          );
         };
-        graphZoomHandlerRef.current = handleZoom;
-        graph.on("zoom", handleZoom);
-        setNetworkZoom(graph.zoom());
-        setNetworkMinZoom(graph.minZoom());
+        graphZoomHandlerRef.current = updateBounds;
+        graph.on("zoom", updateBounds);
+        updateBounds();
       } else {
-        setNetworkZoom(1);
-        setNetworkMinZoom(MIN_NETWORK_ZOOM);
+        setZoomBounds({ canZoomOut: true, canZoomIn: true });
       }
 
       onGraphReady?.(graph);
@@ -294,28 +296,45 @@ function NetworkVisualizationSection(props: Props) {
     selectedNode && nodes.some((n) => n.id === selectedNode.id)
       ? selectedNode
       : null;
-  const selectGene = (id: string | null) => {
-    props.setSelectedGene(id);
-    props.setSelectedEdgeKey(null);
-  };
-  const selectEdge = (id: string | null) => {
-    props.setSelectedEdgeKey(id);
-    props.setSelectedGene(null);
-  };
-  const focus = (id: string) => {
+  const selectGene = useCallback((id: string | null) => {
+    setSelectedGeneProp(id);
+    setSelectedEdgeKeyProp(null);
+  }, [setSelectedGeneProp, setSelectedEdgeKeyProp]);
+  const selectEdge = useCallback((id: string | null) => {
+    setSelectedEdgeKeyProp(id);
+    setSelectedGeneProp(null);
+  }, [setSelectedEdgeKeyProp, setSelectedGeneProp]);
+  const focus = useCallback((id: string) => {
     setIsolatedGene(id);
     setNetworkLayout("force");
     selectGene(id);
-  };
-  const clearSelection = () => {
-    props.setSelectedGene(null);
-    props.setSelectedEdgeKey(null);
-  };
-  const selectCircosFocus = (next: CircosFocus | null) => {
+  }, [setIsolatedGene, setNetworkLayout, selectGene]);
+  const clearSelection = useCallback(() => {
+    setSelectedGeneProp(null);
+    setSelectedEdgeKeyProp(null);
+  }, [setSelectedGeneProp, setSelectedEdgeKeyProp]);
+  const selectCircosFocus = useCallback((next: CircosFocus | null) => {
     setCircosFocus(next);
     clearSelection();
     if (next) setTableOpen(true);
-  };
+  }, [clearSelection]);
+  const handleTableSelectGene = useCallback((id: string | null) => {
+    if (id) selectGene(id);
+    else clearSelection();
+  }, [selectGene, clearSelection]);
+  const handleTableSelectEdge = useCallback((key: string | null) => {
+    if (key) selectEdge(key);
+    else clearSelection();
+  }, [selectEdge, clearSelection]);
+  const handleTableHide = useCallback(() => {
+    setTableOpen(false);
+    setHoveredEdgeKey(null);
+    setHighlightedEdgeKeys(null);
+  }, []);
+  const handleTableFocus = useCallback((id: string) => {
+    focus(id);
+    clearSelection();
+  }, [focus, clearSelection]);
   const closeExportConfirm = () => {
     setIsExportConfirmOpen(false);
   };
@@ -692,7 +711,7 @@ function NetworkVisualizationSection(props: Props) {
                 <button
                   type="button"
                   onClick={() => changeNetworkZoom(1 / NETWORK_ZOOM_FACTOR)}
-                  disabled={networkZoom <= networkMinZoom + 0.001}
+                  disabled={!zoomBounds.canZoomOut}
                   className="inline-flex h-full w-9 max-sm:w-11 items-center justify-center border-r border-slate-200/80 text-sm font-bold text-slate-600 transition hover:bg-brand-soft hover:text-brand disabled:cursor-default disabled:opacity-30"
                   aria-label="Zoom out network"
                   title="Zoom out"
@@ -702,7 +721,7 @@ function NetworkVisualizationSection(props: Props) {
                 <button
                   type="button"
                   onClick={() => changeNetworkZoom(NETWORK_ZOOM_FACTOR)}
-                  disabled={networkZoom >= MAX_NETWORK_ZOOM - 0.001}
+                  disabled={!zoomBounds.canZoomIn}
                   className="inline-flex h-full w-9 max-sm:w-11 items-center justify-center text-sm font-bold text-slate-600 transition hover:bg-brand-soft hover:text-brand disabled:cursor-default disabled:opacity-30"
                   aria-label="Zoom in network"
                   title="Zoom in"
@@ -905,12 +924,12 @@ function NetworkVisualizationSection(props: Props) {
                 methodCount={selectedAlgorithmIds.length}
                 selectedGene={selectedVisibleNode?.id ?? null}
                 selectedEdgeKey={selectedEdge?.key ?? null}
-                onSelectGene={(id) => { if (id) selectGene(id); else clearSelection(); }}
-                onSelectEdge={(key) => { if (key) selectEdge(key); else clearSelection(); }}
+                onSelectGene={handleTableSelectGene}
+                onSelectEdge={handleTableSelectEdge}
                 onHoverEdge={setHoveredEdgeKey}
                 onHighlightEdges={setHighlightedEdgeKeys}
-                onHide={() => { setTableOpen(false); setHoveredEdgeKey(null); setHighlightedEdgeKeys(null); }}
-                onFocus={(id) => { focus(id); clearSelection(); }}
+                onHide={handleTableHide}
+                onFocus={handleTableFocus}
                 palette={figurePalette}
                 edgeHoverHint={networkLayout !== "circos"}
                 contextKey={circosView?.focus ? circosView.focus.kind === "chromosome" ? circosView.focus.chromosome : circosView.focus.bundleKey : undefined}

@@ -8,8 +8,7 @@ import { API_BASE } from "./_lib/apiConfig";
 import { startPolling } from "./_lib/polling";
 import { apiFetch } from "./_lib/clientIdentity";
 import { MODAL_EXIT_MS } from "./_lib/motion";
-import DemoNetworkPreview, { DEMO_SUMMARY } from "./_components/DemoNetworkPreview";
-import GettingStarted from "./_components/GettingStarted";
+import DemoNetworkPreview from "./_components/DemoNetworkPreview";
 import ProjectCard from "./projects/_components/ProjectCard";
 import DeleteProjectModal from "./projects/_components/DeleteProjectModal";
 import RenameProjectModal from "./projects/_components/RenameProjectModal";
@@ -413,83 +412,95 @@ export default function HomePage() {
   }, [visibleProjectHistory.length]);
 
   return (
-    <main className="min-h-screen bg-canvas text-slate-900">
-      <section className="relative bg-canvas">
-        <div className="relative mx-auto max-w-[1180px] px-6 pb-8 pt-8 lg:px-10 lg:pb-12 lg:pt-14">
-          <div className="grid gap-8 lg:grid-cols-[1fr_0.92fr] lg:items-center lg:gap-14">
-            <div>
-              <p className="mb-3 text-sm font-bold text-brand">
+    <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+      <section className="relative bg-[#f7fbff]">
+        <div className="relative mx-auto max-w-[1180px] px-6 pb-6 pt-8 lg:px-10 lg:pb-7 lg:pt-10">
+          <div className="grid gap-8 lg:grid-cols-[1fr_0.48fr] lg:items-center lg:gap-12">
+            <div className="max-w-none">
+              <p className="mb-3 text-xs font-bold uppercase tracking-[0.24em] text-[#1b75a6]">
                 Gene regulatory network analysis
               </p>
 
-              <h1 className="text-5xl font-bold tracking-tight text-slate-950 sm:text-6xl lg:leading-[1.02]">
+              <h1 className="text-5xl font-bold tracking-tight text-slate-950 sm:text-6xl lg:text-[3.65rem] lg:leading-[1.02]">
                 GRNScope
               </h1>
 
-              <p className="mt-5 max-w-xl text-lg leading-8 text-slate-700">
-                Infer, compare, and explore gene regulatory networks from single-cell RNA-seq data. Run multiple algorithms and inspect their predictions in one interactive workspace.
-              </p>
-
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateOpen(true)}
-                  className="inline-flex h-12 items-center justify-center rounded-full bg-brand px-6 text-base font-bold text-white transition hover:bg-brand-strong"
-                >
-                  New project
-                </button>
-                <Link
-                  href="/projects/demo"
-                  className="inline-flex h-12 items-center justify-center rounded-full border border-slate-300 bg-white px-6 text-base font-bold text-slate-800 transition hover:border-brand/40 hover:bg-brand-tint hover:text-brand"
-                >
-                  Open the demo
-                </Link>
+              <div className="mt-4 max-w-2xl text-[1.02rem] leading-7 text-slate-700">
+                <p>
+                  Infer, compare, and explore gene regulatory networks from single-cell RNA-seq data. Run multiple algorithms and inspect their predictions in one interactive workspace.
+                </p>
               </div>
 
-              <p className="mt-5 text-sm leading-6 text-slate-600">
-                13 methods, no login.{" "}
-                <a
-                  href="/samples/grnscope-sample-dataset.zip"
-                  download
-                  className="font-semibold text-brand underline decoration-brand/30 underline-offset-4 transition hover:decoration-brand"
-                >
-                  Download sample data
-                </a>
+              <p className="mt-4 text-xs font-medium text-slate-500">
+                13 GRN methods <span aria-hidden="true" className="mx-1 text-slate-300">·</span>{" "}
+                Pseudotime &amp; benchmarking{" "}
+                <span aria-hidden="true" className="mx-1 text-slate-300">·</span> CellOracle
+                perturbation <span aria-hidden="true" className="mx-1 text-slate-300">·</span> No
+                login
               </p>
             </div>
 
-            <Link
-              href="/projects/demo"
-              aria-label={`Open the demo: ${DEMO_SUMMARY}`}
-              className="group block w-full overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-200 hover:border-brand/40 hover:shadow-[0_16px_36px_-20px_rgba(15,23,42,0.28)]"
-            >
-              <DemoNetworkPreview className="w-full px-3 py-4" />
-              <span className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 text-sm">
-                <span className="min-w-0">
-                  <span className="block font-bold text-slate-900 transition group-hover:text-brand">Demo project</span>
-                  <span className="block text-xs text-slate-600">{DEMO_SUMMARY}</span>
+            <div className="group/demo flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition duration-200 hover:border-[#1b75a6]/30 hover:shadow-[0_12px_28px_-18px_rgba(15,23,42,0.18)]">
+              <div className="border-b border-slate-100 bg-[#f5fafc] px-5 pb-3 pt-4">
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#1b75a6]">
+                  Demo analysis
+                </p>
+                <DemoNetworkPreview className="mx-auto mt-2 w-full max-w-[20rem] transition-transform duration-300 group-hover/demo:scale-[1.015]" />
+              </div>
+              <Link
+                href="/projects/demo"
+                className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-[#f2f9fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
+              >
+                <span className="min-w-0 text-sm font-bold text-slate-900">Open the demo</span>
+                <span aria-hidden="true" className="shrink-0 text-[#1b75a6]">
+                  <svg viewBox="0 0 16 28" className="h-4 w-2.5" fill="none">
+                    <path
+                      d="M2.5 3.5 12.5 14 2.5 24.5"
+                      stroke="currentColor"
+                      strokeWidth="2.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
                 </span>
-                <svg viewBox="0 0 16 28" className="h-4 w-2.5 shrink-0 text-brand transition group-hover:translate-x-0.5" fill="none" aria-hidden="true">
-                  <path d="M2.5 3.5 12.5 14 2.5 24.5" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-            </Link>
+              </Link>
+              <a
+                href="/samples/grnscope-sample-dataset.zip"
+                download
+                className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 transition-colors hover:bg-[#f2f9fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]"
+              >
+                <span className="text-sm font-bold text-slate-900">
+                  Download sample data
+                </span>
+                <span aria-hidden="true" className="shrink-0 text-[#1b75a6]">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
+                    <path
+                      d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              </a>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="bg-canvas">
+      <section className="bg-[#f7fbff]">
         <div className="mx-auto max-w-[1180px] border-t border-slate-200/70 px-6 pb-10 pt-6 lg:px-10 lg:pb-12">
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-2xl font-bold tracking-tight text-slate-950">
               <Link
                 href="/projects"
-                className="group inline-flex items-center gap-2.5 transition hover:text-brand"
+                className="group inline-flex items-center gap-2.5 transition hover:text-[#1b75a6]"
               >
                 Recent projects
                 <span
                   aria-hidden="true"
-                  className="inline-flex text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-brand"
+                  className="inline-flex text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#1b75a6]"
                 >
                   <svg viewBox="0 0 16 28" className="h-4 w-2.5" fill="none">
                     <path
@@ -503,19 +514,17 @@ export default function HomePage() {
                 </span>
               </Link>
             </h2>
-            {visibleProjectHistory.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setIsCreateOpen(true)}
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 transition hover:border-brand/40 hover:bg-brand-tint hover:text-brand max-sm:h-11"
-              >
-                <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
-                  <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                </svg>
-                <span className="hidden sm:inline">New project</span>
-                <span className="sm:hidden">New</span>
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-[#1b75a6] px-4 text-sm font-bold text-white transition hover:bg-[#155f87] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15"
+            >
+              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
+                <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+              <span className="hidden sm:inline">New project</span>
+              <span className="sm:hidden">New</span>
+            </button>
           </div>
 
           {historyError && (
@@ -548,9 +557,9 @@ export default function HomePage() {
               {canScrollProjectHistoryRight ? (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 right-0 mb-4 flex w-22 items-center justify-end bg-gradient-to-r from-canvas/0 via-canvas/55 to-canvas/95 pr-1 opacity-0 transition-opacity duration-200 group-hover/history:opacity-100 group-focus-within/history:opacity-100"
+                  className="pointer-events-none absolute inset-y-0 right-0 mb-4 flex w-22 items-center justify-end bg-gradient-to-r from-[#f7fbff]/0 via-[#f7fbff]/55 to-[#f7fbff]/95 pr-1 opacity-0 transition-opacity duration-200 group-hover/history:opacity-100 group-focus-within/history:opacity-100"
                 >
-                  <span className="inline-flex h-10 w-10 translate-x-[-8px] items-center justify-center rounded-full border border-brand/20 bg-white/95 text-brand shadow-[0_10px_22px_rgba(15,23,42,0.10),0_0_0_8px_rgba(247,251,255,0.72)] transition-transform duration-200 group-hover/history:translate-x-0 group-focus-within/history:translate-x-0">
+                  <span className="inline-flex h-10 w-10 translate-x-[-8px] items-center justify-center rounded-full border border-[#1b75a6]/20 bg-white/95 text-[#1b75a6] shadow-[0_10px_22px_rgba(15,23,42,0.10),0_0_0_8px_rgba(247,251,255,0.72)] transition-transform duration-200 group-hover/history:translate-x-0 group-focus-within/history:translate-x-0">
                     <svg viewBox="0 0 16 28" className="h-5 w-3" fill="none">
                       <path
                         d="M2.5 3.5 12.5 14 2.5 24.5"
@@ -565,9 +574,11 @@ export default function HomePage() {
               ) : null}
             </div>
           ) : historyError ? null : (
-            <div className="mt-5">
-              <p className="mb-4 text-sm text-slate-600">No projects yet. Here is how an analysis works:</p>
-              <GettingStarted />
+            <div className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-white/80 px-6 py-10 text-center">
+              <p className="text-sm font-medium text-slate-600">No recent projects</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Click New project above to upload data and start an analysis.
+              </p>
             </div>
           )}
         </div>
@@ -616,7 +627,7 @@ export default function HomePage() {
 function HomeProjectHistoryLoading() {
   return (
     <div
-      className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-8"
+      className="mt-5 rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-8"
       aria-label="Loading project history"
     >
       <div className="h-5 w-44 animate-pulse rounded-full bg-slate-200" />

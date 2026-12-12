@@ -1,5 +1,5 @@
 /* Only the interactive workspace supplies hover emphasis. Standalone exports
-   use the series' own colours and opacity, including during a transition. */
+   use the series' own colours and opacity. */
 .grn-results [data-chart-series="curve"][data-muted] { opacity: .35; }
 .grn-results [data-chart-series="legend"][data-muted] { opacity: .4; }
 .grn-results [data-chart-series="bar"][data-muted] { opacity: .3; }
@@ -7,50 +7,21 @@
 @media screen and (prefers-reduced-motion: no-preference) {
   .grn-result-tabs [role="tab"][aria-selected="true"]::after {
     transform-origin: center;
-    animation: grn-tab-settle 160ms ease-out;
+    animation: grn-tab-settle 110ms ease-out;
   }
-
-  /* Set only by the scripts that also take them away again. */
-  .grn-results [data-awaiting-reveal],
-  .grn-results [data-awaiting-view] [data-plot-enter] {
-    opacity: 0;
-  }
-
-  /* Opening a project: title, summary bar, then tabs. */
-  .grn-enter { animation: grn-enter 520ms cubic-bezier(.22, 1, .36, 1) backwards; }
-  .grn-enter-2 { animation-delay: 70ms; }
-  .grn-enter-3 { animation-delay: 140ms; }
-
-  .grn-results [data-plot-enter="up"]    { transform-box: fill-box; transform-origin: center bottom; }
-  .grn-results [data-plot-enter="right"] { transform-box: fill-box; transform-origin: left center; }
-  .grn-results [data-plot-enter="left"]  { transform-box: fill-box; transform-origin: right center; }
-  .grn-results [data-plot-enter="pop"]   { transform-box: fill-box; transform-origin: center; }
 
   .grn-results [data-chart-series] {
-    transition: opacity 120ms ease-out;
+    transition: opacity 90ms ease-out;
   }
 
   .grn-results .grn-histogram-bar {
-    transition: fill 110ms ease-out;
+    transition: fill 80ms ease-out;
   }
-
-  .grn-results .grn-chart-highlight {
-    animation: grn-highlight-enter 100ms ease-out;
-  }
-}
-
-@keyframes grn-enter {
-  from { opacity: 0; transform: translateY(14px); }
 }
 
 @keyframes grn-tab-settle {
-  from { opacity: .65; transform: scaleX(.76); }
+  from { opacity: .65; transform: scaleX(.82); }
   to { opacity: 1; transform: scaleX(1); }
-}
-
-@keyframes grn-highlight-enter {
-  from { opacity: .45; }
-  to { opacity: 1; }
 }
 
 @media screen and (hover: hover) {

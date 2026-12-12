@@ -127,11 +127,11 @@ label:has(> input[type="file"]:focus-visible) {
 }
 
 .animate-modal-overlay {
-  animation: modalOverlayFade 180ms ease-out;
+  animation: modalOverlayFade 110ms ease-out;
 }
 
 .animate-modal-panel {
-  animation: modalPanelIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: modalPanelIn 130ms cubic-bezier(0.22, 1, 0.36, 1);
   transform-origin: top center;
 }
 
@@ -156,11 +156,11 @@ label:has(> input[type="file"]:focus-visible) {
 }
 
 .animate-modal-overlay-out {
-  animation: modalOverlayFadeOut 180ms ease-out forwards;
+  animation: modalOverlayFadeOut 90ms ease-out forwards;
 }
 
 .animate-modal-panel-out {
-  animation: modalPanelOut 180ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: modalPanelOut 90ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   transform-origin: top center;
 }
 
@@ -185,19 +185,19 @@ label:has(> input[type="file"]:focus-visible) {
 }
 
 .animate-slide-in-right {
-  animation: slideInRight 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: slideInRight 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-slide-out-right {
-  animation: slideOutRight 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: slideOutRight 90ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .animate-slide-in-left {
-  animation: slideInLeft 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: slideInLeft 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-slide-out-left {
-  animation: slideOutLeft 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: slideOutLeft 90ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 @keyframes slideInRight {
@@ -326,7 +326,7 @@ label:has(> input[type="file"]:focus-visible) {
   from { opacity: 0.35; transform: translateY(3px); }
   to { opacity: 1; transform: none; }
 }
-.agreement-detail { animation: agreementDetailIn 220ms ease-out; }
+.agreement-detail { animation: agreementDetailIn 100ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .agreement-detail { animation: none; }
 }

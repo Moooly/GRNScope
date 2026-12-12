@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useMemo,
   useRef,
   useState,
@@ -802,7 +803,7 @@ function directionSignCounts(
 
 export type StabilityPoint = { algorithmId: string; medianRho: number | null; runCount: number };
 
-export default function BenchmarkInsights({
+function BenchmarkInsights({
   groundTruth,
   loading,
   algorithmMetaMap,
@@ -917,18 +918,22 @@ export default function BenchmarkInsights({
       });
     });
     // Rank-average consensus of every selected method (DREAM5).
-    const consensus =
+    const consensusRankedEdges =
       rows.length >= 2
+        ? (consensusEdges(rows.map((row) => row.rankedEdges), candidateGenes) as AlgorithmResultEdge[])
+        : null;
+    const consensus =
+      consensusRankedEdges
         ? benchmarkAlgorithm({
             algorithmId: CONSENSUS_ID,
-            edges: consensusEdges(rows.map((row) => row.rankedEdges), candidateGenes) as AlgorithmResultEdge[],
+            edges: consensusRankedEdges,
             truth,
             truthSigns,
             possibleEdges,
             runtimeSeconds: 0,
             methodSupportsDirection: true,
             candidateGenes,
-            motifEdges: consensusEdges(rows.map((row) => row.rankedEdges), candidateGenes) as AlgorithmResultEdge[],
+            motifEdges: consensusRankedEdges,
             motifReferenceEdgeCount,
             pathStats: null,
           })
@@ -1448,3 +1453,5 @@ export default function BenchmarkInsights({
     </div>
   );
 }
+
+export default memo(BenchmarkInsights);

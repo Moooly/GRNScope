@@ -274,7 +274,7 @@ test('AnnData layers select the detected scale and preserve an explicit override
   } finally { await act(async () => root.unmount()); }
 });
 
-test('opening a completed 13-method demo fetches one index and one full response per method', async (t) => {
+test('opening a completed 13-method demo fetches one index and one batched response', async (t) => {
   clearCachedResults('demo');
   const ids = Array.from({length:13}, (_,i) => 'method' + i);
   const reads = [];
@@ -284,6 +284,14 @@ test('opening a completed 13-method demo fetches one index and one full response
     if (url.endsWith('/results')) {
       reads.push(url);
       return json({ job_id:'demo', results: ids.map(algorithm_id => ({algorithm_id,status:'Completed'})) });
+    }
+    if (url.includes('/results/batch')) {
+      reads.push(url);
+      const batch = Object.fromEntries(ids.map(algorithm_id => [
+        algorithm_id,
+        { algorithm_id, top_edges: [], genome_reference: { species: 'human' } },
+      ]));
+      return json({ ok: true, results: batch });
     }
     if (url.includes('/results/')) {
       reads.push(url);
@@ -296,8 +304,8 @@ test('opening a completed 13-method demo fetches one index and one full response
   await act(async () => { root = create(React.createElement(Demo)); });
   try {
     assert.deepEqual(Object.keys(state.algorithmResults), ids);
-    assert.equal(reads.length,14);
-    assert.equal(new Set(reads).size,14);
+    assert.equal(reads.length, 2);
+    assert.equal(new Set(reads).size, 2);
   } finally { await act(async () => root.unmount()); clearCachedResults('demo'); }
 });
 

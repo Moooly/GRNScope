@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { NetworkEdge, NetworkNode } from "../networkGraphTypes";
 import { hasDirection } from "../networkVisualEncoding";
 import { PALETTES, DEFAULT_PALETTE, type Palette, type PaletteName } from "./theme";
@@ -70,13 +70,14 @@ export function GeneGlyph({ tf, size = 14, T }: { tf: boolean; size?: number; T:
   return <svg width={size} height={size} aria-hidden="true"><circle cx={r} cy={r} r={r} fill={tf ? T.tf : T.node} /></svg>;
 }
 
-export default function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEdgeKey, onSelectGene, onSelectEdge, onHoverEdge, onHighlightEdges, onHide, onFocus, filter, palette = DEFAULT_PALETTE, overviewContent, contextHeader, contextKey, onOverview, edgeHoverHint = true, onExportFigure }: Props) {
+function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEdgeKey, onSelectGene, onSelectEdge, onHoverEdge, onHighlightEdges, onHide, onFocus, filter, palette = DEFAULT_PALETTE, overviewContent, contextHeader, contextKey, onOverview, edgeHoverHint = true, onExportFigure }: Props) {
   const T = PALETTES[palette];
   const [view, setView] = useState<View>("overview");
   const [linkSort, setLinkSort] = useState<{ key: LinkKey; desc: boolean }>({ key: "evidence", desc: true });
   const [geneSort, setGeneSort] = useState<{ key: GeneKey; desc: boolean }>({ key: "total", desc: true });
   const [search, setSearch] = useState("");
-  const filterText = search.trim().toLowerCase();
+  const deferredSearch = useDeferredValue(search);
+  const filterText = deferredSearch.trim().toLowerCase();
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(600);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -338,3 +339,5 @@ export default function NetworkTablePanel({ edges, nodes, methodCount, selectedG
     </div>}
   </aside>;
 }
+
+export default memo(NetworkTablePanel);

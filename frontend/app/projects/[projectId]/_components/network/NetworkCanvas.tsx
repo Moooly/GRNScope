@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import cytoscape, { type Core } from "cytoscape";
 import { buildCircularPositions, buildConcentricPositions, buildHierarchicalPositions } from "../networkGraphLayouts";
 import type { NetworkGraphProps } from "../networkGraphTypes";
@@ -156,7 +156,7 @@ function glide(cy: Core, previous: Map<string, Point>, done: () => void) {
   // A background tab does not animate; place the genes directly there.
   // The opening view plays once per visit, and only while it stays smooth.
   const opening = previous.size === 0;
-  if (prefersReducedMotion() || cy.nodes().length > (opening ? 300 : 1500) || document.hidden ||
+  if (prefersReducedMotion() || cy.nodes().length > 80 || document.hidden ||
       (opening && hasPlayed(OPENING))) { done(); return; }
   if (opening) markPlayed(OPENING);
   const zoom = cy.zoom(), pan = cy.pan();
@@ -174,15 +174,15 @@ function glide(cy: Core, previous: Map<string, Point>, done: () => void) {
       : { x: centre.x + (target.x - centre.x) * 0.55, y: centre.y + (target.y - centre.y) * 0.55 };
     n.position(start);
     pending++;
-    n.animate({ position: target }, { duration: seen ? 520 : opening ? 900 : 620, easing: "ease-in-out-cubic", complete: finishOne });
+    n.animate({ position: target }, { duration: 160, easing: "ease-out-cubic", complete: finishOne });
   });
   if (!pending) { cy.scratch("galaxyAnimating", false); done(); return; }
   // If the tab is hidden mid-glide, finish at the final positions.
-  setTimeout(() => { if (!cy.destroyed() && cy.scratch("galaxyAnimating")) cy.nodes().stop(true, true); }, 1500);
+  setTimeout(() => { if (!cy.destroyed() && cy.scratch("galaxyAnimating")) cy.nodes().stop(true, true); }, 400);
 }
 
 /** Worker-owned geometry; the visible graph owns camera and interaction. */
-export default function NetworkCanvas(props: NetworkGraphProps) {
+function NetworkCanvas(props: NetworkGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const coreRef = useRef<Core | null>(null);
   const workerRef = useRef<Worker | null>(null);
@@ -290,7 +290,8 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
       applyLabelBudget(cy);
     });
     const observer = new ResizeObserver(() => {
-      if (cy.destroyed()) return;
+      const el = containerRef.current;
+      if (cy.destroyed() || !el || el.clientWidth === 0 || el.clientHeight === 0) return;
       cy.resize();
       if (!busy.current && !cy.scratch("galaxyCameraTouched")) fitNetwork(cy);
     });
@@ -304,14 +305,15 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
     };
   }, [stopWorker]);
 
+  const elementsRef = useRef(elements);
+  useEffect(() => { elementsRef.current = elements; }, [elements]);
+
   useEffect(() => {
     const cy = coreRef.current;
     if (!cy || cy.destroyed()) return;
-    workerRef.current?.terminate();
+    clearTimeout(timeoutRef.current);
     const id = ++revision.current;
-    const directedNow = latest.current.edges.some(e => hasDirection(e));
-    const optionsNow = { sizeBy: directedNow ? latest.current.sizeBy ?? "all" : "all", widthBy: latest.current.widthBy ?? "evidence", methodCount: latest.current.methodCount ?? 1, nodeMin: PALETTES[latest.current.palette ?? DEFAULT_PALETTE].nodeMin } as const;
-    const next = galaxyElements(latest.current.nodes, latest.current.edges, optionsNow);
+    const next = elementsRef.current;
     const hasNodes = latest.current.nodes.length > 0;
     busy.current = hasNodes;
     cy.scratch("galaxyBusy", hasNodes);
@@ -326,10 +328,10 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
       clearFocus(cy);
       scheduleHover.current(null);
       cy.elements().remove();
-      return stopWorker;
+      return;
     }
     // Keep the previous view visible until a complete new arrangement arrives.
-    const input = galaxyInputFromElements(next, cy.width(), cy.height(), cy.scratch("curvedLinks") === true);
+    const input = galaxyInputFromElements(next, cy.width() || 800, cy.height() || 560, cy.scratch("curvedLinks") === true);
     const { nodes, edges, layout } = latest.current;
     const positions = layout === "force" ? undefined : layout === "hierarchical"
       ? buildHierarchicalPositions(nodes, edges) : layout === "concentric"
@@ -345,7 +347,7 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
           clearFocus(cy);
           setHoverTip(null);
           cy.elements().remove();
-          cy.add(galaxyElements(latest.current.nodes, latest.current.edges, optionsNow));
+          cy.add(elementsRef.current);
           cy.nodes().positions(n => result.positions[n.id()] ?? { x: 0, y: 0 });
           cy.nodes().forEach(n => { n.data({ layoutNeighborhood: result.neighborhoods?.[n.id()] ?? "", layoutAnchor: result.neighborhoods?.[n.id()] === n.id() }); });
           cy.edges().forEach(e => { e.data("crossNeighborhood", Boolean(e.source().data("layoutNeighborhood") && e.source().data("layoutNeighborhood") !== e.target().data("layoutNeighborhood"))); });
@@ -383,7 +385,9 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
       finish({ positions: fallback, routes: {}, components: 0 });
     };
     try {
-      const worker = new Worker(new URL("./galaxy.worker.ts", import.meta.url), { type: "module" });
+      // Reuse one persistent worker across layout/filter changes instead of
+      // paying Worker spawn + module parse overhead on every button click.
+      const worker = workerRef.current ?? new Worker(new URL("./galaxy.worker.ts", import.meta.url), { type: "module" });
       workerRef.current = worker;
       worker.onmessage = (event: MessageEvent<{ id: number; result?: GalaxyResult; error?: string }>) => {
         if (cy.destroyed() || event.data.id !== revision.current) return;
@@ -398,8 +402,10 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
         if (!cy.destroyed() && initial && id === revision.current) fail("This arrangement took too long. Showing a circular fallback; use Reset layout to retry.");
       }, 45000);
     } catch { fail("The layout could not start. Try resetting it."); }
-    return stopWorker;
-  }, [signature, props.layoutNonce, stopWorker]);
+    return () => {
+      clearTimeout(timeoutRef.current);
+    };
+  }, [signature, props.layoutNonce]);
 
   useEffect(() => {
     const cy = coreRef.current;
@@ -415,7 +421,14 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
     }));
     select(cy, latest.current);
     applyPresentation(cy, true);
-  }, [elements, options, props.selectedGene, props.selectedEdgeKey]);
+  }, [elements, options]);
+
+  // Selection changes only update highlight classes (no full data rewrite).
+  useEffect(() => {
+    const cy = coreRef.current;
+    if (!cy || cy.destroyed() || busy.current) return;
+    select(cy, latest.current);
+  }, [props.selectedGene, props.selectedEdgeKey]);
 
   useEffect(() => {
     const cy = coreRef.current;
@@ -483,7 +496,7 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
         const current=props.selectedGene ? ids.indexOf(props.selectedGene) : -1;
         const step=event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
         props.onSelectEdge(null); props.onSelectGene(ids[(current+step+ids.length)%ids.length]);
-      }} style={{ background: "transparent", opacity: !arranging ? 1 : rendered.nodes ? 0.45 : 0, pointerEvents: arranging ? "none" : "auto", transition: "opacity 320ms" }} />
+      }} style={{ background: "transparent", opacity: !arranging ? 1 : rendered.nodes ? 0.55 : 0, transition: "opacity 160ms" }} />
     {/* Two figures, read as figures. The sentence this replaced set the counts
       * in the same small grey type as the words around them, so the numbers --
       * the only part anyone actually reads off a figure caption -- had to be
@@ -511,3 +524,5 @@ export default function NetworkCanvas(props: NetworkGraphProps) {
     </div>}
   </>;
 }
+
+export default memo(NetworkCanvas);

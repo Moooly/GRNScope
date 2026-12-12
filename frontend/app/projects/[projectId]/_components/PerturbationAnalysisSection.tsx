@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ScrollX from "./ScrollX";
 import { createPortal } from "react-dom";
 import type {
@@ -3553,7 +3553,7 @@ function ResultSummary({
   );
 }
 
-export default function PerturbationAnalysisSection({
+function PerturbationAnalysisSection({
   projectId,
   cellOracleStatus,
   readOnly = false,
@@ -3576,6 +3576,8 @@ export default function PerturbationAnalysisSection({
   const [isPanelClosing, setIsPanelClosing] = useState(false);
   const panelCloseTimeoutRef = useRef<number | null>(null);
   const resultViewRef = useRef<HTMLDivElement | null>(null);
+  const runResultCacheRef = useRef<Map<string, PerturbationResult>>(new Map());
+  const expressionProfileCacheRef = useRef<Map<string, GeneExpressionProfile>>(new Map());
 
   const loadState = useCallback(async () => {
     try {
@@ -3597,6 +3599,8 @@ export default function PerturbationAnalysisSection({
   useEffect(() => {
     setSelectedResult(null);
     setLoadingHistoryRunId(null);
+    runResultCacheRef.current.clear();
+    expressionProfileCacheRef.current.clear();
   }, [projectId]);
 
   useEffect(() => {
@@ -3633,6 +3637,12 @@ export default function PerturbationAnalysisSection({
       setExpressionProfile(null);
       return;
     }
+    const cachedProfile = expressionProfileCacheRef.current.get(selectedGene);
+    if (cachedProfile) {
+      setExpressionProfile(cachedProfile);
+      setIsExpressionProfileLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setIsExpressionProfileLoading(true);
     setExpressionProfile(null);
@@ -3646,7 +3656,10 @@ export default function PerturbationAnalysisSection({
         return payload.profile as GeneExpressionProfile;
       })
       .then((profile) => {
-        if (!controller.signal.aborted && profile) setExpressionProfile(profile);
+        if (!controller.signal.aborted && profile) {
+          expressionProfileCacheRef.current.set(selectedGene, profile);
+          setExpressionProfile(profile);
+        }
       })
       .catch((profileError) => {
         if (profileError instanceof DOMException && profileError.name === "AbortError") return;
@@ -3765,6 +3778,13 @@ export default function PerturbationAnalysisSection({
       revealResult();
       return;
     }
+    const cachedRun = runResultCacheRef.current.get(run.run_id);
+    if (cachedRun) {
+      setError("");
+      setSelectedResult(cachedRun);
+      revealResult();
+      return;
+    }
 
     setLoadingHistoryRunId(run.run_id);
     setError("");
@@ -3776,7 +3796,9 @@ export default function PerturbationAnalysisSection({
       if (!response.ok || !payload.result) {
         throw new Error(payload.detail || "The saved perturbation result could not be loaded.");
       }
-      setSelectedResult(payload.result as PerturbationResult);
+      const loadedResult = payload.result as PerturbationResult;
+      runResultCacheRef.current.set(run.run_id, loadedResult);
+      setSelectedResult(loadedResult);
       revealResult();
     } catch (selectionError) {
       setError(
@@ -4133,3 +4155,5 @@ export default function PerturbationAnalysisSection({
     </section>
   );
 }
+
+export default memo(PerturbationAnalysisSection);

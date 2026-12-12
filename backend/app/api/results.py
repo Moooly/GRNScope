@@ -120,6 +120,7 @@ def cached_repeat_run_stability(
 
 _RESULT_PAYLOAD_CACHE_LIMIT = 96
 _result_payload_cache: OrderedDict[tuple, dict] = OrderedDict()
+_batch_json_cache: OrderedDict[tuple, bytes] = OrderedDict()
 _path_stats_cache: OrderedDict[tuple, dict] = OrderedDict()
 _result_cache_lock = Lock()
 
@@ -959,6 +960,137 @@ def get_gene_selection_audit(
     }
 
 
+def _load_demo_algorithm_result(algorithm_id: str, limit: int | None = None) -> dict:
+    demo_path: Path | None = None
+    demo_kind = "json"
+    try:
+        demo_path = get_demo_algorithm_result_path(algorithm_id)
+    except FileNotFoundError:
+        demo_kind = "csv"
+        demo_path = get_demo_ranked_edges_path(algorithm_id)
+    cache_key = ("demo", algorithm_id.upper(), demo_kind, _stat_signature(demo_path), limit)
+    result = _cache_get(_result_payload_cache, cache_key)
+    if result is None:
+        result = (
+            read_demo_algorithm_result_from_json(algorithm_id)
+            if demo_kind == "json"
+            else read_demo_algorithm_result_from_csv(algorithm_id)
+        )
+        if limit and limit > 0:
+            result = limit_result_edges(result, limit)
+        result = share_global_scope_edges(result)
+        _cache_put(_result_payload_cache, cache_key, result, _RESULT_PAYLOAD_CACHE_LIMIT)
+    return result
+
+
+def _load_project_algorithm_result(
+    project_dir: Path, algorithm_id: str, limit: int | None = None
+) -> dict:
+    result_sig = _stored_result_stat(project_dir, algorithm_id)
+    manifest_sig = _stat_signature(project_dir / "project.json")
+    metadata_sig = _stat_signature(project_dir / "metadata.json")
+    cache_key = ("project", str(project_dir), algorithm_id.upper(), result_sig, manifest_sig, metadata_sig, limit)
+    result = _cache_get(_result_payload_cache, cache_key) if result_sig is not None else None
+    if result is None:
+        stored_result = read_algorithm_result(project_dir, algorithm_id)
+        compact = compact_result_for_client(
+            attach_beeline_path_stats(stored_result, project_dir)
+        )
+        if limit and limit > 0:
+            compact = limit_result_edges(compact, limit)
+        compact = share_global_scope_edges(compact)
+        result = attach_gene_coordinates_to_result(
+            compact, project_coordinate_species(read_project_manifest(project_dir))
+        )
+        if result_sig is not None:
+            _cache_put(_result_payload_cache, cache_key, result, _RESULT_PAYLOAD_CACHE_LIMIT)
+    return result
+
+
+@router.get("/api/projects/{project_id}/results/batch")
+def get_algorithm_results_batch(
+    project_id: str,
+    request: Request,
+    response: Response,
+    algorithms: str | None = None,
+    limit: int | None = None,
+):
+    """Return multiple completed algorithm payloads in one cached JSON response."""
+    owner_id = get_or_create_client_id(request, response)
+    requested_ids = [
+        item.strip().upper()
+        for item in str(algorithms or "").split(",")
+        if item.strip()
+    ]
+
+    if is_demo_project(project_id):
+        target_ids = requested_ids or get_demo_algorithm_ids()
+        batch_key = ("demo-batch", tuple(target_ids), limit)
+        cached_bytes = _cache_get(_batch_json_cache, batch_key)
+        if cached_bytes is None:
+            batch: dict[str, dict] = {}
+            for algorithm_id in target_ids:
+                try:
+                    batch[algorithm_id] = _load_demo_algorithm_result(algorithm_id, limit)
+                except FileNotFoundError:
+                    continue
+            cached_bytes = json.dumps(
+                {
+                    "ok": True,
+                    "project_id": project_id,
+                    "results": batch,
+                    "is_demo": True,
+                    "read_only": True,
+                },
+                separators=(",", ":"),
+            ).encode("utf-8")
+            _cache_put(_batch_json_cache, batch_key, cached_bytes, 16)
+        raw_response = Response(content=cached_bytes, media_type="application/json")
+        raw_response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
+        for header_name, header_val in response.raw_headers:
+            raw_response.raw_headers.append((header_name, header_val))
+        return raw_response
+
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_reader(project_dir, owner_id, request)
+
+    if not requested_ids:
+        jobs_manifest = read_jobs_manifest(project_dir)
+        latest_job = jobs_manifest[-1] if jobs_manifest else None
+        requested_ids = [
+            str(task.get("algorithm_id")).strip().upper()
+            for task in (latest_job.get("tasks", []) if latest_job else [])
+            if task.get("status") == "Completed" and task.get("algorithm_id")
+        ]
+
+    stat_sigs = tuple(_stored_result_stat(project_dir, alg_id) for alg_id in requested_ids)
+    manifest_sig = _stat_signature(project_dir / "project.json")
+    metadata_sig = _stat_signature(project_dir / "metadata.json")
+    batch_key = ("project-batch", str(project_dir), tuple(requested_ids), stat_sigs, manifest_sig, metadata_sig, limit)
+    cached_bytes = _cache_get(_batch_json_cache, batch_key)
+    if cached_bytes is None:
+        batch = {}
+        for algorithm_id in requested_ids:
+            try:
+                batch[algorithm_id] = _load_project_algorithm_result(project_dir, algorithm_id, limit)
+            except FileNotFoundError:
+                continue
+        cached_bytes = json.dumps(
+            {
+                "ok": True,
+                "project_id": project_id,
+                "results": batch,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        _cache_put(_batch_json_cache, batch_key, cached_bytes, 24)
+    raw_response = Response(content=cached_bytes, media_type="application/json")
+    raw_response.headers["Cache-Control"] = "private, max-age=30"
+    for header_name, header_val in response.raw_headers:
+        raw_response.raw_headers.append((header_name, header_val))
+    return raw_response
+
+
 @router.get(
     "/api/projects/{project_id}/results/{algorithm_id}",
     response_model=AlgorithmResultResponse,
@@ -974,25 +1106,7 @@ def get_algorithm_result(
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         try:
-            demo_path: Path | None = None
-            demo_kind = "json"
-            try:
-                demo_path = get_demo_algorithm_result_path(algorithm_id)
-            except FileNotFoundError:
-                demo_kind = "csv"
-                demo_path = get_demo_ranked_edges_path(algorithm_id)
-            cache_key = ("demo", algorithm_id.upper(), demo_kind, _stat_signature(demo_path), limit)
-            result = _cache_get(_result_payload_cache, cache_key)
-            if result is None:
-                result = (
-                    read_demo_algorithm_result_from_json(algorithm_id)
-                    if demo_kind == "json"
-                    else read_demo_algorithm_result_from_csv(algorithm_id)
-                )
-                if limit and limit > 0:
-                    result = limit_result_edges(result, limit)
-                result = share_global_scope_edges(result)
-                _cache_put(_result_payload_cache, cache_key, result, _RESULT_PAYLOAD_CACHE_LIMIT)
+            result = _load_demo_algorithm_result(algorithm_id, limit)
             response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
             return {
                 "ok": True,
@@ -1012,24 +1126,7 @@ def get_algorithm_result(
     require_project_reader(project_dir, owner_id, request)
 
     try:
-        result_sig = _stored_result_stat(project_dir, algorithm_id)
-        manifest_sig = _stat_signature(project_dir / "project.json")
-        metadata_sig = _stat_signature(project_dir / "metadata.json")
-        cache_key = ("project", str(project_dir), algorithm_id.upper(), result_sig, manifest_sig, metadata_sig, limit)
-        result = _cache_get(_result_payload_cache, cache_key) if result_sig is not None else None
-        if result is None:
-            stored_result = read_algorithm_result(project_dir, algorithm_id)
-            compact = compact_result_for_client(
-                attach_beeline_path_stats(stored_result, project_dir)
-            )
-            if limit and limit > 0:
-                compact = limit_result_edges(compact, limit)
-            compact = share_global_scope_edges(compact)
-            result = attach_gene_coordinates_to_result(
-                compact, project_coordinate_species(read_project_manifest(project_dir))
-            )
-            if result_sig is not None:
-                _cache_put(_result_payload_cache, cache_key, result, _RESULT_PAYLOAD_CACHE_LIMIT)
+        result = _load_project_algorithm_result(project_dir, algorithm_id, limit)
         response.headers["Cache-Control"] = "private, max-age=30"
         return {
             "ok": True,

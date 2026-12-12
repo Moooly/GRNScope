@@ -54,8 +54,49 @@ export async function loadCompletedAlgorithmResults(
   });
 
 
-  const missingRows = completedRows.filter((item) => !next[item.algorithm_id]);
-  // Bound the number of large edge payloads being read and parsed at once.
+  const normalizeResult = (id: string, result: AlgorithmStoredResult) => {
+    const normalized = { ...result, algorithm_id: result.algorithm_id || id };
+    // The global scope's edges repeat the main list, so the API sends them once.
+    if (normalized.scopes?.global && !normalized.scopes.global.top_edges) {
+      normalized.scopes = {
+        ...normalized.scopes,
+        global: { ...normalized.scopes.global, top_edges: normalized.top_edges },
+      };
+    }
+    resultRevisions.set(normalized, revisions.get(id)!);
+    return normalized;
+  };
+
+  let missingRows = completedRows.filter((item) => !next[item.algorithm_id]);
+
+  // Fast path: fetch all missing completed algorithms in one gzipped roundtrip.
+  if (missingRows.length > 1) {
+    try {
+      const requested = missingRows.map((item) => item.algorithm_id).join(",");
+      const batchResponse = await apiFetch(
+        `${API_BASE}/projects/${projectId}/results/batch?algorithms=${encodeURIComponent(requested)}`,
+        { signal: options.signal },
+      );
+      if (batchResponse.ok) {
+        const payload = (await batchResponse.json()) as {
+          results?: Record<string, AlgorithmStoredResult>;
+        };
+        const batchResults = payload.results ?? {};
+        for (const item of missingRows) {
+          const found = batchResults[item.algorithm_id] ?? batchResults[item.algorithm_id.toUpperCase()];
+          if (found) {
+            next[item.algorithm_id] = normalizeResult(item.algorithm_id, found);
+          }
+        }
+        missingRows = missingRows.filter((item) => !next[item.algorithm_id]);
+      }
+    } catch (batchError) {
+      if (options.signal?.aborted) throw batchError;
+      // Fall back to per-algorithm requests below.
+    }
+  }
+
+  // Fallback / single-item path: bounded parallel fetch.
   for (let index = 0; index < missingRows.length; index += 4) {
     const batch = missingRows.slice(index, index + 4);
     const results = await Promise.all(batch.map(async ({ algorithm_id: id }) => {
@@ -65,16 +106,7 @@ export async function loadCompletedAlgorithmResults(
       if (!response.ok) throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
       const { result } = await response.json() as { result?: AlgorithmStoredResult };
       if (!result) throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
-      const normalized = { ...result, algorithm_id: result.algorithm_id || id };
-      // The global scope's edges repeat the main list, so the API sends them once.
-      if (normalized.scopes?.global && !normalized.scopes.global.top_edges) {
-        normalized.scopes = {
-          ...normalized.scopes,
-          global: { ...normalized.scopes.global, top_edges: normalized.top_edges },
-        };
-      }
-      resultRevisions.set(normalized, revisions.get(id)!);
-      return normalized;
+      return normalizeResult(id, result);
     }));
     for (const result of results) next[result.algorithm_id] = result;
   }

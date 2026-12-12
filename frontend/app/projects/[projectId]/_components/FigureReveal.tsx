@@ -24,10 +24,9 @@ function enter(mark: Element, delay: number) {
   const kind = (mark as HTMLElement | SVGElement).dataset.plotEnter;
   const frames = kind === "arrow" ? growArrow(mark) : entrance[kind as keyof typeof entrance];
   if (!frames) return null;
-  // A line is drawn after the context it is drawn over.
   const line = kind === "sweep";
   return mark.animate(frames, {
-    duration: line ? 720 : 520, delay: delay + (line ? 140 : 0),
+    duration: line ? 220 : 160, delay,
     easing: "cubic-bezier(.2,.7,.25,1)", fill: "backwards",
   });
 }
@@ -44,8 +43,6 @@ function useFigureReveal<T extends Element>(reveal?: Reveal) {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (reduced.matches || !reduced.addEventListener || !plot.querySelector("[data-plot-enter]")) return;
 
-    // The same figure in the same card plays once; another lineage or run,
-    // which carries another name, plays too.
     const card = plot.closest<HTMLElement>("[data-reveal]")?.dataset.reveal;
     const name = plot.getAttribute("data-figure") ?? plot.closest("svg")?.getAttribute("aria-label") ?? "";
     const memory = card === undefined ? null : `${card}|${name}`;
@@ -53,8 +50,6 @@ function useFigureReveal<T extends Element>(reveal?: Reveal) {
 
     const animations: Animation[] = [];
     const observer = new IntersectionObserver(entries => {
-      // Wait for enough of the plot to see the movement. Cap the height
-      // for tall heatmaps and ignore horizontal clipping on narrow screens.
       const entry = entries[entries.length - 1];
       const visibleHeight = Math.min(entry.boundingClientRect.height * 0.45, 120, window.innerHeight * 0.25);
       if (!plot.hasAttribute("data-awaiting-view") || !entry.isIntersecting ||
@@ -67,9 +62,8 @@ function useFigureReveal<T extends Element>(reveal?: Reveal) {
       const custom = customReveal(plot, delay);
       if (custom) animations.push(...custom);
       else {
-        // One mark after another, but never a long wait for the last one.
         const marks = plot.querySelectorAll("[data-plot-enter]");
-        const step = Math.min(45, 380 / marks.length);
+        const step = Math.min(12, 90 / marks.length);
         marks.forEach((mark, index) => {
           const animation = enter(mark, delay + index * step);
           if (animation) animations.push(animation);
@@ -79,7 +73,7 @@ function useFigureReveal<T extends Element>(reveal?: Reveal) {
         reduced.removeEventListener("change", finish);
         animations.length = 0;
       });
-    }, { threshold: [0, 0.001, 0.005, 0.01, 0.02, 0.04, 0.08, 0.12, 0.18, 0.25, 0.35, 0.45, 0.5, 0.6, 1] });
+    }, { threshold: [0, 0.05, 0.25, 0.5, 1] });
 
     function finish() {
       observer.disconnect();
@@ -98,20 +92,17 @@ function useFigureReveal<T extends Element>(reveal?: Reveal) {
   return ref;
 }
 
-// Keep the existing SVG ref available to the download controls.
 export function FigureSvg({ ref, reveal, ...props }: ComponentPropsWithRef<"svg"> & { reveal?: Reveal }) {
   const svg = useFigureReveal<SVGSVGElement>(reveal);
   useImperativeHandle(ref, () => svg.current!, [svg]);
   return <svg {...props} ref={svg} />;
 }
 
-// Part of a figure that enters on its own, such as one histogram of several.
 export function FigureLayer({ name, children }: { name?: string; children: ReactNode }) {
   const layer = useFigureReveal<SVGGElement>();
   return <g ref={layer} data-figure={name}>{children}</g>;
 }
 
-// A figure made of page elements rather than SVG.
 export function FigureBox({ name, ...props }: ComponentPropsWithRef<"div"> & { name: string }) {
   const box = useFigureReveal<HTMLDivElement>();
   return <div {...props} ref={box} data-figure={name} />;

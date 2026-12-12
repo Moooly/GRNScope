@@ -19,6 +19,26 @@ import {
 } from "../_lib/resultsCache";
 
 const POLL_INTERVAL_MS = 5000;
+let cachedAlgorithmCatalog: AlgorithmCatalogItem[] | null = null;
+let algorithmCatalogPromise: Promise<AlgorithmCatalogItem[] | null> | null = null;
+
+function loadAlgorithmCatalogOnce(): Promise<AlgorithmCatalogItem[] | null> {
+  if (cachedAlgorithmCatalog) return Promise.resolve(cachedAlgorithmCatalog);
+  if (!algorithmCatalogPromise) {
+    algorithmCatalogPromise = fetch(`${API_BASE}/algorithms`)
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const data = (await response.json()) as BackendAlgorithmEntry[];
+        cachedAlgorithmCatalog = data.filter((algorithm) => algorithm.active).map(mapBackendAlgorithm);
+        return cachedAlgorithmCatalog;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (!cachedAlgorithmCatalog) algorithmCatalogPromise = null;
+      });
+  }
+  return algorithmCatalogPromise;
+}
 function getDockerVersion(dockerImage: string) {
   const parts = dockerImage.split(":");
   return parts.length > 1 ? parts[parts.length - 1] : dockerImage;
@@ -61,7 +81,9 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
   const [pseudotimeEstimation, setPseudotimeEstimation] =
     useState<PseudotimeEstimationState>(null);
   const [algorithmResults, setAlgorithmResults] = useState<Record<string, AlgorithmStoredResult>>({});
-  const [algorithmCatalog, setAlgorithmCatalog] = useState<AlgorithmCatalogItem[]>([]);
+  const [algorithmCatalog, setAlgorithmCatalog] = useState<AlgorithmCatalogItem[]>(
+    () => cachedAlgorithmCatalog ?? [],
+  );
   const [isLoadingCompletedResults, setIsLoadingCompletedResults] = useState(false);
   const [completedResultsError, setCompletedResultsError] = useState("");
   const [isLoadingProject, setIsLoadingProject] = useState(true);
@@ -84,17 +106,15 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
   }, [latestJob]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void fetch(`${API_BASE}/algorithms`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const data = (await response.json()) as BackendAlgorithmEntry[];
-        if (!controller.signal.aborted) {
-          setAlgorithmCatalog(data.filter((algorithm) => algorithm.active).map(mapBackendAlgorithm));
-        }
-      })
-      .catch(() => {});
-    return () => controller.abort();
+    if (cachedAlgorithmCatalog) {
+      setAlgorithmCatalog(cachedAlgorithmCatalog);
+      return;
+    }
+    let cancelled = false;
+    void loadAlgorithmCatalogOnce().then((items) => {
+      if (!cancelled && items) setAlgorithmCatalog(items);
+    });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -151,6 +171,11 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
           refreshDetails = !status.detail_revision || status.detail_revision !== detailRevision;
         }
         if (refreshDetails) {
+          // Kick off metadata in parallel with project manifest on initial load
+          // to eliminate a sequential network waterfall.
+          const earlyMetadataFetch = initial
+            ? apiFetch(`${API_BASE}/projects/${projectId}/metadata`, { signal: controller.signal }).catch(() => null)
+            : null;
           let response: Response | undefined;
           for (let attempt = 0; attempt < (initial ? 3 : 1); attempt += 1) {
             try {
@@ -172,10 +197,10 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
           publishProject(payload.project ?? null);
           setPseudotimeEstimation(payload.pseudotime_estimation ?? null);
           setIsLoadingProject(false);
-          metadataPromise = apiFetch(`${API_BASE}/projects/${projectId}/metadata`, { signal: controller.signal })
-            .then(async response => {
-              if (!response.ok) return;
-              const data = await response.json();
+          metadataPromise = (earlyMetadataFetch ?? apiFetch(`${API_BASE}/projects/${projectId}/metadata`, { signal: controller.signal }))
+            .then(async metaResponse => {
+              if (!metaResponse?.ok) return;
+              const data = await metaResponse.json();
               if (current()) {
                 publishMetadata(data.metadata ?? null);
                 detailRevision = payload.detail_revision;

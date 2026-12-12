@@ -4,6 +4,7 @@ import { beeswarmOffsets } from "./beeswarm";
 import { FigureSvg } from "./FigureReveal";
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -2484,7 +2485,7 @@ function AgreementView({
   );
 }
 
-export default function ResultsInsightsSection({
+function ResultsInsightsSection({
   projectId,
   view,
   algorithmEdgeRows,
@@ -2497,9 +2498,21 @@ export default function ResultsInsightsSection({
   isContextLoading,
   onTrajectoryGenesChange,
 }: ResultsInsightsSectionProps) {
-  // Candidate regulator → target edges for the Trajectory tab: directed edges
-  // in the top 100 of each directed method, ranked by how many methods agree.
+  // Keep visited sub-views mounted (hidden via CSS) so switching Comparison,
+  // Trajectory, and Benchmark is instant with zero recomputation or remount lag.
+  const [visited, setVisited] = useState<Record<"agreement" | "trajectory" | "benchmark", boolean>>(() => ({
+    agreement: view === "agreement",
+    trajectory: view === "trajectory",
+    benchmark: view === "benchmark",
+  }));
+  useEffect(() => {
+    setVisited((prev) => (prev[view] ? prev : { ...prev, [view]: true }));
+  }, [view]);
+
+  const trajectoryVisited = visited.trajectory || view === "trajectory";
+  // Candidate regulator → target edges for the Trajectory tab: only computed once Trajectory is opened.
   const timingEdges = useMemo<TimingEdge[]>(() => {
+    if (!trajectoryVisited) return [];
     const directed = activeAlgorithmIds.filter((id) => algorithmMetaMap.get(id)?.directed ?? true);
     const tally = new Map<string, { source: string; target: string; support: number; rankSum: number; signSum: number }>();
     directed.forEach((id) => {
@@ -2529,43 +2542,51 @@ export default function ResultsInsightsSection({
         methods: directed.length,
         sign: entry.signSum > 0 ? 1 : entry.signSum < 0 ? -1 : 0,
       }));
-  }, [activeAlgorithmIds, algorithmEdgeRows, algorithmMetaMap]);
+  }, [trajectoryVisited, activeAlgorithmIds, algorithmEdgeRows, algorithmMetaMap]);
 
-  if (view === "agreement") {
-    return (
-      <AgreementView
-        algorithmEdgeRows={algorithmEdgeRows}
-        algorithmMetaMap={algorithmMetaMap}
-        algorithmResults={algorithmResults}
-        activeAlgorithmIds={activeAlgorithmIds}
-        selectedResultScopeId={selectedResultScopeId}
-      />
-    );
-  }
-  if (view === "trajectory") {
-    return (
-      <TrajectoryInsights
-        projectId={projectId}
-        scopeId={selectedResultScopeId}
-        trajectory={visualizationContext?.trajectory}
-        loading={isContextLoading}
-        onGenesChange={onTrajectoryGenesChange}
-        edges={timingEdges}
-      />
-    );
-  }
   return (
-    <BenchmarkWithStability
-      groundTruth={visualizationContext?.ground_truth}
-      loading={isContextLoading}
-      algorithmMetaMap={algorithmMetaMap}
-      algorithmResults={algorithmResults}
-      activeAlgorithmIds={activeAlgorithmIds}
-      selectedResultScopeId={selectedResultScopeId}
-      tasks={tasks}
-    />
+    <>
+      {(visited.agreement || view === "agreement") ? (
+        <div hidden={view !== "agreement"}>
+          <MemoAgreementView
+            algorithmEdgeRows={algorithmEdgeRows}
+            algorithmMetaMap={algorithmMetaMap}
+            algorithmResults={algorithmResults}
+            activeAlgorithmIds={activeAlgorithmIds}
+            selectedResultScopeId={selectedResultScopeId}
+          />
+        </div>
+      ) : null}
+      {trajectoryVisited ? (
+        <div hidden={view !== "trajectory"}>
+          <TrajectoryInsights
+            projectId={projectId}
+            scopeId={selectedResultScopeId}
+            trajectory={visualizationContext?.trajectory}
+            loading={isContextLoading}
+            onGenesChange={onTrajectoryGenesChange}
+            edges={timingEdges}
+          />
+        </div>
+      ) : null}
+      {(visited.benchmark || view === "benchmark") ? (
+        <div hidden={view !== "benchmark"}>
+          <MemoBenchmarkWithStability
+            groundTruth={visualizationContext?.ground_truth}
+            loading={isContextLoading}
+            algorithmMetaMap={algorithmMetaMap}
+            algorithmResults={algorithmResults}
+            activeAlgorithmIds={activeAlgorithmIds}
+            selectedResultScopeId={selectedResultScopeId}
+            tasks={tasks}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
+
+const MemoAgreementView = memo(AgreementView);
 
 /** Benchmark tab with the repeat-run stability it plots against accuracy. */
 function BenchmarkWithStability(props: Omit<ComponentProps<typeof BenchmarkInsights>, "stability">) {
@@ -2581,3 +2602,7 @@ function BenchmarkWithStability(props: Omit<ComponentProps<typeof BenchmarkInsig
   );
   return <BenchmarkInsights {...props} stability={stability} />;
 }
+
+const MemoBenchmarkWithStability = memo(BenchmarkWithStability);
+
+export default memo(ResultsInsightsSection);

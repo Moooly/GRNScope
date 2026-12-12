@@ -3,7 +3,7 @@
 // @refresh reset
 // Recreate the download session after edits instead of retaining stale hook state.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type InputHTMLAttributes } from "react";
 import { apiFetch } from "../../../_lib/clientIdentity";
 import { downloadBlob } from "../_lib/downloads";
 import { buildProjectPackage, edgeOutputFile, type PackageOutput } from "../_lib/projectPackage";
@@ -37,7 +37,7 @@ function Checkbox({ mixed, ...props }: InputHTMLAttributes<HTMLInputElement> & {
 const DOWNLOAD_ROW_CLASS = "flex min-h-12 items-center gap-3 rounded-lg px-1 py-3 hover:bg-slate-50";
 const DOWNLOAD_LABEL_CLASS = "text-sm font-semibold leading-5";
 
-export default function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContext }: Props) {
+function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContext }: Props) {
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -217,3 +217,5 @@ export default function FileDownloadMenuModal({ projectId, apiBase, outputData, 
     </>}
   </div>;
 }
+
+export default memo(FileDownloadMenuModal);

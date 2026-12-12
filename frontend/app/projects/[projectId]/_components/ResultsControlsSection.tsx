@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { AlgorithmCatalogItem } from "../_lib/types";
 import ResultsEdgeCount from "./ResultsEdgeCount";
@@ -75,7 +75,7 @@ type SettingsPanel = "algorithms" | "confidence";
 type AlgorithmDirectionFilter = "all" | "directed" | "undirected";
 type AlgorithmSignFilter = "all" | "signed" | "unsigned";
 
-export default function ResultsControlsSection({
+function ResultsControlsSection({
   completedAlgorithmIds,
   algorithmCatalog = [],
   selectedAlgorithmIds,
@@ -736,3 +736,5 @@ export default function ResultsControlsSection({
     </div>
   );
 }
+
+export default memo(ResultsControlsSection);

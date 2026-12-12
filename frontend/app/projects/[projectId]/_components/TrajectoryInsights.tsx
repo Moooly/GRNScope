@@ -2,7 +2,7 @@
 
 import { FigureSvg } from "./FigureReveal";
 import { playTrajectory } from "./trajectoryMotion";
-import { useCallback, useEffectEvent, useId, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffectEvent, useId, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
@@ -1136,7 +1136,7 @@ function LineageMenu({
   );
 }
 
-export default function TrajectoryInsights({
+function TrajectoryInsights({
   projectId,
   scopeId = "global",
   trajectory,
@@ -1707,3 +1707,5 @@ export default function TrajectoryInsights({
     </div>
   );
 }
+
+export default memo(TrajectoryInsights);
