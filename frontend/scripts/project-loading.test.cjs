@@ -527,3 +527,86 @@ test('blocked cookies keep a consistent temporary project ID within the page', (
   }
   assert.equal(getClientId(), original);
 });
+
+test('comparison metrics preserve overlap at each depth, including unequal and missing ranks', () => {
+  const { compareRankings, indexRanking } = require('../app/projects/[projectId]/_lib/comparisonMetrics.ts');
+  const score = (a, b, metric) => compareRankings(indexRanking(a), indexRanking(b), metric);
+  for (const a of [[], ['a'], ['a', 'b', 'c'], ['c', 'b', 'a', 'd']]) {
+    for (const b of [[], ['a'], ['d', 'e'], ['c', 'b', 'a'], ['a', 'b', 'c']]) {
+      const depth = Math.max(a.length, b.length);
+      let expected = 0;
+      for (let k = 1; k <= depth; k++) {
+        const common = a.slice(0, k).filter(edge => b.slice(0, k).includes(edge)).length;
+        expected += (common / k) * 0.9 ** (k - 1) * (k === depth ? 1 : 0.1);
+      }
+      assert.ok(Math.abs(score(a, b, 'rbo') - expected) < 1e-12);
+      const union = new Set([...a, ...b]);
+      assert.equal(score(a, b, 'jaccard'), union.size ? a.filter(edge => b.includes(edge)).length / union.size : 0);
+    }
+  }
+  assert.equal(score([], [], 'spearman'), 0);
+  assert.equal(score(['a'], ['a'], 'spearman'), 1);
+  assert.equal(score(['a', 'b'], ['b', 'a'], 'spearman'), -1);
+  assert.equal(score(['a', 'b'], ['b', 'c'], 'spearman'), -0.5);
+});
+
+test('comparison grids center the same columns and tied regulators share competition ranks', () => {
+  const { agreementHeatmapLayout, rankRegulators } = require('../app/projects/[projectId]/_components/AgreementFigures.tsx');
+  const methods = Array.from({ length: 12 }, (_, i) => 'Method' + i);
+  for (const width of [658, 755, 1026, 1300]) {
+    const layout = agreementHeatmapLayout(methods, 90, width);
+    assert.ok(layout.width <= width);
+    assert.equal(layout.left + layout.plotSize / 2, layout.width / 2);
+  }
+  assert.ok(agreementHeatmapLayout(methods, 90, 320).cell >= 34);
+  const edges = ['AX', 'AX', 'AA', 'BY', 'CZ', 'BX', 'AY', 'CX'].map(([source, target]) => ({ source, target }));
+  const rows = rankRegulators(['M'], () => edges, () => true, 5);
+  assert.deepEqual(rows.map(row => [row.gene, row.ranks[0]]), [['A', 1], ['B', 1], ['C', 3]]);
+});
+
+test('matrix keyboard navigation skips the diagonal and has one entry point', async () => {
+  const { AgreementHeatmap, agreementHeatmapLayout } = require('../app/projects/[projectId]/_components/AgreementFigures.tsx');
+  const methods = ['A', 'B', 'C'];
+  let root, selected;
+  await act(async () => {
+    root = create(React.createElement(AgreementHeatmap, {
+      methods, layout: agreementHeatmapLayout(methods, 80, 680),
+      similarity: () => 0.5, sizeOf: () => 100, topK: 100, metricLabel: 'Jaccard',
+      showValues: true, selectedPair: ['A', 'B'], onSelectPair: pair => { selected = pair; },
+    }));
+  });
+  const entries = root.container.querySelectorAll('g[tabindex="0"]');
+  assert.equal(entries.length, 1);
+  await act(async () => entries[0].dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' })));
+  assert.deepEqual(selected, ['C', 'B']);
+  assert.match(document.activeElement.getAttribute('aria-label'), /C and B/);
+  await act(async () => root.unmount());
+});
+
+test('direct upload accepts one CSV or H5AD and recovers from invalid drops', async () => {
+  const ExpressionUpload = require('../app/projects/_components/ExpressionUpload.tsx').default;
+  let root;
+  const selected = [];
+  await act(async () => {
+    root = create(React.createElement(ExpressionUpload, { onFile: file => selected.push(file.name) }));
+  });
+  const csv = new window.File(['sample'], 'matrix.CSV');
+  const h5ad = new window.File(['sample'], 'matrix.h5ad');
+  async function drop(...files) {
+    const event = new window.Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { files } });
+    await act(async () => root.container.querySelector('label').dispatchEvent(event));
+    assert.equal(event.defaultPrevented, true);
+  }
+  await drop(csv, h5ad);
+  assert.ok(root.container.querySelector('[role=alert]'));
+  await drop(new window.File([], 'matrix.txt'));
+  await drop({ name: 'large.csv', size: 500 * 1024 * 1024 + 1 });
+  assert.match(root.container.textContent, /500 MB or less/);
+  assert.deepEqual(selected, []);
+  await drop(csv);
+  assert.equal(root.container.querySelector('[role=alert]'), null);
+  await drop(h5ad);
+  assert.deepEqual(selected, ['matrix.CSV', 'matrix.h5ad']);
+  await act(async () => root.unmount());
+});

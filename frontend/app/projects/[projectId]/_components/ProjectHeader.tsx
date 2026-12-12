@@ -1,4 +1,4 @@
-import { formatFileNameForDisplay } from "../../_components/FileNameDisplay";
+import { formatFileNameForDisplay } from "../../_lib/formatFileName";
 import type { ReactNode } from "react";
 
 type ProjectHeaderProps = {

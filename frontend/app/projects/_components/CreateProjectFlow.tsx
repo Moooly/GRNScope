@@ -11,6 +11,7 @@ import {
   registerPendingProjectUpload,
   startPendingProjectUpload,
 } from "../_lib/pendingProjectUpload";
+import { MAX_FILE_SIZE_BYTES } from "../_lib/uploadLimits";
 import { inspectExpressionFile } from "../_lib/inspectExpressionFile";
 import {
   type ExpressionMatrixFormat,
@@ -44,7 +45,6 @@ type BackendAlgorithmEntry = {
   parameters: AlgorithmParameter[];
 };
 
-const MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024;
 const MAX_PREPROCESSED_GENES = 8000;
 const RANKED_EDGES_HARD_MAX = 100;
 const DEFAULT_MAX_EDGES_PER_TARGET = "20";
@@ -155,6 +155,7 @@ interface CreateProjectFlowProps {
 }
 
 export type CreateProjectPrefill = {
+  expressionFile?: File;
   projectName?: string;
   // Retained for compatibility with existing rerun prefills; the creation UI
   // intentionally no longer exposes a description field.
@@ -212,7 +213,7 @@ export default function CreateProjectFlow({
   const [groundTruthFile, setGroundTruthFile] = useState<File | null>(null);
   const [estimatePseudotime, setEstimatePseudotime] = useState(true);
   const [clusterLabelsFile, setClusterLabelsFile] = useState<File | null>(null);
-  const [expressionFileName, setExpressionFileName] = useState("");
+  const expressionFileName = expressionFile?.name ?? "";
   const [isSampleLoading, setIsSampleLoading] = useState(false);
   const [sampleFile, setSampleFile] = useState<File | null>(null);
   const [expressionMatrixFormat, setExpressionMatrixFormat] =
@@ -505,12 +506,11 @@ export default function CreateProjectFlow({
     setIsClosing(false);
     setErrors([]);
     setProjectName(initialValues?.projectName ?? "");
-    setExpressionFile(null);
+    setExpressionFile(initialValues?.expressionFile ?? null);
     setPseudotimeFile(null);
     setGroundTruthFile(null);
     setEstimatePseudotime(true);
     setClusterLabelsFile(null);
-    setExpressionFileName("");
     setExpressionMatrixFormat("csv");
     setExpressionMatrixLayer("X");
     setExpressionMatrixOptions([]);
@@ -859,7 +859,6 @@ export default function CreateProjectFlow({
       );
       setSampleFile(expression);
       setExpressionFile(expression);
-      setExpressionFileName(expression.name);
       handleSetPseudotimeFile(pseudotime);
       setPseudotimeFileName(pseudotime.name);
       setGroundTruthFile(reference);
@@ -1277,7 +1276,6 @@ export default function CreateProjectFlow({
       estimatePseudotime={estimatePseudotime}
       onToggleEstimatePseudotime={handleToggleEstimatePseudotime}
       setExpressionFile={setExpressionFile}
-      setExpressionFileName={setExpressionFileName}
       setPseudotimeFile={handleSetPseudotimeFile}
       setPseudotimeFileName={setPseudotimeFileName}
       setGroundTruthFile={setGroundTruthFile}

@@ -31,6 +31,8 @@ type DownloadMenuProps = {
 export const DOWNLOAD_BUTTON_CLASS =
   "inline-flex h-9 max-sm:h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-brand/40 hover:bg-brand-soft hover:text-brand disabled:cursor-wait disabled:opacity-60";
 
+export const FIGURE_DOWNLOAD_BUTTON_CLASS = `${DOWNLOAD_BUTTON_CLASS} max-sm:w-11 max-sm:px-0`;
+
 export function DownloadIcon() {
   return (
     <svg
@@ -85,7 +87,10 @@ export default function DownloadMenu({
       if (!menuRef.current?.contains(event.target as Node)) setIsOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        menuRef.current?.querySelector("button")?.focus();
+      }
     };
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -128,13 +133,13 @@ export default function DownloadMenu({
         title={ariaLabel}
         className={variant === "quiet"
           ? "inline-flex h-9 max-sm:h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold text-slate-600 transition hover:bg-brand-soft hover:text-brand disabled:cursor-wait disabled:opacity-60"
-          : DOWNLOAD_BUTTON_CLASS}
+          : FIGURE_DOWNLOAD_BUTTON_CLASS}
       >
-        {icon ?? <DownloadIcon />}
-        <span>{isPreparing ? "Preparing…" : label}</span>
+        <span className={isPreparing ? "animate-pulse" : undefined}>{icon ?? <DownloadIcon />}</span>
+        <span className={variant === "default" ? "max-sm:sr-only" : undefined}>{isPreparing ? "Preparing…" : label}</span>
         {variant !== "quiet" && <svg
           viewBox="0 0 16 16"
-          className={`h-3.5 w-3.5 transition-transform ${
+          className={`h-3.5 w-3.5 max-sm:hidden transition-transform ${
             isOpen ? "rotate-180" : ""
           }`}
           fill="none"
@@ -154,7 +159,7 @@ export default function DownloadMenu({
         <div
           role="menu"
           aria-label={ariaLabel}
-          className={`absolute top-[calc(100%+0.55rem)] z-50 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-slate-900 shadow-xl shadow-slate-900/15 ${
+          className={`absolute top-[calc(100%+0.55rem)] z-50 max-h-[65dvh] w-64 max-w-[calc(100vw-4rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-slate-900 shadow-xl shadow-slate-900/15 ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >

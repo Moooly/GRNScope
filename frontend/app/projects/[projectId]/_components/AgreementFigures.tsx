@@ -13,7 +13,7 @@ import { FigureSvg } from "./FigureReveal";
  * All three are plain SVG so the PNG/SVG downloads are exactly what is shown.
  */
 
-import { useId, useMemo, useState, type Ref } from "react";
+import { useId, useMemo, type KeyboardEvent, type Ref } from "react";
 import { useContainerWidth } from "./InsightPrimitives";
 
 export type AgreementIntersection = { key: string; members: string[]; edges: string[] };
@@ -91,33 +91,48 @@ function heatmapTone(value: number) {
 }
 
 /** Distance from the top of the heatmap SVG to its first row of cells. */
-export function heatmapPlotTop(methods: string[]) {
+function heatmapPlotTop(methods: string[]) {
   const longest = Math.max(0, ...methods.map((id) => id.length));
   return Math.min(120, 24 + longest * 6.2);
 }
 
-/** Figure bounds also size the comparison workspace around the actual matrix. */
-export function agreementHeatmapLayout(methods: string[]) {
-  const cell = heatmapCellSize(methods.length);
-  const longestName = Math.max(0, ...methods.map((id) => id.length));
-  const left = Math.max(64, longestName * 8 + 12) + 8;
-  const top = heatmapPlotTop(methods);
-  const plotSize = methods.length * cell;
+function chartButton(selected: boolean, label: string, activate: () => void) {
   return {
-    cell,
-    left,
-    top,
-    plotSize,
-    width: left + plotSize + Math.max(86, longestName * 5 - cell / 2 + 12),
-    height: top + methods.length * HEATMAP_ROW_HEIGHT + 12,
+    role: "button",
+    tabIndex: 0,
+    "aria-label": label,
+    "aria-pressed": selected,
+    onClick: activate,
+    onKeyDown(event: KeyboardEvent<SVGGElement>) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        activate();
+      }
+    },
   };
 }
+
+/** Equal gutters center the actual cell grids, including when only B has
+ * a median column. Never shrink numbers below a readable cell width. */
+export function agreementHeatmapLayout(methods: string[], labelWidth: number, available: number) {
+  const longest = Math.max(0, ...methods.map(id => id.length));
+  const gutter = Math.ceil(Math.max(120, longest * 8 + 20, labelWidth));
+  const ideal = heatmapCellSize(methods.length);
+  const fit = available ? Math.floor((available - gutter * 2) / Math.max(1, methods.length)) : ideal;
+  const cell = Math.max(34, Math.min(ideal, fit));
+  const plotSize = methods.length * cell;
+  const top = heatmapPlotTop([...methods, "Median rank"]);
+  return { cell, left: gutter, top, plotSize, width: 2 * gutter + plotSize };
+}
+type HeatmapLayout = ReturnType<typeof agreementHeatmapLayout>;
+
 /** Distance from the top of the UpSet SVG to the top of its bar axis. */
-export function upsetPlotTop(byDegree: boolean) {
+function upsetPlotTop(byDegree: boolean) {
   return byDegree ? 46 : 26;
 }
 
 export function AgreementHeatmap({
+  layout,
   methods,
   similarity,
   sizeOf,
@@ -128,6 +143,7 @@ export function AgreementHeatmap({
   onSelectPair,
   svgRef,
 }: {
+  layout: HeatmapLayout;
   methods: string[];
   similarity: (a: string, b: string) => number;
   sizeOf: (id: string) => number;
@@ -139,11 +155,11 @@ export function AgreementHeatmap({
   onSelectPair: (pair: [string, string] | null) => void;
   svgRef?: Ref<SVGSVGElement>;
 }) {
-  const [hovered, setHovered] = useState<string | null>(null);
   const order = methods;
   const gradientId = useId().replace(/:/g, "");
   const n = order.length;
-  const { cell, left, top, plotSize, width: W, height: H } = agreementHeatmapLayout(order);
+  const { cell, left, top, plotSize, width: W } = layout;
+  const H = top + n * HEATMAP_ROW_HEIGHT + 12;
   const rowH = HEATMAP_ROW_HEIGHT;
   const radius = 2;
   const legendHeight = Math.min(n * rowH, 160);
@@ -178,11 +194,10 @@ export function AgreementHeatmap({
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
-      style={{ display: "block" }}
+      style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
       role="group"
       aria-label={`Symmetric matrix of ${metricLabel} between methods' top ${topK} edges`}
-      onMouseLeave={() => setHovered(null)}
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="1" x2="0" y2="0">
@@ -225,7 +240,6 @@ export function AgreementHeatmap({
               );
             }
             const pair: [string, string] = [rowId, columnId];
-            const pairKey = `${r}:${c}`;
             const v = similarity(rowId, columnId);
             const selected =
               !!selectedPair &&
@@ -235,19 +249,29 @@ export function AgreementHeatmap({
               <g
                 key={`${r}-${c}`}
                 role="button"
-                tabIndex={0}
+                data-cell={r * n + c}
+                tabIndex={n === 2 || selected || (!selectedPair && r === 0 && c === 1) ? 0 : -1}
                 aria-label={`${rowId} and ${columnId}: ${metricLabel} ${v.toFixed(3)}. Inspect shared edges.`}
                 aria-pressed={selected}
                 style={{ cursor: "pointer" }}
-                onMouseEnter={() => setHovered(pairKey)}
                 onClick={() => onSelectPair(selected ? null : pair)}
-                onFocus={() => setHovered(pairKey)}
-                onBlur={() => setHovered(null)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     onSelectPair(selected ? null : pair);
+                    return;
                   }
+                  // One tab stop for the matrix. Arrow keys skip the diagonal.
+                  const dr = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+                  const dc = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+                  if (!dr && !dc) return;
+                  event.preventDefault();
+                  const step = r + dr === c + dc ? 2 : 1;
+                  const row = r + step * dr;
+                  const col = c + step * dc;
+                  if (row < 0 || col < 0 || row >= n || col >= n) return;
+                  event.currentTarget.parentElement?.querySelector<SVGGElement>(`[data-cell="${row * n + col}"]`)?.focus();
+                  onSelectPair([order[row], order[col]]);
                 }}
               >
                 <title>{`${rowId} vs ${columnId}: ${metricLabel} ${v.toFixed(3)}.${sizeNote(rowId, columnId)} Click to inspect shared edges.`}</title>
@@ -262,9 +286,9 @@ export function AgreementHeatmap({
                     <rect x={x + 1.5} y={y + 1.5} width={cell - 3} height={rowH - 3} rx={radius} fill="none" stroke="#111111" strokeWidth="3" pointerEvents="none" data-ui="" />
                     <rect x={x + 3.5} y={y + 3.5} width={cell - 7} height={rowH - 7} rx="1" fill="none" stroke="#ffffff" strokeWidth="1.2" pointerEvents="none" data-ui="" />
                   </>
-                ) : hovered === pairKey ? (
+                ) : (
                   <rect x={x + 1} y={y + 1} width={cell - 2} height={rowH - 2} className="grn-chart-highlight" rx={radius} fill="none" stroke="#111111" strokeWidth="1.2" pointerEvents="none" data-ui="" />
-                ) : null}
+                )}
               </g>
             );
           }),
@@ -301,7 +325,6 @@ export function UpSetPlot({
   onSelect: (key: string | null) => void;
   svgRef?: Ref<SVGSVGElement>;
 }) {
-  const [hovered, setHovered] = useState<string | null>(null);
   // Columns widen to fill the available width (text size stays fixed).
   const [boxWidth, measure] = useContainerWidth();
   const shown = useMemo(() => {
@@ -349,18 +372,13 @@ export function UpSetPlot({
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
-      style={{ display: "block" }}
+      style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
-      role="img"
+      role="group"
       aria-label="UpSet plot of edges shared between methods"
-      onMouseLeave={() => setHovered(null)}
     >
       <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
       {methodOrder.map((id, r) => (r % 2 === 0 ? <rect key={id} x={setW} y={gy + r * rowH} width={W - setW - 8} height={rowH} fill={UPSET_SHADE} /> : null))}
-      {/* selection / hover band (not exported) */}
-      {shown.map((item, c) => (item.key === selectedKey || item.key === hovered) ? (
-        <rect className="grn-chart-highlight" key={`band-${item.key}`} x={gx + c * col + 2} y={top} width={col - 4} height={gy + n * rowH - top} fill={SELECT} fillOpacity={item.key === selectedKey ? 0.09 : 0.05} data-ui="" />
-      ) : null)}
       {/* y axis */}
       <line x1={gx - 6} x2={gx - 6} y1={top} y2={top + barH} stroke={INK} strokeWidth="0.8" />
       {Array.from({ length: niceMax.max / niceMax.step + 1 }, (_, i) => i * niceMax.step).map((t) => (
@@ -396,10 +414,10 @@ export function UpSetPlot({
           <g
             key={item.key}
             style={{ cursor: "pointer" }}
-            onMouseEnter={() => setHovered(item.key)}
-            onClick={() => onSelect(item.key === selectedKey ? null : item.key)}
+            {...chartButton(isSel, `${label}, ${count} edges`, () => onSelect(isSel ? null : item.key))}
           >
             <title>{`${label}: ${count} edge${count === 1 ? "" : "s"} (${item.members.length} method${item.members.length === 1 ? "" : "s"}). Click to list them.`}</title>
+            <rect className={isSel ? undefined : "grn-chart-highlight"} x={gx + c * col + 2} y={top} width={col - 4} height={gy + n * rowH - top} fill={SELECT} fillOpacity={isSel ? 0.09 : 0.05} data-ui="" />
             <rect x={gx + c * col} y={top} width={col} height={gy + n * rowH - top} fill="transparent" />
             <rect data-plot-enter="up" x={cx - Math.min(12, col * 0.32)} y={barY(count)} width={Math.min(24, col * 0.64)} height={top + barH - barY(count)} fill={isSel ? SELECT : UPSET_INK} data-export-fill={UPSET_INK} />
             <text x={cx} y={barY(count) - 4} fontSize="10.5" textAnchor="middle" fill={isSel ? SELECT : INK} fontWeight={isSel ? 700 : 400} data-export-fill={INK} data-export-weight="400">{count}</text>
@@ -620,6 +638,7 @@ type RankableEdge = { source: string; target: string; rank: number; confidence: 
  */
 export function rankRegulators(
   methods: string[],
+  // In ascending rank order, breaking ties by descending confidence.
   rowsOf: (id: string) => RankableEdge[],
   directedOf: (id: string) => boolean,
   topK: number,
@@ -629,8 +648,7 @@ export function rankRegulators(
     const directed = directedOf(id);
     const seen = new Set<string>();
     const counts = new Map<string, number>();
-    const sorted = [...rowsOf(id)].sort((a, b) => a.rank - b.rank || b.confidence - a.confidence);
-    for (const edge of sorted) {
+    for (const edge of rowsOf(id)) {
       if (seen.size >= topK) break;
       if (edge.source === edge.target) continue;
       const key = directed ? `${edge.source}\u0000${edge.target}` : [edge.source, edge.target].sort().join("\u0000");
@@ -639,9 +657,14 @@ export function rankRegulators(
       counts.set(edge.source, (counts.get(edge.source) ?? 0) + 1);
       if (!directed) counts.set(edge.target, (counts.get(edge.target) ?? 0) + 1);
     }
-    const values = [...counts.values()];
-    const rank = new Map([...counts].map(([gene, count]) => [gene, 1 + values.filter((value) => value > count).length]));
-    const unranked = values.length ? Math.max(...rank.values()) + 1 : 1;
+    // Equal counts share the first position of the tie (1, 1, 3).
+    const values = [...counts.values()].sort((a, b) => b - a);
+    const positions = new Map<number, number>();
+    values.forEach((value, index) => {
+      if (!positions.has(value)) positions.set(value, index + 1);
+    });
+    const rank = new Map([...counts].map(([gene, count]) => [gene, positions.get(count)!]));
+    const unranked = values.length ? positions.get(values[values.length - 1])! + 1 : 1;
     return { counts, rank, unranked };
   });
   const genes = new Set(perMethod.flatMap((method) => [...method.counts.keys()]));
@@ -666,11 +689,6 @@ export function formatRank(value: number) {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
-/** Distance from the top of the regulator SVG to its first row. */
-export function regulatorPlotTop(methods: string[]) {
-  return heatmapPlotTop([...methods, "Median rank"]);
-}
-
 export function regulatorLabelWidth(rows: { gene: string }[]) {
   const longest = Math.max(4, ...rows.map((row) => row.gene.length));
   return Math.min(170, 18 + longest * 7.6);
@@ -681,7 +699,7 @@ export function RegulatorHeatmap({
   directed,
   rows,
   topK,
-  labelWidth,
+  layout,
   selectedGene,
   onSelect,
   svgRef,
@@ -690,21 +708,16 @@ export function RegulatorHeatmap({
   directed: boolean[];
   rows: RegulatorRow[];
   topK: number;
-  labelWidth: number;
+  layout: HeatmapLayout;
   selectedGene: string | null;
   onSelect: (gene: string | null) => void;
   svgRef?: Ref<SVGSVGElement>;
 }) {
-  const [hovered, setHovered] = useState<string | null>(null);
   const n = methods.length;
-  const cell = heatmapCellSize(n);
+  const { cell, left, top, width: W } = layout;
   const rowH = HEATMAP_ROW_HEIGHT;
-  const nameW = labelWidth;
-  const top = regulatorPlotTop(methods);
-  const left = nameW;
   const medX = left + n * cell + 12;
   const medW = 44;
-  const W = medX + medW + 64;
   const H = top + rows.length * rowH + 12;
   const shown = rows.flatMap((row) => row.ranks.filter((rank): rank is number => rank !== null));
   const maxRank = Math.max(8, ...shown);
@@ -716,11 +729,10 @@ export function RegulatorHeatmap({
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
-      style={{ display: "block" }}
+      style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
-      role="img"
+      role="group"
       aria-label={`Regulator rank in each method's top ${topK} edges`}
-      onMouseLeave={() => setHovered(null)}
     >
       <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
       {methods.map((id, index) => (
@@ -739,8 +751,7 @@ export function RegulatorHeatmap({
             <g
               key={row.gene}
               style={{ cursor: "pointer" }}
-              onMouseEnter={() => setHovered(row.gene)}
-              onClick={() => onSelect(on ? null : row.gene)}
+              {...chartButton(on, `${row.gene}, median rank ${formatRank(row.median)}`, () => onSelect(on ? null : row.gene))}
             >
               <rect x="0" y={y} width={W} height={rowH} fill="transparent" />
               <text x={left - 8} y={y + rowH / 2 + 4} fontSize="12.5" fontStyle="italic" textAnchor="end" fill={on ? SELECT : INK} fontWeight={on ? 700 : 400} data-export-fill={INK} data-export-weight="400">
@@ -778,9 +789,9 @@ export function RegulatorHeatmap({
                   <rect x={left + 1.5} y={y + 1.5} width={n * cell - 3} height={rowH - 3} fill="none" stroke="#111111" strokeWidth="3" pointerEvents="none" data-ui="" />
                   <rect x={left + 3.5} y={y + 3.5} width={n * cell - 7} height={rowH - 7} fill="none" stroke="#ffffff" strokeWidth="1.2" pointerEvents="none" data-ui="" />
                 </>
-              ) : hovered === row.gene ? (
-                <rect x={left + 1} y={y + 1} width={n * cell - 2} height={rowH - 2} fill="none" stroke="#111111" strokeWidth="1.2" pointerEvents="none" data-ui="" />
-              ) : null}
+              ) : (
+                <rect className="grn-chart-highlight" x={left + 1} y={y + 1} width={n * cell - 2} height={rowH - 2} fill="none" stroke="#111111" strokeWidth="1.2" pointerEvents="none" data-ui="" />
+              )}
             </g>
           );
         })}
@@ -795,7 +806,8 @@ export function RegulatorHeatmap({
 /* ------------------------------------------------------------------ */
 
 export type DetailRow = { edge: string; ranks: (number | null)[]; extra?: { text: string; warn?: boolean; title?: string } };
-export type DetailGroup = { key: string; label: string; rows: DetailRow[] };
+export const DETAIL_ROW_LIMIT = 60;
+export type DetailGroup = { key: string; label: string; rows: DetailRow[]; total?: number };
 
 /**
  * The inspection panel beside a figure: a compact summary (key figures and a
@@ -815,8 +827,6 @@ export function AgreementDetailPanel({
   onDownload,
   onReset,
   resetLabel,
-  plotTop = 0,
-  fitToFigure = false,
   selectionKey,
   secondaryStats,
   extraHeader,
@@ -836,10 +846,6 @@ export function AgreementDetailPanel({
   onDownload?: () => void;
   onReset?: () => void;
   resetLabel?: string;
-  /** Pixels between the top of the figure and its plot area; the panel starts there on wide screens. */
-  plotTop?: number;
-  /** Fit the inspector to the figure column instead of imposing its default minimum height. */
-  fitToFigure?: boolean;
   /** Changes whenever the selection does, to replay the short fade. */
   selectionKey?: string;
   /** Smaller figures under the key stats, each with a one-line explanation. */
@@ -851,20 +857,15 @@ export function AgreementDetailPanel({
   footnote?: string;
 }) {
   const group = groups.find((item) => item.key === activeGroup) ?? groups[0];
-  const limit = 60;
+  const limit = DETAIL_ROW_LIMIT;
+  const rowCount = group?.total ?? group?.rows.length ?? 0;
   const total = proportion?.reduce((sum, part) => sum + part.count, 0) ?? 0;
   const toneClass = { left: "bg-slate-400", core: "bg-slate-800", right: "bg-slate-300" } as const;
   return (
-    // On wide screens the panel is taken out of the flow and stretched from the
-    // plot's top edge to the bottom of the figure column, so both sides end
-    // together; the edge list scrolls inside whatever height remains.
-    <div
-      className={`relative min-w-0 xl:self-stretch ${fitToFigure ? "xl:min-h-[480px]" : "xl:min-h-[calc(var(--plot-top)+580px)]"}`}
-      style={{ ["--plot-top" as string]: `${plotTop}px` }}
-    >
+    <div className="relative min-w-0 min-[1152px]:min-h-[580px]">
     <aside
       key={selectionKey}
-      className="agreement-detail flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white xl:absolute xl:inset-x-0 xl:bottom-0 xl:top-[var(--plot-top)]"
+      className="agreement-detail @container flex min-w-0 flex-col overflow-auto rounded-xl border border-slate-200 bg-white min-[1152px]:absolute min-[1152px]:inset-0"
       aria-label={`${title} details`}
       aria-live="polite"
     >
@@ -880,13 +881,13 @@ export function AgreementDetailPanel({
             </button>
           ) : null}
         </div>
-        <h4 className="mt-1.5 text-lg font-extrabold leading-snug text-slate-950 [text-wrap:balance]">{title}</h4>
+        <h4 className="mt-1.5 text-lg font-extrabold leading-snug text-slate-950 wrap-anywhere text-balance">{title}</h4>
         {subtitle ? <p className="mt-1 text-xs text-slate-500">{subtitle}</p> : null}
 
         <dl className="mt-4 grid divide-x divide-slate-100" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
           {stats.map((stat, index) => (
-            <div key={stat.label} className={index === 0 ? "pr-3" : "px-3"}>
-              <dt className="truncate text-xs font-semibold uppercase tracking-widest text-slate-500" title={stat.label}>{stat.label}</dt>
+            <div key={stat.label} className={`row-span-2 grid grid-rows-subgrid ${index === 0 ? "pr-2" : "px-2"}`}>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 wrap-anywhere" title={stat.label}>{stat.label}</dt>
               <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{stat.value}</dd>
             </div>
           ))}
@@ -914,8 +915,8 @@ export function AgreementDetailPanel({
         {secondaryStats?.length ? (
           <dl className="mt-4 grid gap-x-3 border-t border-dashed border-slate-200 pt-3" style={{ gridTemplateColumns: `repeat(${secondaryStats.length}, minmax(0, 1fr))` }}>
             {secondaryStats.map((stat, index) => (
-              <div key={stat.label} className={index === 0 ? "pr-3" : "border-l border-slate-100 pl-3"}>
-                <dt className="truncate text-xs font-semibold uppercase tracking-widest text-slate-500" title={stat.label}>{stat.label}</dt>
+              <div key={stat.label} className={`row-span-3 grid grid-rows-subgrid ${index === 0 ? "pr-3" : "border-l border-slate-100 pl-3"}`}>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 wrap-anywhere" title={stat.label}>{stat.label}</dt>
                 <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{stat.value}</dd>
                 <p className="mt-0.5 text-xs leading-4 text-slate-500">{stat.note}</p>
               </div>
@@ -925,7 +926,7 @@ export function AgreementDetailPanel({
       </div>
 
       {groups.length > 1 ? (
-        <div className="flex shrink-0 gap-4 border-b border-slate-100 px-5" role="tablist" aria-label="Edge groups">
+        <div className="flex shrink-0 justify-between gap-2 border-b border-slate-100 px-4" role="tablist" aria-label="Edge groups">
           {groups.map((item) => {
             const on = item.key === group?.key;
             return (
@@ -935,30 +936,30 @@ export function AgreementDetailPanel({
                 role="tab"
                 aria-selected={on}
                 onClick={() => onGroupChange(item.key)}
-                className={`-mb-px min-w-0 truncate border-b-2 py-2.5 text-xs font-bold transition ${on ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+                className={`-mb-px flex min-w-0 flex-col items-center justify-end gap-x-1 border-b-2 py-2 text-xs font-bold wrap-anywhere transition-colors @min-[400px]:flex-row @min-[400px]:items-end ${on ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700"}`}
                 title={item.label}
               >
-                {item.label} <span className="font-semibold tabular-nums text-slate-500">{item.rows.length}</span>
+                <span>{item.label}</span> <span className="font-semibold tabular-nums text-slate-500">{item.total ?? item.rows.length}</span>
               </button>
             );
           })}
         </div>
       ) : null}
 
-      <div className={`max-h-[330px] min-h-[120px] overflow-y-auto overscroll-contain px-5 xl:max-h-none xl:flex-1 ${fitToFigure ? "xl:min-h-0" : ""}`}>
+      <div className="max-h-[330px] min-h-24 overflow-auto overscroll-contain px-4 min-[1152px]:max-h-none min-[1152px]:flex-1">
         {group && group.rows.length ? (
-          <table className="w-full table-fixed border-collapse text-dense">
+          <table className="w-full table-fixed border-collapse text-dense" style={{ minWidth: 96 + rankHeaders.length * 76 + (extraHeader ? 48 : 0) }}>
             <colgroup>
               <col />
-              {extraHeader ? <col style={{ width: "3.75rem" }} /> : null}
-              {rankHeaders.map((header) => <col key={header} style={{ width: "4.75rem" }} />)}
+              {extraHeader ? <col style={{ width: "3rem" }} /> : null}
+              {rankHeaders.map((header) => <col key={header} style={{ width: `${Math.max(56, Math.min(96, header.length * 8 + 6))}px` }} />)}
             </colgroup>
             <thead className="sticky top-0 bg-white">
-              <tr className="text-xs uppercase tracking-widest text-slate-500">
+              <tr className="text-xs uppercase tracking-wide text-slate-500">
                 <th className="py-2 pr-2 text-left font-semibold">{firstHeader}</th>
                 {extraHeader ? <th className="py-2 pl-2 text-center font-semibold">{extraHeader}</th> : null}
                 {rankHeaders.map((header) => (
-                  <th key={header} className="truncate py-2 pl-2 text-right font-semibold" title={`${header} rank`}>{header}</th>
+                  <th key={header} className="py-2 pl-1 text-right font-semibold tracking-normal wrap-anywhere" title={`${header} rank`}>{header}</th>
                 ))}
               </tr>
             </thead>
@@ -983,8 +984,8 @@ export function AgreementDetailPanel({
 
       <div className="mt-auto flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
         <span>
-          {group && group.rows.length > limit
-            ? `Showing ${limit} of ${group.rows.length.toLocaleString()} · ${footnote ?? "rank = position in each method's list"}`
+          {rowCount > limit
+            ? `Showing ${limit} of ${rowCount.toLocaleString()} · ${footnote ?? "rank = position in each method's list"}`
             : (footnote ?? "Rank = position in each method's top-ranked list")}
         </span>
         {onDownload ? (

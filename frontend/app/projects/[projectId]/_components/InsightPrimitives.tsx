@@ -17,10 +17,12 @@ export function useContainerWidth() {
   const measure = useCallback((node: HTMLDivElement | null) => {
     observer.current?.disconnect();
     if (!node) return;
-    setWidth(node.clientWidth);
-    observer.current = new ResizeObserver(([entry]) =>
-      setWidth(Math.round(entry.contentRect.width)),
-    );
+    // A hidden results tab has no layout. Keep its last visible measurement.
+    if (node.clientWidth) setWidth(node.clientWidth);
+    observer.current = new ResizeObserver(([entry]) => {
+      const nextWidth = Math.round(entry.contentRect.width);
+      if (nextWidth) setWidth(nextWidth);
+    });
     observer.current.observe(node);
   }, []);
   return [width, measure] as const;
@@ -51,6 +53,7 @@ export function InsightPanel({
   description,
   children,
   aside,
+  controls,
 }: {
   id?: string;
   panelIndex?: string;
@@ -59,6 +62,7 @@ export function InsightPanel({
   description?: string;
   children: ReactNode;
   aside?: ReactNode;
+  controls?: ReactNode;
 }) {
   return (
     <section
@@ -66,24 +70,25 @@ export function InsightPanel({
       data-reveal={title}
       className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 basis-80">
-          <div className="flex items-center gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 lg:flex lg:items-start lg:gap-4">
+        <div className="contents lg:block lg:min-w-0 lg:flex-1">
+          <div className="flex min-w-0 items-center gap-2">
             {panelIndex ? (
               <span className={PANEL_INDEX_CLASS} aria-hidden="true">
                 {panelIndex}
               </span>
             ) : null}
-            <h3 className="text-lg font-extrabold text-slate-950">{title}</h3>
+            <h3 className="min-w-0 text-base font-extrabold text-slate-950 wrap-anywhere sm:text-lg">{title}</h3>
             {titleAction}
           </div>
           {description ? (
-            <p className="mt-1 text-sm leading-6 text-slate-600">
+            <p className="col-span-full row-start-2 mt-1 text-sm leading-6 text-slate-600">
               {description}
             </p>
           ) : null}
         </div>
-        {aside}
+        {controls && <div className="col-span-full row-start-3 mt-3 min-w-0 lg:mt-0">{controls}</div>}
+        {aside && <div className="col-start-2 row-start-1">{aside}</div>}
       </div>
       <div className="mt-5">{children}</div>
     </section>

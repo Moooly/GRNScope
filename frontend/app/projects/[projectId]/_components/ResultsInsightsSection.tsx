@@ -24,7 +24,7 @@ import type { TimingEdge } from "./TrajectoryFigures";
 import TrajectoryInsights, {
   type TrajectoryData,
 } from "./TrajectoryInsights";
-import DownloadMenu, { DOWNLOAD_BUTTON_CLASS, DownloadIcon } from "./DownloadMenu";
+import DownloadMenu, { FIGURE_DOWNLOAD_BUTTON_CLASS, DownloadIcon } from "./DownloadMenu";
 import ScrollX from "./ScrollX";
 import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
 import { HELP_TRIGGER_CLASS } from "./figureTheme";
@@ -34,7 +34,8 @@ import {
   InsightPanel as Panel,
   useContainerWidth,
 } from "./InsightPrimitives";
-import { AgreementDetailPanel, AgreementHeatmap, EulerDiagram, RegulatorHeatmap, UpSetPlot, agreementHeatmapLayout, clusterMethods, formatRank, rankRegulators, regulatorLabelWidth, regulatorPlotTop, upsetPlotTop } from "./AgreementFigures";
+import { DETAIL_ROW_LIMIT, AgreementDetailPanel, AgreementHeatmap, EulerDiagram, RegulatorHeatmap, UpSetPlot, agreementHeatmapLayout, clusterMethods, formatRank, rankRegulators, regulatorLabelWidth } from "./AgreementFigures";
+import { compareRankings, indexRanking } from "../_lib/comparisonMetrics";
 import { downloadCsv } from "../_lib/downloads";
 import { useFileDownloads } from "./OutputExportContext";
 import { median as scoreMedian } from "../_lib/resultScores";
@@ -276,39 +277,28 @@ const COMPARISON_MODE_LABELS: Record<ComparisonMode, string> = {
   sign: "Direction + sign",
 };
 
-const SET_INTERSECTION_SEPARATOR = "\u0000";
+const COMPARISON_GRID = "grid min-w-0 gap-6 min-[1152px]:grid-cols-[minmax(0,1fr)_clamp(340px,29vw,420px)]";
 const UPSET_INTERSECTION_LIMIT = 10;
-
-function setIntersectionKey(members: string[]) {
-  return members.join(SET_INTERSECTION_SEPARATOR);
-}
 
 function buildSetIntersections(
   algorithmIds: string[],
   rankedKeys: Map<string, string[]>,
 ) {
-  const sets = new Map(
-    algorithmIds.map((algorithmId) => [
-      algorithmId,
-      new Set(rankedKeys.get(algorithmId) ?? []),
-    ]),
-  );
-  const allEdges = new Set(
-    algorithmIds.flatMap((algorithmId) => rankedKeys.get(algorithmId) ?? []),
-  );
-  const groups = new Map<string, SetIntersection>();
-
-  allEdges.forEach((edge) => {
-    const members = algorithmIds.filter((algorithmId) =>
-      sets.get(algorithmId)?.has(edge),
-    );
-    const key = setIntersectionKey(members);
-    const existing = groups.get(key);
-    if (existing) {
-      existing.edges.push(edge);
-    } else {
-      groups.set(key, { key, members, edges: [edge] });
+  // Ranked keys are unique per method. Preserve method and first-seen edge order.
+  const membership = new Map<string, string[]>();
+  for (const id of algorithmIds) {
+    for (const edge of rankedKeys.get(id) ?? []) {
+      const members = membership.get(edge);
+      if (members) members.push(id);
+      else membership.set(edge, [id]);
     }
+  }
+  const groups = new Map<string, SetIntersection>();
+  membership.forEach((members, edge) => {
+    const key = members.join("\u0000");
+    const existing = groups.get(key);
+    if (existing) existing.edges.push(edge);
+    else groups.set(key, { key, members, edges: [edge] });
   });
 
   return [...groups.values()].sort(
@@ -653,34 +643,13 @@ function comparisonKey(edge: AggregatedEdge, mode: ComparisonMode) {
   return `${edge.source} → ${edge.target}`;
 }
 
-function uniqueRankedKeys(
-  rows: AggregatedEdge[],
-  mode: ComparisonMode,
-  topK: number,
-) {
-  const seen = new Set<string>();
-  const keys: string[] = [];
-  [...rows]
-    .sort((a, b) => a.rank - b.rank || b.confidence - a.confidence)
-    .some((edge) => {
-      const key = comparisonKey(edge, mode);
-      if (!seen.has(key)) {
-        seen.add(key);
-        keys.push(key);
-      }
-      return keys.length >= topK;
-    });
-  return keys;
-}
-
 /**
  * The rows ranked before the method's top-K cut-off, grouped by comparison
  * key (a reverse edge ranked after the cut-off is not part of the network).
  */
 function topRowsByKey(rows: AggregatedEdge[], mode: ComparisonMode, topK: number) {
   const byKey = new Map<string, AggregatedEdge[]>();
-  const sorted = [...rows].sort((a, b) => a.rank - b.rank || b.confidence - a.confidence);
-  for (const edge of sorted) {
+  for (const edge of rows) {
     const key = comparisonKey(edge, mode);
     const list = byKey.get(key);
     if (list) list.push(edge);
@@ -691,54 +660,6 @@ function topRowsByKey(rows: AggregatedEdge[], mode: ComparisonMode, topK: number
 }
 
 const SIGN_SYMBOL: Record<number, string> = { 1: "+", [-1]: "−", 0: "·" };
-
-function jaccardSimilarity(a: string[], b: string[]) {
-  const first = new Set(a);
-  const second = new Set(b);
-  const intersection = [...first].filter((key) => second.has(key)).length;
-  const union = new Set([...first, ...second]).size;
-  return union ? intersection / union : 0;
-}
-
-function rankBiasedOverlap(a: string[], b: string[], persistence = 0.9) {
-  const depth = Math.max(a.length, b.length);
-  if (!depth) return 0;
-  const first = new Set<string>();
-  const second = new Set<string>();
-  let weighted = 0;
-  let overlapAtDepth = 0;
-  for (let index = 0; index < depth; index += 1) {
-    if (a[index]) first.add(a[index]);
-    if (b[index]) second.add(b[index]);
-    overlapAtDepth = [...first].filter((key) => second.has(key)).length;
-    weighted +=
-      (1 - persistence) *
-      (overlapAtDepth / (index + 1)) *
-      persistence ** index;
-  }
-  return weighted + (overlapAtDepth / depth) * persistence ** depth;
-}
-
-function spearmanSimilarity(a: string[], b: string[]) {
-  const union = [...new Set([...a, ...b])];
-  if (union.length < 2) return union.length ? 1 : 0;
-  const firstRanks = new Map(a.map((key, index) => [key, index + 1]));
-  const secondRanks = new Map(b.map((key, index) => [key, index + 1]));
-  const missingRank = Math.max(a.length, b.length) + 1;
-  const x = union.map((key) => firstRanks.get(key) ?? missingRank);
-  const y = union.map((key) => secondRanks.get(key) ?? missingRank);
-  const meanX = x.reduce((sum, value) => sum + value, 0) / x.length;
-  const meanY = y.reduce((sum, value) => sum + value, 0) / y.length;
-  const numerator = x.reduce(
-    (sum, value, index) => sum + (value - meanX) * (y[index] - meanY),
-    0,
-  );
-  const denominator = Math.sqrt(
-    x.reduce((sum, value) => sum + (value - meanX) ** 2, 0) *
-      y.reduce((sum, value) => sum + (value - meanY) ** 2, 0),
-  );
-  return denominator ? numerator / denominator : 0;
-}
 
 function numericValue(value: unknown) {
   const parsed = Number(value);
@@ -1265,10 +1186,10 @@ function MethodOutputPanel({
           onClick={handleDownload}
           aria-label={`Export ${current} output as CSV`}
           title={`Export ${current} output as CSV`}
-          className={DOWNLOAD_BUTTON_CLASS}
+          className={FIGURE_DOWNLOAD_BUTTON_CLASS}
         >
           <DownloadIcon />
-          Export CSV
+          <span className="max-sm:sr-only">Export CSV</span>
         </button>
       }
     >
@@ -1572,51 +1493,41 @@ function AgreementView({
   const omittedAlgorithmIds = comparisonAlgorithmIds.filter(
     (algorithmId) => !eligibleAlgorithmIds.includes(algorithmId),
   );
-  const rankedKeys = useMemo(() => {
-    const values = new Map<string, string[]>();
-    eligibleAlgorithmIds.forEach((algorithmId) => {
-      values.set(
-        algorithmId,
-        uniqueRankedKeys(algorithmEdgeRows[algorithmId] ?? [], mode, topK),
-      );
-    });
-    return values;
-  }, [algorithmEdgeRows, eligibleAlgorithmIds, mode, topK]);
+  // A single stable sort per method serves both heatmaps, regardless of the
+  // chosen pair, metric, edge identity or cutoff.
+  const orderedRows = useMemo(() => new Map(comparisonAlgorithmIds.map(id => [
+    id,
+    [...(algorithmEdgeRows[id] ?? [])].sort((a, b) => a.rank - b.rank || b.confidence - a.confidence),
+  ])), [algorithmEdgeRows, comparisonAlgorithmIds]);
+  const topRows = useMemo(() => new Map(eligibleAlgorithmIds.map(id => [
+    id, topRowsByKey(orderedRows.get(id) ?? [], mode, topK),
+  ])), [eligibleAlgorithmIds, mode, orderedRows, topK]);
+  const rankedKeys = useMemo(() => new Map(
+    Array.from(topRows, ([id, rows]) => [id, [...rows.keys()]]),
+  ), [topRows]);
+  const rankLookup = useMemo(() => new Map(
+    Array.from(rankedKeys, ([id, keys]) => [id, indexRanking(keys)]),
+  ), [rankedKeys]);
   const setIntersections = useMemo(
-    () => buildSetIntersections(eligibleAlgorithmIds, rankedKeys),
-    [eligibleAlgorithmIds, rankedKeys],
+    () => agreementDisplay === "overlap" ? buildSetIntersections(eligibleAlgorithmIds, rankedKeys) : [],
+    [agreementDisplay, eligibleAlgorithmIds, rankedKeys],
   );
   const overlapLabel = eligibleAlgorithmIds.length <= 3 ? "Venn" : "UpSet";
-
-  const similarity = (firstId: string, secondId: string) => {
-    const first = rankedKeys.get(firstId) ?? [];
-    const second = rankedKeys.get(secondId) ?? [];
-    if (metric === "rbo") return rankBiasedOverlap(first, second);
-    if (metric === "spearman") return spearmanSimilarity(first, second);
-    return jaccardSimilarity(first, second);
-  };
 
   // Every off-diagonal pair, computed once: seriation and rendering both need
   // the whole matrix, and recomputing per cell would be O(n^2) set operations.
   const similarityMatrix = useMemo(() => {
     const values = new Map<string, number>();
-    const compute = (firstId: string, secondId: string) => {
-      const first = rankedKeys.get(firstId) ?? [];
-      const second = rankedKeys.get(secondId) ?? [];
-      if (metric === "rbo") return rankBiasedOverlap(first, second);
-      if (metric === "spearman") return spearmanSimilarity(first, second);
-      return jaccardSimilarity(first, second);
-    };
     for (let i = 0; i < eligibleAlgorithmIds.length; i += 1) {
       for (let j = i + 1; j < eligibleAlgorithmIds.length; j += 1) {
         values.set(
           `${eligibleAlgorithmIds[i]}|${eligibleAlgorithmIds[j]}`,
-          compute(eligibleAlgorithmIds[i], eligibleAlgorithmIds[j]),
+          compareRankings(rankLookup.get(eligibleAlgorithmIds[i])!, rankLookup.get(eligibleAlgorithmIds[j])!, metric),
         );
       }
     }
     return values;
-  }, [eligibleAlgorithmIds, metric, rankedKeys]);
+  }, [eligibleAlgorithmIds, metric, rankLookup]);
 
   const pairSimilarity = useCallback(
     (firstId: string, secondId: string) =>
@@ -1628,7 +1539,7 @@ function AgreementView({
     [similarityMatrix],
   );
 
-  // Clustering orders the overlap and regulator views. The matrix uses alphabetical labels.
+  // The matrix can also be viewed in alphabetical order.
   const agreementTree = useMemo(
     () => clusterMethods(eligibleAlgorithmIds, pairSimilarity),
     [eligibleAlgorithmIds, pairSimilarity],
@@ -1665,31 +1576,21 @@ function AgreementView({
         : [...eligibleAlgorithmIds].sort((a, b) => a.localeCompare(b)),
     [eligibleAlgorithmIds, matrixOrder, orderedAlgorithmIds],
   );
-  const heatmapLayout = agreementHeatmapLayout(matrixAlgorithmIds);
   const heatmapSvgRef = useRef<SVGSVGElement | null>(null);
   const overlapSvgRef = useRef<SVGSVGElement | null>(null);
   const [showAgreementValues, setShowAgreementValues] = useState(true);
   const [upsetByDegree, setUpsetByDegree] = useState(false);
   const [selectedIntersectionKey, setSelectedIntersectionKey] = useState<string | null>(null);
-  // The detail panel is never empty: it starts on the most similar pair and on
-  // the largest intersection shared by two or more methods.
+  // Start the overlap inspector on the largest intersection.
   const selectedIntersection =
     setIntersections.find((item) => item.key === selectedIntersectionKey) ??
     setIntersections[0] ??
     null;
-  const rankLookup = useMemo(
-    () =>
-      new Map(
-        [...rankedKeys].map(([id, keys]) => [id, new Map(keys.map((key, index) => [key, index + 1]))]),
-      ),
-    [rankedKeys],
-  );
   // The edges of the selected group, beside the UpSet plot or the Venn diagram.
-  const intersectionPanel = (plotTop: number) =>
+  const intersectionPanel = () =>
     selectedIntersection ? (
                           <AgreementDetailPanel
                             eyebrow={selectedIntersectionKey ? "Selected group" : "Selected · largest group"}
-                            plotTop={plotTop}
                             selectionKey={selectedIntersection.key}
                             title={
                               selectedIntersection.members.length === 1
@@ -1769,12 +1670,12 @@ function AgreementView({
   );
 
   const pairDetails = useMemo(() => {
-    if (!selectedPair) return null;
+    if (!selectedPair || agreementDisplay !== "matrix") return null;
     const [firstId, secondId] = selectedPair;
     const first = rankedKeys.get(firstId) ?? [];
     const second = rankedKeys.get(secondId) ?? [];
-    const firstSet = new Set(first);
-    const secondSet = new Set(second);
+    const firstSet = rankLookup.get(firstId)!;
+    const secondSet = rankLookup.get(secondId)!;
     return {
       firstId,
       secondId,
@@ -1782,7 +1683,7 @@ function AgreementView({
       firstOnly: first.filter((key) => !secondSet.has(key)),
       secondOnly: second.filter((key) => !firstSet.has(key)),
     };
-  }, [rankedKeys, selectedPair]);
+  }, [agreementDisplay, rankedKeys, rankLookup, selectedPair]);
 
   // Sign and direction agreement for the selected pair, from each method's own
   // top-K rows: a shared edge "agrees in sign" when both methods give it the
@@ -1791,8 +1692,8 @@ function AgreementView({
   const pairEvidence = useMemo(() => {
     if (!pairDetails) return null;
     const { firstId, secondId } = pairDetails;
-    const first = topRowsByKey(algorithmEdgeRows[firstId] ?? [], mode, topK);
-    const second = topRowsByKey(algorithmEdgeRows[secondId] ?? [], mode, topK);
+    const first = topRows.get(firstId)!;
+    const second = topRows.get(secondId)!;
     const signIn = (rows: Map<string, AggregatedEdge[]>, key: string) => rows.get(key)?.[0]?.sign ?? 0;
     const hasSigns = (rows: Map<string, AggregatedEdge[]>) => [...rows.values()].some((list) => list.some((edge) => edge.sign !== 0));
     const firstSigned = hasSigns(first);
@@ -1844,7 +1745,7 @@ function AgreementView({
       directionCompared,
       directionSame,
     };
-  }, [algorithmEdgeRows, algorithmMetaMap, mode, pairDetails, topK]);
+  }, [algorithmMetaMap, pairDetails, topRows]);
 
   // Key regulators: genes ranked by out-degree (directed) or degree
   // (undirected) in each method's top-K edges, columns in heatmap order.
@@ -1852,18 +1753,15 @@ function AgreementView({
     () =>
       rankRegulators(
         orderedAlgorithmIds,
-        (id) => algorithmEdgeRows[id] ?? [],
+        (id) => orderedRows.get(id) ?? [],
         (id) => algorithmMetaMap.get(id)?.directed ?? true,
         topK,
       ),
-    [algorithmEdgeRows, algorithmMetaMap, orderedAlgorithmIds, topK],
+    [orderedRows, algorithmMetaMap, orderedAlgorithmIds, topK],
   );
   const regulatorDirected = orderedAlgorithmIds.map((id) => algorithmMetaMap.get(id)?.directed ?? true);
-  // Both cell grids start at the same x position; the agreement SVG keeps its
-  // wider label gutter so method names and exported figures remain unclipped.
-  // The matrix and the regulator figure below it share one column grid.
-  const figureLabelWidth = Math.max(regulatorLabelWidth(regulatorRows), heatmapLayout.left);
-  const matrixAlignmentOffset = figureLabelWidth - heatmapLayout.left;
+  const [figureWidth, measureFigure] = useContainerWidth();
+  const heatmapLayout = agreementHeatmapLayout(matrixAlgorithmIds, regulatorLabelWidth(regulatorRows), figureWidth);
   const [requestedGene, setRequestedGene] = useState<string | null>(null);
   const selectedRegulator =
     regulatorRows.find((row) => row.gene === requestedGene) ?? regulatorRows[0] ?? null;
@@ -1888,7 +1786,7 @@ function AgreementView({
   const percent = (value: number, total: number) => `${Math.round((value / total) * 100)}%`;
 
   const selectedPairScore = pairDetails
-    ? similarity(pairDetails.firstId, pairDetails.secondId)
+    ? pairSimilarity(pairDetails.firstId, pairDetails.secondId)
     : null;
 
   useEffect(() => {
@@ -2088,22 +1986,17 @@ function AgreementView({
             <div id="method-agreement-view" role="tabpanel">
             {agreementDisplay === "matrix" ? (
               <>
-            <div
-              className="grid w-full gap-6 xl:grid-cols-[minmax(0,var(--agreement-figure-width))_minmax(340px,1fr)] xl:items-stretch"
-              style={{
-                ["--agreement-figure-width" as string]: `${heatmapLayout.width + matrixAlignmentOffset}px`,
-                maxWidth: heatmapLayout.width + matrixAlignmentOffset + 444,
-              }}
-            >
-              <div className="min-w-0">
+            <div className={COMPARISON_GRID}>
+              <div className="min-w-0" ref={measureFigure}>
             {shortMethodNote ? (
               <p className="mb-3 inline-block border-l-[3px] border-[#fd8d3c] bg-[#fff7ef] px-3 py-1.5 text-dense text-slate-800">
                 {shortMethodNote}
               </p>
             ) : null}
-            <ScrollX label="Method agreement matrix" stickyWidth={heatmapLayout.left} className="pb-1" style={{ marginLeft: matrixAlignmentOffset }}>
+            <ScrollX label="Method agreement matrix" stickyWidth={heatmapLayout.left} className="pb-1">
               {matrixAlgorithmIds.length > 0 ? (
                 <AgreementHeatmap
+                  layout={heatmapLayout}
                   svgRef={heatmapSvgRef}
                   methods={matrixAlgorithmIds}
                   similarity={pairSimilarity}
@@ -2172,7 +2065,6 @@ function AgreementView({
               {pairDetails ? (
                 <AgreementDetailPanel
                   eyebrow="Selected pair"
-                  fitToFigure
                   selectionKey={pairDetails.firstId + "|" + pairDetails.secondId}
                   title={`${pairDetails.firstId} × ${pairDetails.secondId}`}
                   subtitle={`Top ${topK.toLocaleString()} edges · ${COMPARISON_MODE_LABELS[mode]}`}
@@ -2217,7 +2109,8 @@ function AgreementView({
                     { key: "second", label: `${pairDetails.secondId} only`, rows: pairDetails.secondOnly },
                   ].map((group) => ({
                     ...group,
-                    rows: group.rows.map((edge) => ({
+                    total: group.rows.length,
+                    rows: group.rows.slice(0, DETAIL_ROW_LIMIT).map((edge) => ({
                       edge,
                       ranks: [rankLookup.get(pairDetails.firstId)?.get(edge) ?? null, rankLookup.get(pairDetails.secondId)?.get(edge) ?? null],
                       extra: pairEvidence?.showSigns
@@ -2276,7 +2169,7 @@ function AgreementView({
               >
                 {setIntersections.length ? (
                   eligibleAlgorithmIds.length <= 3 ? (
-                    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+                    <div className={COMPARISON_GRID}>
                       <div className="min-w-0">
                         <EulerDiagram
                           svgRef={overlapSvgRef}
@@ -2289,7 +2182,7 @@ function AgreementView({
                           Circle and overlap areas are proportional to edge counts; each region shows its count and share of all edges in the diagram. Selected region in blue. Click any region to see its edges.
                         </p>
                       </div>
-                      {intersectionPanel(0)}
+                      {intersectionPanel()}
                     </div>
                   ) : (
                     <div>
@@ -2309,7 +2202,7 @@ function AgreementView({
                           ))}
                         </div>
                       </div>
-                      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+                      <div className={COMPARISON_GRID}>
                         <div className="min-w-0">
                       <ScrollX label="Method overlap figure">
                         <UpSetPlot
@@ -2343,7 +2236,7 @@ function AgreementView({
                         ) : null}
                       </div>
                         </div>
-                        {intersectionPanel(upsetPlotTop(upsetByDegree))}
+                        {intersectionPanel()}
                       </div>
                     </div>
                   )
@@ -2395,11 +2288,11 @@ function AgreementView({
             />
           }
         >
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
-            <div className="min-w-0">
-              <ScrollX label="Key regulators figure" stickyWidth={figureLabelWidth}>
+          <div className={COMPARISON_GRID}>
+            <div className="min-w-0" ref={agreementDisplay === "overlap" ? measureFigure : undefined}>
+              <ScrollX label="Key regulators figure" stickyWidth={heatmapLayout.left}>
                 <RegulatorHeatmap
-                  labelWidth={figureLabelWidth}
+                  layout={heatmapLayout}
                   svgRef={regulatorSvgRef}
                   methods={orderedAlgorithmIds}
                   directed={regulatorDirected}
@@ -2418,7 +2311,6 @@ function AgreementView({
             {selectedRegulator ? (
               <AgreementDetailPanel
                 eyebrow={isDefaultRegulator ? "Selected · top regulator" : "Selected regulator"}
-                plotTop={regulatorPlotTop(orderedAlgorithmIds)}
                 selectionKey={selectedRegulator.gene}
                 title={selectedRegulator.gene}
                 subtitle={`Top ${topK.toLocaleString()} edges per method`}

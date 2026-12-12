@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { DemoLink, NewProjectButton } from "../_components/ProjectActions";
+import { NewProjectButton } from "../_components/ProjectActions";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { CreateProjectPrefill } from "./_components/CreateProjectFlow";
 
@@ -13,7 +13,7 @@ const CreateProjectFlow = dynamic(
 );
 
 import type { GeneSelectionStage } from "./_components/CreateProjectModal";
-import GettingStarted from "../_components/GettingStarted";
+import ExpressionUpload from "./_components/ExpressionUpload";
 import ProjectCard, { getProjectStatusLabel } from "./_components/ProjectCard";
 import ProjectsToolbar, {
   type ProjectSortKey,
@@ -271,8 +271,8 @@ function ProjectsPageContent() {
     };
   }, [searchParams, router]);
 
-  const openBlankCreateFlow = () => {
-    setCreatePrefill(undefined);
+  const openCreate = (expressionFile?: File) => {
+    setCreatePrefill(expressionFile ? { expressionFile } : undefined);
     setIsCreateOpen(true);
   };
 
@@ -554,7 +554,7 @@ function ProjectsPageContent() {
       <section className="site-width pb-14 pt-7 sm:pt-10 lg:pb-20">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-4xl">Projects</h1>
-          <NewProjectButton onClick={openBlankCreateFlow} />
+          <NewProjectButton onClick={() => openCreate()} />
         </div>
 
         {historyError && (
@@ -567,7 +567,18 @@ function ProjectsPageContent() {
         {isLoading ? (
           <ProjectsLoadingSkeleton />
         ) : historyError && visibleProjectHistory.length === 0 ? null : showEmptyLibrary ? (
-          <EmptyProjectsLibrary />
+          <div className="mt-6">
+            <ExpressionUpload onFile={openCreate} />
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 text-sm font-semibold text-brand">
+              <Link href="/projects/demo" className="inline-flex min-h-11 items-center gap-1.5 hover:underline">
+                Open demo
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3 13 13 3M4 3h9v9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </Link>
+              <Link href="/help#inputs" className="inline-flex min-h-11 items-center hover:underline">File requirements</Link>
+            </div>
+          </div>
         ) : (
           <>
             <ProjectsToolbar
@@ -621,7 +632,10 @@ function ProjectsPageContent() {
         {isCreateOpen ? (
           <CreateProjectFlow
             open={isCreateOpen}
-            onClose={() => setIsCreateOpen(false)}
+            onClose={() => {
+              setIsCreateOpen(false);
+              setCreatePrefill(undefined);
+            }}
             onProjectCreated={handleProjectCreated}
             initialValues={createPrefill}
           />
@@ -682,26 +696,6 @@ function NoMatchingProjects({ onClear }: { onClear: () => void }) {
       >
         Clear filters
       </button>
-    </div>
-  );
-}
-
-function EmptyProjectsLibrary() {
-  return (
-    <div className="mt-6">
-      <p className="mb-5 text-sm leading-6 text-slate-600 sm:text-base">
-        Projects you create in this browser will appear here.
-      </p>
-      <GettingStarted
-        actions={
-          <>
-            <DemoLink />
-            <Link href="/help#start" className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand hover:underline">
-              Quick start guide
-            </Link>
-          </>
-        }
-      />
     </div>
   );
 }

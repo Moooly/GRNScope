@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import type { DragEvent, ReactNode } from "react";
 import type { ProjectAlgorithm } from "../page";
 import AlgorithmStep from "./AlgorithmStep";
-import FileNameDisplay, { formatFileNameForDisplay } from "./FileNameDisplay";
+import ExpressionUpload from "./ExpressionUpload";
+import { formatFileNameForDisplay } from "../_lib/formatFileName";
 import { modalDialog } from "../../_lib/modalDialog";
 import { MODAL_EXIT_MS } from "../../_lib/motion";
 import { useEscapeKey } from "../../_lib/useEscapeKey";
@@ -268,7 +269,6 @@ interface CreateProjectModalProps {
   setIncludeSignificantTFs: (value: boolean) => void;
   onExpressionMatrixLayerChange: (value: string) => void;
   setExpressionFile: (file: File | null) => void;
-  setExpressionFileName: (value: string) => void;
   setPseudotimeFile: (file: File | null) => void;
   setPseudotimeFileName: (value: string) => void;
   setGroundTruthFile: (file: File | null) => void;
@@ -364,7 +364,6 @@ export default function CreateProjectModal({
   setIncludeSignificantTFs,
   onExpressionMatrixLayerChange,
   setExpressionFile,
-  setExpressionFileName,
   setPseudotimeFile,
   setPseudotimeFileName,
   setGroundTruthFile,
@@ -418,22 +417,10 @@ export default function CreateProjectModal({
 
   const selectExpressionFile = (file: File | null) => {
     if (!file && expressionFileName) {
-      const previousBaseName = expressionFileName.replace(/\.csv$/i, "").trim();
-      if (projectName.trim() === previousBaseName) {
-        setProjectName("");
-      }
       setIsCustomizeOpen(false);
       setOpenAdvancedSection(null);
     }
     setExpressionFile(file);
-    setExpressionFileName(file?.name ?? "");
-  };
-
-  const handleExpressionDrop = (event: DragEvent<HTMLLabelElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const file = event.dataTransfer.files?.[0] ?? null;
-    selectExpressionFile(file);
   };
 
   const selectPseudotimeFile = (file: File | null) => {
@@ -918,50 +905,7 @@ export default function CreateProjectModal({
                 ) : null}
               </div>
             ) : (
-              <label
-                className="relative flex min-h-40 min-w-0 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-brand/40 bg-brand-tint/60 px-3 py-5 sm:px-6 sm:py-6 text-center transition hover:border-brand/50 hover:bg-brand-tint"
-                onDragEnter={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
-                onDrop={handleExpressionDrop}
-              >
-                <input
-                  type="file"
-                  accept=".csv,.h5ad,text/csv,application/x-h5ad"
-                  aria-label="Expression matrix file, CSV or H5AD"
-                  className="sr-only"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0] ?? null;
-                    selectExpressionFile(file);
-                  }}
-                />
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand">
-                  <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
-                    <path
-                      d="M12 15V4m0 0 4 4m-4-4-4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-                <div>
-                  <FileNameDisplay
-                    fileName=""
-                    placeholder="Upload an expression matrix"
-                  />
-                  <span className="mt-1.5 block text-xs text-slate-500">
-                    Drop a CSV or H5AD file here or browse
-                    <span className="mt-1 block">CSV rows are genes and columns are cells.</span>
-                  </span>
-                </div>
-              </label>
+              <ExpressionUpload compact onFile={selectExpressionFile} />
             )}
             {!expressionFileName ? (
               <p className="mt-3 text-center text-sm text-slate-500">

@@ -7,10 +7,11 @@ import type { ReactNode } from "react";
 import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
 import ViewJumpBar from "./ViewJumpBar";
-import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
+import { HELP_TRIGGER_CLASS } from "./figureTheme";
 import {
   FormulaBox as TrajectoryFormula,
   HelpDialog,
+  InsightPanel,
   InsightEmptyState as EmptyTrajectory,
 } from "./InsightPrimitives";
 import { useElasticNet } from "../_hooks/useElasticNet";
@@ -1429,7 +1430,7 @@ function TrajectoryInsights({
         : "Smoothed gene trends along pseudotime, sorted by when each gene peaks.",
       actions: (
           <div className="relative">
-            <div className="flex h-9 w-56 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/10">
+            <div className="flex h-11 w-full items-center lg:h-9 lg:w-56 gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/10">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
@@ -1449,7 +1450,7 @@ function TrajectoryInsights({
               />
             </div>
             {isGeneSearchOpen && geneQuery.trim() ? (
-              <div className="absolute right-0 z-20 mt-2 max-h-60 w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
+              <div className="absolute right-0 z-20 mt-2 max-h-60 w-full lg:w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
                 {matchingGenes.length ? (
                   matchingGenes.map((gene) => (
                     <button
@@ -1654,46 +1655,38 @@ function TrajectoryInsights({
         }
       />
       {panels.map((panel) => (
-        <section
+        <InsightPanel
           key={panel.key}
           id={`trajectory-${panel.key}`}
-          data-reveal={panel.title}
-          className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+          panelIndex={panel.badge}
+          title={panel.title}
+          description={panel.description}
+          controls={panel.actions}
+          titleAction={
+            <button
+              type="button"
+              onClick={() => setHelpMode(panel.key)}
+              aria-label={`How to read ${panel.title.toLowerCase()}`}
+              aria-haspopup="dialog"
+              aria-controls={`${panel.key}-trajectory-help-title`}
+              className={HELP_TRIGGER_CLASS}
+            >
+              ?
+            </button>
+          }
+          aside={
+            <DownloadMenu
+              ariaLabel={`Export ${panel.title.toLowerCase()}`}
+              items={[
+                { label: "Chart image", format: "PNG", onSelect: () => downloadChart(panel.key, "png") },
+                { label: "Vector chart", format: "SVG", onSelect: () => downloadChart(panel.key, "svg") },
+                { label: "Chart values", format: "CSV", onSelect: () => downloadData(panel.key) },
+              ]}
+            />
+          }
         >
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className={PANEL_INDEX_CLASS} aria-hidden="true">
-                  {panel.badge}
-                </span>
-                <h3 className="text-lg font-extrabold text-slate-950">{panel.title}</h3>
-                <button
-                  type="button"
-                  onClick={() => setHelpMode(panel.key)}
-                  aria-label={`How to read ${panel.title.toLowerCase()}`}
-                  aria-haspopup="dialog"
-                  aria-controls={`${panel.key}-trajectory-help-title`}
-                  className={HELP_TRIGGER_CLASS}
-                >
-                  ?
-                </button>
-              </div>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{panel.description}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-              {panel.actions}
-              <DownloadMenu
-                ariaLabel={`Export ${panel.title.toLowerCase()}`}
-                items={[
-                  { label: "Chart image", format: "PNG", onSelect: () => downloadChart(panel.key, "png") },
-                  { label: "Vector chart", format: "SVG", onSelect: () => downloadChart(panel.key, "svg") },
-                  { label: "Chart values", format: "CSV", onSelect: () => downloadData(panel.key) },
-                ]}
-              />
-            </div>
-          </div>
-          <div className="mt-5">{panel.body}</div>
-        </section>
+          {panel.body}
+        </InsightPanel>
       ))}
       {helpMode && typeof document !== "undefined" ? (
         <TrajectoryHelpModal
