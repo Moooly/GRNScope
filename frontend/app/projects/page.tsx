@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { DemoLink, NewProjectButton } from "../_components/ProjectActions";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { CreateProjectPrefill } from "./_components/CreateProjectFlow";
 
@@ -549,21 +550,11 @@ function ProjectsPageContent() {
   const showEmptyLibrary = !isLoading && visibleProjectHistory.length === 0;
 
   return (
-    <main className="min-h-screen bg-canvas text-slate-900">
-      <section className="mx-auto max-w-[1180px] px-6 pb-16 pt-8 lg:px-10 lg:pb-20 lg:pt-10">
-        <div className="flex items-start justify-between gap-6">
-          <div className="min-w-0">
-            <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-              Your projects
-            </h1>
-          </div>
-          <button
-            type="button"
-            onClick={openBlankCreateFlow}
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-brand px-5 max-sm:h-11 text-sm font-bold text-white transition hover:bg-brand-strong"
-          >
-            New project
-          </button>
+    <main className="bg-canvas text-slate-900">
+      <section className="site-width pb-14 pt-7 sm:pt-10 lg:pb-20">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-4xl">Projects</h1>
+          <NewProjectButton onClick={openBlankCreateFlow} />
         </div>
 
         {historyError && (
@@ -576,7 +567,7 @@ function ProjectsPageContent() {
         {isLoading ? (
           <ProjectsLoadingSkeleton />
         ) : historyError && visibleProjectHistory.length === 0 ? null : showEmptyLibrary ? (
-          <EmptyProjectsLibrary onCreate={openBlankCreateFlow} />
+          <EmptyProjectsLibrary />
         ) : (
           <>
             <ProjectsToolbar
@@ -671,7 +662,7 @@ function ProjectsPageContent() {
 
 export default function ProjectsPage() {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-canvas" />}>
+    <Suspense fallback={<main className="bg-canvas" />}>
       <ProjectsPageContent />
     </Suspense>
   );
@@ -695,27 +686,18 @@ function NoMatchingProjects({ onClear }: { onClear: () => void }) {
   );
 }
 
-function EmptyProjectsLibrary({ onCreate }: { onCreate: () => void }) {
+function EmptyProjectsLibrary() {
   return (
     <div className="mt-6">
-      <p className="mb-4 text-sm leading-6 text-slate-600">
-        No projects yet. Here is how an analysis works:
+      <p className="mb-5 text-sm leading-6 text-slate-600 sm:text-base">
+        Projects you create in this browser will appear here.
       </p>
       <GettingStarted
         actions={
           <>
-            <button
-              type="button"
-              onClick={onCreate}
-              className="inline-flex h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-strong"
-            >
-              New project
-            </button>
-            <Link
-              href="/projects/demo"
-              className="inline-flex h-11 items-center rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 transition hover:border-brand/40 hover:bg-brand-tint hover:text-brand"
-            >
-              Open the demo
+            <DemoLink />
+            <Link href="/help#start" className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand hover:underline">
+              Quick start guide
             </Link>
           </>
         }

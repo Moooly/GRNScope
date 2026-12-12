@@ -384,25 +384,27 @@ function NetworkCanvas(props: NetworkGraphProps) {
       const fallback = spacePresetPositions(input.nodes, buildCircularPositions(nodes, edges));
       finish({ positions: fallback, routes: {}, components: 0 });
     };
+    const listeners = new AbortController();
     try {
       // Reuse one persistent worker across layout/filter changes instead of
       // paying Worker spawn + module parse overhead on every button click.
       const worker = workerRef.current ?? new Worker(new URL("./galaxy.worker.ts", import.meta.url), { type: "module" });
       workerRef.current = worker;
-      worker.onmessage = (event: MessageEvent<{ id: number; result?: GalaxyResult; error?: string }>) => {
+      worker.addEventListener("message", (event: MessageEvent<{ id: number; result?: GalaxyResult; error?: string }>) => {
         if (cy.destroyed() || event.data.id !== revision.current) return;
         if (event.data.result) finish(event.data.result);
         else fail(event.data.error ?? "The layout could not finish. Try resetting it.");
-      };
-      worker.onerror = () => {
+      }, { signal: listeners.signal });
+      worker.addEventListener("error", () => {
         if (!cy.destroyed() && workerRef.current === worker) fail("The layout could not load. Try resetting it.");
-      };
+      }, { signal: listeners.signal });
       worker.postMessage({ id, input, positions: positions ? spacePresetPositions(input.nodes, positions) : undefined });
       timeoutRef.current = setTimeout(() => {
         if (!cy.destroyed() && initial && id === revision.current) fail("This arrangement took too long. Showing a circular fallback; use Reset layout to retry.");
       }, 45000);
     } catch { fail("The layout could not start. Try resetting it."); }
     return () => {
+      listeners.abort();
       clearTimeout(timeoutRef.current);
     };
   }, [signature, props.layoutNonce]);

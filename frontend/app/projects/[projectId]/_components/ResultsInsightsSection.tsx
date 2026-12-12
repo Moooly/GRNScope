@@ -2505,11 +2505,11 @@ function ResultsInsightsSection({
     trajectory: view === "trajectory",
     benchmark: view === "benchmark",
   }));
-  useEffect(() => {
-    setVisited((prev) => (prev[view] ? prev : { ...prev, [view]: true }));
-  }, [view]);
+  if (!visited[view]) {
+    setVisited({ ...visited, [view]: true });
+  }
 
-  const trajectoryVisited = visited.trajectory || view === "trajectory";
+  const trajectoryVisited = visited.trajectory;
   // Candidate regulator → target edges for the Trajectory tab: only computed once Trajectory is opened.
   const timingEdges = useMemo<TimingEdge[]>(() => {
     if (!trajectoryVisited) return [];
@@ -2546,7 +2546,7 @@ function ResultsInsightsSection({
 
   return (
     <>
-      {(visited.agreement || view === "agreement") ? (
+      {visited.agreement ? (
         <div hidden={view !== "agreement"}>
           <MemoAgreementView
             algorithmEdgeRows={algorithmEdgeRows}
@@ -2569,7 +2569,7 @@ function ResultsInsightsSection({
           />
         </div>
       ) : null}
-      {(visited.benchmark || view === "benchmark") ? (
+      {visited.benchmark ? (
         <div hidden={view !== "benchmark"}>
           <MemoBenchmarkWithStability
             groundTruth={visualizationContext?.ground_truth}

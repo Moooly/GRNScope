@@ -394,7 +394,7 @@
 
 .grn-split .tp { width: auto; height: min(560px, 70dvh); margin: 0 12px 12px; }
 
-.tp-head { flex-wrap: wrap; }
+.tp-head { flex-wrap: wrap; padding-inline: 6px; gap: 4px; }
 
 .tp-tabs [role="tab"] { padding-inline: 7px; font-size: 12px; }
 
@@ -460,7 +460,7 @@
 .tp-link { border: 0; background: none; color: var(--tp-ink); font: inherit; font-weight: 500; cursor: pointer; padding: 0; }
 .tp-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Cards: overview, gene, link. */
-.tp-card { display: grid; gap: 14px; padding: 2px 6px 6px; }
+.tp-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 2px 6px 6px; }
 .tp-crumb { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tp-muted); }
 .tp-crumb b { color: var(--tp-ink); font-weight: 600; }
 .tp-back { border: 0; background: none; padding: 0; font: inherit; color: var(--tp-muted); cursor: pointer; }
@@ -479,6 +479,7 @@
 .tp-splitbar { display: flex; gap: 2px; height: 6px; border-radius: 6px; overflow: hidden; }
 .tp-splitbar i:first-child { background: #56606a; }
 .tp-splitbar i:last-child { background: #b9c0c7; }
+.tp-section { overflow-x: auto; }
 .tp-section h4 { margin: 0 0 4px; padding-left: 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5b6672; }
 .tp-section td:first-child { padding-left: 4px; }
 .tp-empty { margin: 4px; font-size: 13px; color: #5b6672; }
@@ -525,7 +526,7 @@
 .circos-overview .grn-circos-guide-content h4 { font-size: 12px; }
 .circos-overview .grn-circos-guide-content p { font-size: 12px; line-height: 1.65; }
 @media (min-width: 721px) and (max-width: 1023px) {
-.grn-split .tp-head { padding-inline: 10px; gap: 5px; }
+.grn-split .tp-head { padding-inline: 6px; gap: 4px; flex-wrap: wrap; }
 
 .grn-split .tp-tabs [role="tab"] { padding-inline: 6px; font-size: 12px; }
 
@@ -577,4 +578,25 @@
 .grn-canvas { bottom: 53px; height: auto; }
 .grn-canvas-legend .figure-filter.is-inline { flex-wrap: nowrap; }
 .grn-canvas-legend .key-part .key-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* Keep the legend and panel toggle reachable beside a narrow graph. */
+@media (max-width: 399px) {
+  .grn-stage:not(.grn-stage-circos) .grn-canvas-legend {
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .grn-stage:not(.grn-stage-circos) .grn-canvas-legend > span:first-child {
+    flex-direction: column;
+    align-items: start;
+    gap: 2px;
+  }
+  .grn-canvas-legend .figure-filter.is-inline .key-part {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  .grn-split .tp { margin-inline: 4px; }
+  .tp-tabs [role="tab"] { padding-inline: 4px; gap: 3px; }
+  .edge-distributions { margin: 0; padding-inline: 0; }
+  .ed-heading { gap: 4px; margin-bottom: 12px; }
 }

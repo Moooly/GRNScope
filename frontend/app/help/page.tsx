@@ -22,7 +22,7 @@ export default function HelpPage() {
       title="Help"
       intro="How to prepare your data, run an analysis and read the results."
     >
-      <nav aria-label="On this page" className="mt-6 flex flex-wrap gap-x-5 gap-y-1.5 border-y border-slate-200 py-3 text-sm">
+      <nav aria-label="On this page" className="mt-6 grid gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-white p-4 text-sm min-[360px]:grid-cols-2 sm:grid-cols-3 sm:p-5">
         {CONTENTS.map(([id, label]) => <a key={id} href={`#${id}`} className={docLink}>{label}</a>)}
       </nav>
 

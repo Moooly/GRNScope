@@ -470,9 +470,27 @@ function NetworkVisualizationSection(props: Props) {
       >
         <header className="relative z-40 border-b border-slate-100 bg-white px-3 py-2.5 sm:px-6 sm:py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-            <div className="flex min-w-0 items-center gap-2 max-sm:w-full sm:flex-wrap sm:gap-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full sm:gap-2.5">
+              <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-600 min-[480px]:hidden">
+                Layout
+                <select
+                  aria-label="Network layout"
+                  value={networkLayout}
+                  onChange={event => {
+                    setCircosFocus(null);
+                    setNetworkLayout(event.target.value as Layout);
+                  }}
+                  className="h-full min-w-0 flex-1 text-base text-ink"
+                >
+                  {layoutOptions.map(({ value, label }) => (
+                    <option key={value} value={value} disabled={value === "circos" && !genomeReference}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div
-                className="grn-layout-picker inline-flex h-9 min-w-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5"
+                className="grn-layout-picker hidden min-[480px]:inline-flex h-9 min-w-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5"
                 aria-label="Network layout"
               >
                 {layoutOptions.map(({ value, label, title }) => {
@@ -504,7 +522,7 @@ function NetworkVisualizationSection(props: Props) {
                 onClick={() => {
                   setShowHelp(true);
                 }}
-                className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-xs font-extrabold before:absolute before:-inset-2 leading-none text-slate-500 transition hover:border-brand/40 hover:bg-brand-soft hover:text-brand"
+                className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-extrabold sm:size-8 sm:text-xs leading-none text-slate-500 transition hover:border-brand/40 hover:bg-brand-soft hover:text-brand"
                 aria-label="Open network visual guide"
                 aria-haspopup="dialog"
                 aria-controls="network-visual-guide-title"
@@ -517,10 +535,10 @@ function NetworkVisualizationSection(props: Props) {
                 <button
                   type="button"
                   onClick={() => setIsolatedGene(null)}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#168f98]/25 bg-[#e9f7f7] px-3 text-xs font-bold text-[#116f76] transition hover:bg-[#dff2f2]"
+                  className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-[#168f98]/25 bg-[#e9f7f7] px-3 text-xs font-bold text-[#116f76] transition hover:bg-[#dff2f2]"
                   title="Return to the full network"
                 >
-                  Focus: <span className="italic">{isolatedGene}</span>
+                  Focus: <span className="truncate italic">{isolatedGene}</span>
                   <span aria-hidden="true">×</span>
                 </button>
               ) : null}
@@ -705,7 +723,7 @@ function NetworkVisualizationSection(props: Props) {
             )}
             {networkLayout !== "circos" && nodes.length > 0 && (
               <div
-                className="absolute bottom-3.5 left-3.5 z-20 inline-flex h-9 overflow-hidden max-sm:bottom-auto max-sm:left-3 max-sm:top-3 max-sm:h-11 rounded-full border border-slate-200/90 bg-white/92 shadow-sm backdrop-blur-sm"
+                className="absolute bottom-3.5 left-3.5 z-20 inline-flex h-9 overflow-hidden max-lg:bottom-auto max-lg:left-3 max-lg:top-3 max-sm:h-11 rounded-full border border-slate-200/90 bg-white/92 shadow-sm backdrop-blur-sm"
                 aria-label="Network zoom"
               >
                 <button
@@ -741,7 +759,7 @@ function NetworkVisualizationSection(props: Props) {
             )}
             {nodes.length > 0 && networkLayout !== "circos" ? (
               <div
-                className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-9.5rem)] max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-w-none max-sm:justify-between max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none max-sm:py-1 flex-wrap items-center gap-x-3 max-sm:flex-nowrap max-sm:gap-x-1.5 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-xs text-slate-600 shadow-sm backdrop-blur-sm"
+                className="grn-canvas-legend absolute bottom-3.5 right-3.5 z-20 flex max-w-[calc(100%-9.5rem)] sm:max-lg:max-w-[calc(100%-1.75rem)] max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-w-none max-sm:justify-between max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none max-sm:py-1 flex-wrap items-center gap-x-3 max-sm:flex-nowrap max-sm:gap-x-1.5 gap-y-1 rounded-2xl border border-slate-200/90 bg-white/92 px-3 py-1.5 text-xs text-slate-600 shadow-sm backdrop-blur-sm"
                 aria-label="Network legend and edge filter"
               >
                 <span className="inline-flex items-center gap-2.5 whitespace-nowrap max-sm:gap-2">

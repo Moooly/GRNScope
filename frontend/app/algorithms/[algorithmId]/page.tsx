@@ -77,7 +77,7 @@ export default function AlgorithmDetailPage() {
   return (
     <main className="min-h-screen bg-canvas text-slate-900">
       <section className="border-b border-slate-200 bg-white/55">
-        <div className="mx-auto max-w-[1180px] px-6 py-8 lg:px-10 lg:py-10">
+        <div className="site-width py-8 lg:py-10">
           <Link
             href="/algorithms"
             className="group inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-brand"
@@ -89,7 +89,7 @@ export default function AlgorithmDetailPage() {
           <div className="mt-7 max-w-3xl">
             <p className="text-sm font-medium text-brand">{algorithm.category}</p>
             <div className="mt-2 flex flex-wrap items-center gap-3">
-              <h1 className="text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl">
+              <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
                 {algorithm.name}
               </h1>
               {algorithm.recommended ? (
@@ -110,7 +110,7 @@ export default function AlgorithmDetailPage() {
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-[1180px] gap-10 px-6 py-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-14 lg:px-10 lg:py-12">
+      <div className="site-width grid grid-cols-1 gap-10 py-8 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-14 lg:py-12">
         <div>
           <section className="border-b border-slate-200 pb-9">
             <p className="text-xs font-semibold uppercase tracking-widest text-brand">Overview</p>
@@ -165,7 +165,7 @@ export default function AlgorithmDetailPage() {
         </div>
 
         <aside className="self-start lg:sticky lg:top-[calc(var(--grnscope-header-height)+1.5rem)]">
-          <section className="rounded-2xl bg-slate-100 p-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-semibold text-slate-950">At a glance</h2>
             <dl className="mt-4 divide-y divide-brand/10">
               <DetailRow label="Methodology" value={algorithm.category} />

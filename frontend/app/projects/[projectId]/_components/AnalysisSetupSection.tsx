@@ -119,7 +119,7 @@ export default function AnalysisSetupSection({
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           title="Open analysis details and method runtimes"
-          className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-bold transition ${pillClass}`}
+          className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-2.5 sm:h-9 sm:gap-2 sm:px-3.5 text-xs font-bold transition ${pillClass}`}
         >
           <span className="relative flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
             {tone === "running" ? (
@@ -135,7 +135,7 @@ export default function AnalysisSetupSection({
           ) : null}
           <svg
             viewBox="0 0 16 16"
-            className="h-3.5 w-3.5 shrink-0 opacity-60"
+            className="h-3.5 w-3.5 shrink-0 opacity-60 max-[390px]:hidden"
             fill="none"
             aria-hidden="true"
           >

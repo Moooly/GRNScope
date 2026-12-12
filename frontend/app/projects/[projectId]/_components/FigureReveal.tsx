@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, type ComponentPropsWithRef, type ReactNode } from "react";
-import { chartDelay, hasPlayed, markPlayed } from "./scrollReveal";
+import { hasPlayed, markPlayed } from "./scrollReveal";
 
 const entrance = {
   up: [{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }],
@@ -58,14 +58,13 @@ function useFigureReveal<T extends Element>(reveal?: Reveal) {
       plot.removeAttribute("data-awaiting-view");
       if (memory !== null) markPlayed(memory);
       if (reduced.matches) return;
-      const delay = chartDelay(plot);
-      const custom = customReveal(plot, delay);
+      const custom = customReveal(plot, 0);
       if (custom) animations.push(...custom);
       else {
         const marks = plot.querySelectorAll("[data-plot-enter]");
         const step = Math.min(12, 90 / marks.length);
         marks.forEach((mark, index) => {
-          const animation = enter(mark, delay + index * step);
+          const animation = enter(mark, index * step);
           if (animation) animations.push(animation);
         });
       }

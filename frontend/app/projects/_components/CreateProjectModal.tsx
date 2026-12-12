@@ -642,7 +642,7 @@ export default function CreateProjectModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/45 px-4 py-10 sm:px-6 lg:py-14 ${
+      className={`fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/45 p-2 sm:px-6 sm:py-8 ${
         isModalClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       onClick={cellOracleHelpTopic || hasExpressionFile ? undefined : handleOutsideClose}
@@ -653,13 +653,13 @@ export default function CreateProjectModal({
         role="dialog"
         aria-modal="true"
         aria-label="New project"
-        className={`relative flex max-h-[calc(100vh-5rem)] w-full max-w-[48rem] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 transition-[height] duration-300 ease-out lg:p-8 ${
+        className={`relative flex min-h-[20rem] max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-4rem)] w-full max-w-[48rem] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl shadow-slate-900/20 sm:p-6 lg:p-8 ${
           isModalClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-6">
-          <h2 className="text-2xl font-bold tracking-tight text-slate-950">
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
             New project
           </h2>
           <div className="-mr-2 -mt-1 flex shrink-0 items-center gap-1">
@@ -695,18 +695,18 @@ export default function CreateProjectModal({
           </div>
         </div>
 
-        <div className="-mx-6 mt-5 min-h-0 flex-1 scroll-pb-6 space-y-5 overflow-y-auto px-6 pb-2 lg:-mx-8 lg:px-8">
+        <div className="-mx-4 mt-3 min-h-24 flex-auto scroll-pb-6 space-y-5 overflow-y-auto overscroll-contain px-4 pb-2 sm:-mx-6 sm:mt-5 sm:px-6 lg:-mx-8 lg:px-8">
           <div>
             {expressionFileName ? (
               <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/60">
-                <div className="relative min-h-28 px-5 py-4">
+                <div className="relative min-h-28 px-4 py-4 sm:px-5">
                   <div className="min-w-0">
-                    <p className="pr-36 text-xs font-semibold uppercase tracking-widest text-brand">
+                    <p className="sm:pr-36 text-xs font-semibold uppercase tracking-widest text-brand">
                       Expression matrix
                       {expressionMatrixFormat === "h5ad" ? " · AnnData" : ""}
                     </p>
                     <p
-                      className="mt-1 truncate pr-36 text-sm font-semibold text-slate-800"
+                      className="mt-1 truncate sm:pr-36 text-sm font-semibold text-slate-800"
                       title={expressionFileName}
                     >
                       {formatFileNameForDisplay(expressionFileName, 42)}
@@ -719,7 +719,7 @@ export default function CreateProjectModal({
                           <span className="font-semibold text-slate-600">
                             {expressionMatrixDimensions}
                           </span>
-                          <SummaryDivider />
+                          <span className="hidden sm:contents"><SummaryDivider /></span>
                         </>
                       ) : null}
                       <span className="relative inline-flex">
@@ -808,7 +808,7 @@ export default function CreateProjectModal({
                       </p>
                     ) : null}
                   </div>
-                  <div className="absolute right-5 top-4 flex items-center gap-3">
+                  <div className="flex items-center gap-4 max-sm:mt-3 max-sm:border-t max-sm:border-slate-200 max-sm:pt-3 sm:absolute sm:right-5 sm:top-4">
                     <label className="relative cursor-pointer rounded-lg text-sm font-semibold text-brand transition hover:text-brand-strong">
                       Replace
                       <input
@@ -919,7 +919,7 @@ export default function CreateProjectModal({
               </div>
             ) : (
               <label
-                className="relative flex min-h-40 min-w-0 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-brand/30 bg-canvas px-6 py-6 text-center transition hover:border-brand/50 hover:bg-brand-tint"
+                className="relative flex min-h-40 min-w-0 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-brand/40 bg-brand-tint/60 px-3 py-5 sm:px-6 sm:py-6 text-center transition hover:border-brand/50 hover:bg-brand-tint"
                 onDragEnter={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -954,14 +954,11 @@ export default function CreateProjectModal({
                 <div>
                   <FileNameDisplay
                     fileName=""
-                    placeholder="Drop expression matrix CSV or H5AD here"
+                    placeholder="Upload an expression matrix"
                   />
                   <span className="mt-1.5 block text-xs text-slate-500">
-                    or click to browse
-                    <SummaryDivider />
-                    <span className="text-slate-500">
-                      Rows = genes; columns = cells
-                    </span>
+                    Drop a CSV or H5AD file here or browse
+                    <span className="mt-1 block">CSV rows are genes and columns are cells.</span>
                   </span>
                 </div>
               </label>
@@ -1326,7 +1323,7 @@ export default function CreateProjectModal({
           )}
         </div>
 
-        <div className="-mx-6 -mb-6 mt-5 flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-100 bg-white px-6 py-4 sm:rounded-b-2xl lg:-mx-8 lg:-mb-8 lg:px-8">
+        <div className="-mx-4 -mb-4 mt-3 grid shrink-0 grid-cols-[auto_1fr] items-center gap-3 border-t border-slate-200 bg-white px-4 py-4 max-sm:[&>label]:col-span-2 max-sm:[&>p]:col-span-2 sm:-mx-6 sm:-mb-6 sm:mt-5 sm:grid-cols-[1fr_auto_auto] sm:px-6 sm:[&>label]:col-span-3 lg:-mx-8 lg:-mb-8 lg:px-8">
           <RememberProjectAccess />
           {/* Say why Start is unavailable, or summarize what will run. */}
           {!isSubmitting && startHint ? (
@@ -1347,7 +1344,7 @@ export default function CreateProjectModal({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
+            className="grn-action grn-action-secondary sm:col-start-2"
           >
             Cancel
           </button>
@@ -1356,7 +1353,7 @@ export default function CreateProjectModal({
             type="button"
             onClick={onStartAnalysis}
             disabled={startDisabled}
-            className="cursor-pointer rounded-full bg-brand px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
+            className="grn-action grn-action-primary disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? "Uploading dataset..." : "Start analysis"}
           </button>

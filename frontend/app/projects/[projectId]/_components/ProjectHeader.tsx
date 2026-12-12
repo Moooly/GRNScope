@@ -34,10 +34,10 @@ export default function ProjectHeader({
   return (
     <header className="relative">
       <div className="grn-enter relative z-[55] flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_15rem]">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1
-              className="min-w-0 max-w-full text-2xl font-bold tracking-tight text-slate-950 sm:text-2xl sm:leading-tight"
+              className="min-w-0 max-w-full text-xl font-bold tracking-tight text-ink sm:text-2xl sm:leading-tight"
               title={projectName}
             >
               <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
@@ -62,7 +62,7 @@ export default function ProjectHeader({
         </div>
 
         {actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             {actions}
           </div>
         ) : null}
