@@ -5,7 +5,7 @@ export const link = "font-semibold text-brand underline decoration-brand/30 unde
 
 type Chapter = { id: string; title: string; content: ReactNode };
 
-export default function Guide({ title, intro, chapters }: { title: string; intro: string; chapters: Chapter[] }) {
+export default function Guide({ title, intro, actions, chapters }: { title: string; intro: string; actions?: ReactNode; chapters: Chapter[] }) {
   return (
     <main className="flex-1 bg-white">
       <div className="site-width grid items-start gap-x-10 pb-20 md:grid-cols-[13rem_minmax(0,1fr)] md:pt-11 lg:gap-x-20">
@@ -13,6 +13,7 @@ export default function Guide({ title, intro, chapters }: { title: string; intro
         <article className="min-w-0 max-w-[47rem] pt-7 md:pt-0">
           <h1 className="text-3xl font-bold tracking-[-.035em] text-ink sm:text-4xl">{title}</h1>
           <p className="mt-3 max-w-[42rem] text-base leading-7 text-slate-600 sm:text-lg">{intro}</p>
+          {actions}
           {chapters.map(({ id, title, content }, index) => (
             <section id={id} key={id} aria-labelledby={id + "-title"}
               className={`scroll-mt-16 pt-8 md:scroll-mt-1 ${index ? "mt-9 border-t border-slate-200" : ""}`}>

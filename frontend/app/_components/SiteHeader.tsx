@@ -50,6 +50,7 @@ export default function SiteHeader() {
     { href: "/projects", label: "Projects", active: pathname === "/projects" || pathname.startsWith("/projects/") },
     { href: "/algorithms", label: "Algorithms", active: pathname.startsWith("/algorithms") },
     { href: "/help", label: "Help", active: pathname === "/help" },
+    { href: "/about", label: "About", active: pathname === "/about" || pathname === "/privacy" },
   ];
 
   useEffect(() => {
@@ -132,7 +133,7 @@ export default function SiteHeader() {
                 key={href}
                 href={href}
                 onClick={() => setMenuOpen(false)}
-                aria-current={active ? "page" : undefined}
+                aria-current={pathname === href ? "page" : active ? "location" : undefined}
                 className={`relative flex h-11 items-center rounded-lg px-4 transition-colors hover:text-brand md:h-full md:px-0 md:focus-visible:-outline-offset-4 ${
                   active ? "text-brand max-md:bg-brand-soft md:after:absolute md:after:inset-x-0 md:after:bottom-0 md:after:h-[3px] md:after:rounded-t-full md:after:bg-brand" : "max-md:hover:bg-slate-50"
                 }`}
