@@ -124,6 +124,7 @@ class ShareLinkTest(unittest.TestCase):
             ("GET", "/share-link", None),
             ("POST", "/share-link", None),
             ("DELETE", "/share-link", None),
+            ("PUT", "/completion-email", None),
         ):
             kwargs = {} if body is None else {"body": body}
             response = self.call(method, path, VISITOR, token, **kwargs)

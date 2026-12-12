@@ -117,5 +117,5 @@ def public_manifest(manifest: dict) -> dict:
     return {
         key: value
         for key, value in manifest.items()
-        if key not in {"owner_id", "client_id"}
+        if key not in {"owner_id", "client_id", "notification_email"}
     }

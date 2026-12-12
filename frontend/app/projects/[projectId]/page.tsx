@@ -252,6 +252,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   // Instant local view state kept in sync with the URL so tab clicks respond
   // on the very next frame instead of waiting for Next.js searchParams roundtrips.
   const searchParams = useSearchParams();
+  const submitted = searchParams.get("submitted") === "1";
   const urlView = resultsViewFromParam(searchParams.get("view")) ?? "network";
   const [requestedView, setRequestedView] = useState<ResultsHubView>(urlView);
   useEffect(() => {
@@ -2575,11 +2576,15 @@ useEffect(() => {
         {/* Every results view uses the full page width, matching the network
           * view (figure and table side by side). */}
         <div className="relative mx-auto max-w-[2400px] px-5 pb-8 pt-5 sm:px-6 lg:px-10 lg:pt-6">
+          {submitted && project && projectId && !isReadOnly && (
+            <ProjectShareLink key={projectId} projectId={projectId} expiresAt={project.expires_at}
+              submitted status={latestJob?.overall_status} uploading={project.upload_status === "waiting_for_upload"} />
+          )}
           <ProjectHeader
             projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
             projectId={projectId}
             share={isSharedProject ? <SharedProjectBadge />
-              : project && projectId && !isDemoProject ? <ProjectShareLink key={projectId} projectId={projectId} /> : null}
+              : project && projectId && !isDemoProject && !submitted ? <ProjectShareLink key={projectId} projectId={projectId} expiresAt={project.expires_at} status={latestJob?.overall_status} /> : null}
             progressPercent={analysisSummary.progressPercent}
             alertBanner={
               projectSetupError ? (

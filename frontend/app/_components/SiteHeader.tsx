@@ -49,6 +49,7 @@ export default function SiteHeader() {
     { href: "/", label: "Home", active: pathname === "/" },
     { href: "/projects", label: "Projects", active: pathname === "/projects" || pathname.startsWith("/projects/") },
     { href: "/algorithms", label: "Algorithms", active: pathname.startsWith("/algorithms") },
+    { href: "/help", label: "Help", active: pathname === "/help" },
   ];
 
   useEffect(() => {

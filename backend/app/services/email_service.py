@@ -89,7 +89,6 @@ def send_contact_email(
     page_url: str | None = None,
     project_id: str | None = None,
     algorithm_id: str | None = None,
-    client_id: str | None = None,
 ) -> None:
     recipient = resolve_contact_email()
     if not recipient:
@@ -119,8 +118,26 @@ def send_contact_email(
         f"Project ID: {project_id or 'Not provided'}",
         f"Algorithm: {algorithm_id or 'Not provided'}",
         f"Page URL: {page_url or 'Not provided'}",
-        f"Client ID: {client_id or 'Not provided'}",
     ]
     message.set_content("\n".join(lines))
 
+    _send_smtp_message(message)
+
+
+def notifications_enabled() -> bool:
+    return bool(
+        os.getenv("GRNSCOPE_SMTP_HOST", "").strip()
+        and os.getenv("GRNSCOPE_SMTP_FROM", os.getenv("GRNSCOPE_SMTP_USERNAME", "")).strip()
+    )
+
+
+def send_completion_email(recipient: str, project_id: str, outcome: str) -> None:
+    message = EmailMessage()
+    message["Subject"] = "GRNScope analysis update"
+    message["To"] = recipient
+    message.set_content(
+        f"Your GRNScope analysis ({project_id}) {outcome}.\n\n"
+        "Open the private link you saved when you submitted the project to see its status and results. "
+        "You can also open Projects in the original browser session.\n"
+    )
     _send_smtp_message(message)

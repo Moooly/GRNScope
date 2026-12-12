@@ -19,7 +19,7 @@ async def create_contact_request(
     request: Request,
     response: Response,
 ):
-    client_id = get_or_create_client_id(request, response)
+    get_or_create_client_id(request, response)
     question = payload.question.strip()
 
     if not question:
@@ -40,10 +40,9 @@ async def create_contact_request(
             send_contact_email,
             question=question,
             reply_to_email=reply_to_email,
-            page_url=(payload.page_url or "").strip() or None,
+            page_url=(payload.page_url or "").partition("#")[0].strip() or None,
             project_id=(payload.project_id or "").strip() or None,
             algorithm_id=(payload.algorithm_id or "").strip() or None,
-            client_id=client_id,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

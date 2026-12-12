@@ -702,3 +702,46 @@ test('benchmark plots include saved bootstrap observations and omit the track wh
   assert.match(plot.textContent, /1\.25 \[1\.10–1\.60\]/);
   assert.doesNotMatch(chart(null).textContent, /bootstrap range/i);
 });
+
+test('submission exposes the private bookmark, preserves view on dismiss and never recreates a revoked token', async (t) => {
+  const Share = require('../app/projects/[projectId]/_components/ProjectShareLink.tsx').default;
+  const methods = [];
+  const original = window.location.href;
+  window.history.replaceState(null, '', '/projects/receipt?submitted=1&view=comparison');
+  t.mock.method(global, 'fetch', async (url, options) => {
+    assert.ok(url.endsWith('/receipt/share-link'));
+    methods.push(options.method || 'GET');
+    return json({ token: options.method === 'DELETE' ? null : 'bookmark' });
+  });
+  let root;
+  await act(async () => { root = create(React.createElement(Share, {projectId:'receipt', submitted:true, status:'Queued', expiresAt: 1800000000})); });
+  try {
+    assert.equal(root.container.querySelector('input').value, 'http://localhost/projects/receipt#share=bookmark');
+    assert.match(root.container.textContent, /Scheduled deletion/);
+    assert.match(root.container.textContent, /Queued/);
+    assert.equal(root.container.querySelector('form'), null);
+    await act(async () => [...root.container.querySelectorAll('button')].find(b => b.textContent === 'Revoke link').click());
+    assert.equal(root.container.querySelector('input'), null);
+    assert.deepEqual(methods, ['GET','DELETE']);
+    await act(async () => root.container.querySelector('[aria-label="Dismiss private link"]').click());
+    assert.equal(window.location.search, '?view=comparison');
+  } finally {
+    await act(async () => root.unmount());
+    window.history.replaceState(null, '', original);
+  }
+});
+
+test('private bookmark authorizes the matching project only', async (t) => {
+  const { apiFetch } = require('../app/_lib/clientIdentity.ts');
+  const original = window.location.href;
+  window.history.replaceState(null, '', '/projects/example?view=benchmark#share=bookmark');
+  t.mock.method(global, 'fetch', async (url, options) => {
+    assert.ok(!url.includes('bookmark'));
+    return options.headers.get('X-GRNScope-Share-Token');
+  });
+  try {
+    assert.equal(await apiFetch('/api/projects/example/status'), 'bookmark');
+    assert.equal(await apiFetch('/api/projects/other/status'), null);
+    assert.equal(await apiFetch('/api/projects'), null);
+  } finally { window.history.replaceState(null, '', original); }
+});

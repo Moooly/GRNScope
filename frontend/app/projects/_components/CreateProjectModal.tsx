@@ -1279,6 +1279,7 @@ export default function CreateProjectModal({
                 ? `${confidenceBootstrapRuns || "—"} confidence runs`
                 : "Automatic confidence"}
               {groundTruthFileName ? " · Benchmark included" : ""}
+              <span className="mt-1 block">Deleted after 30 days · <a className="text-brand underline underline-offset-2" target="_blank" rel="noreferrer" href="/privacy">Data privacy</a></span>
             </p>
           ) : null}
 

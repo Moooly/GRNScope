@@ -230,3 +230,19 @@ reused on later runs. The three software paths must always be specified in
 - [Apache reverse proxy](https://httpd.apache.org/docs/2.4/howto/reverse_proxy.html)
 - [Conda environments at explicit paths](https://docs.conda.io/projects/conda/en/stable/user-guide/tasks/manage-environments.html)
 - [Official Miniforge installation instructions](https://github.com/conda-forge/miniforge#install)
+
+## Project retention and optional email
+
+The API lifespan task checks for expired projects at startup and hourly.
+New submissions receive a deadline 30 days after creation. Older projects
+without a deadline and the demo are excluded. Active jobs defer cleanup.
+Keep FastAPI lifespan enabled and check the hosting backup policy separately.
+
+The optional completion email control appears when the API has
+`GRNSCOPE_SMTP_HOST` and a sender in `GRNSCOPE_SMTP_FROM` or
+`GRNSCOPE_SMTP_USERNAME`. It uses the support mail transport, including
+`GRNSCOPE_SMTP_PORT`, `GRNSCOPE_SMTP_PASSWORD`, `GRNSCOPE_SMTP_USE_TLS`
+and `GRNSCOPE_SMTP_USE_SSL`. Keep credentials in the API environment.
+The API checks pending emails every minute and makes up to three delivery
+attempts. Messages contain the project ID and outcome. Users must save
+their private link separately.

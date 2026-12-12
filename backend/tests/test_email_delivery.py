@@ -74,6 +74,7 @@ def test_contact_sends_to_local_smtp_and_preserves_reply_and_context():
         ))
     assert response.ok
     assert len(messages) == 1
+    assert CLIENT_ID not in messages[0].get_content()
     message = messages[0]
     assert message['To'] == 'support@example.invalid'
     assert message['Reply-To'] == 'reply@example.invalid'
