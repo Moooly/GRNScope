@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
-import ProjectAccessPreferences from "./_components/ProjectAccessPreferences";
 import SiteHeader from "./_components/SiteHeader";
 
 export const metadata: Metadata = {
@@ -19,7 +18,6 @@ export default function RootLayout({
       <body style={{ "--grnscope-header-height": "64px" } as React.CSSProperties}>
         <SiteHeader />
         {children}
-        <ProjectAccessPreferences />
       </body>
     </html>
   );

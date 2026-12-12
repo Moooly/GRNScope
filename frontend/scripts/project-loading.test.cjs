@@ -219,21 +219,23 @@ test('cached results are reannotated when the project species changes within the
   assert.equal(requests, 2);
 });
 
-test('project access stays with the same browser identity when its cookie lifetime changes', () => {
-  const { setAccessPreference, getAccessPreference } = require('../app/_lib/clientIdentity.ts');
-  const id = getClientId();
-  // JSDOM events must belong to the window receiving them.
-  const originalEvent = global.Event;
-  global.Event = window.Event;
+test('new project identities are session-only and existing browser identities retain their expiry', () => {
+  const name = 'grnscope_client_id';
+  const cookie = () => dom.cookieJar.getCookiesSync('http://localhost').find(item => item.key === name);
+  const original = cookie();
   try {
-    setAccessPreference('remember');
-    assert.equal(getAccessPreference(), 'remember');
-    assert.equal(getClientId(), id);
-    assert.equal(dom.cookieJar.getCookiesSync('http://localhost').find(cookie => cookie.key === 'grnscope_client_id').maxAge, 31536000);
-    setAccessPreference('session');
-    assert.equal(getClientId(), id);
-    assert.equal(dom.cookieJar.getCookiesSync('http://localhost').find(cookie => cookie.key === 'grnscope_client_id').isPersistent(), false);
-  } finally { global.Event = originalEvent; }
+    document.cookie = name + '=; Path=/; Max-Age=0';
+    const fresh = getClientId();
+    assert.equal(cookie().isPersistent(), false);
+    assert.equal(getClientId(), fresh);
+    const existing = 'already_saved_client_id';
+    document.cookie = name + '=' + existing + '; Path=/; Max-Age=3600';
+    assert.equal(getClientId(), existing);
+    assert.equal(cookie().maxAge, 3600);
+  } finally {
+    document.cookie = name + '=; Path=/; Max-Age=0';
+    if (original) dom.cookieJar.setCookieSync(original, 'http://localhost');
+  }
 });
 
 test('AnnData layers select the detected scale and preserve an explicit override on submission', async (t) => {

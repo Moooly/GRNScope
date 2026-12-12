@@ -1,5 +1,3 @@
-import { RememberProjectAccess } from "../../_components/ProjectAccessPreferences";
-
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DragEvent, ReactNode } from "react";
@@ -1267,8 +1265,7 @@ export default function CreateProjectModal({
           )}
         </div>
 
-        <div className="-mx-4 -mb-4 mt-3 grid shrink-0 grid-cols-[auto_1fr] items-center gap-3 border-t border-slate-200 bg-white px-4 py-4 max-sm:[&>label]:col-span-2 max-sm:[&>p]:col-span-2 sm:-mx-6 sm:-mb-6 sm:mt-5 sm:grid-cols-[1fr_auto_auto] sm:px-6 sm:[&>label]:col-span-3 lg:-mx-8 lg:-mb-8 lg:px-8">
-          <RememberProjectAccess />
+        <div className="-mx-4 -mb-4 mt-3 grid shrink-0 grid-cols-[auto_1fr] items-center gap-3 border-t border-slate-200 bg-white px-4 py-4 max-sm:[&>p]:col-span-2 sm:-mx-6 sm:-mb-6 sm:mt-5 sm:grid-cols-[1fr_auto_auto] sm:px-6 lg:-mx-8 lg:-mb-8 lg:px-8">
           {/* Say why Start is unavailable, or summarize what will run. */}
           {!isSubmitting && startHint ? (
             <p className="mr-auto text-xs font-medium text-slate-500">

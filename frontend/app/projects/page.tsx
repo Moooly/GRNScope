@@ -569,14 +569,13 @@ function ProjectsPageContent() {
         ) : historyError && visibleProjectHistory.length === 0 ? null : showEmptyLibrary ? (
           <div className="mt-6">
             <ExpressionUpload onFile={openCreate} />
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 text-sm font-semibold text-brand">
+            <div className="mt-3 flex justify-center text-sm font-semibold text-brand">
               <Link href="/projects/demo" className="inline-flex min-h-11 items-center gap-1.5 hover:underline">
                 Open demo
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M3 13 13 3M4 3h9v9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </Link>
-              <Link href="/help#inputs" className="inline-flex min-h-11 items-center hover:underline">File requirements</Link>
             </div>
           </div>
         ) : (

@@ -434,7 +434,7 @@ export default function HomePage() {
             {!visibleProjectHistory.length && !historyError && <AllProjectsLink />}
             {isProjectHistoryLoading && <span className="sr-only" role="status">Loading projects…</span>}
           </div>
-          <div className="grid gap-3 md:grid-cols-3 lg:gap-5">
+          <div className="grid gap-3 md:grid-cols-2 lg:gap-5">
             {resources.map(({ title, href, detail, icon, color, download }) => {
               const className = `${styles.resource} group relative flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_4px_rgba(16,46,67,.025)] transition duration-200 hover:border-brand/35 hover:shadow-md hover:shadow-ink/5 md:block md:px-4 lg:p-6`;
               const content = (
@@ -504,13 +504,6 @@ export default function HomePage() {
 }
 
 const resources = [
-  {
-    title: "Quick start guide",
-    href: "/help#start",
-    detail: "Prepare your data, run an analysis, and read the results.",
-    icon: <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14" />,
-    color: "bg-brand-soft text-brand",
-  },
   {
     title: "Explore algorithms",
     href: "/algorithms",

@@ -15,7 +15,6 @@ CLIENT_HEADER_NAME = "x-grnscope-client-id"
 SHARE_HEADER_NAME = "x-grnscope-share-token"
 SHARE_FILENAME = "share.json"
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
-CLIENT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
 
 def normalize_client_id(value: str | None) -> str | None:
@@ -39,11 +38,9 @@ def get_or_create_client_id(request: Request, response: Response) -> str:
     if request.cookies.get(CLIENT_COOKIE_NAME) == client_id:
         return client_id
 
-    remember = request.cookies.get("grnscope_project_access") == "remember"
     response.set_cookie(
         key=CLIENT_COOKIE_NAME,
         value=client_id,
-        max_age=CLIENT_COOKIE_MAX_AGE if remember else None,
         path="/",
         httponly=False,
         samesite="lax",
