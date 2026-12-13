@@ -7,10 +7,10 @@ function createClientId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function readCookie(name: string) {
+function readClientCookie() {
   if (typeof document === "undefined") return null;
 
-  const prefix = `${name}=`;
+  const prefix = `${CLIENT_COOKIE_NAME}=`;
   const value = document.cookie
     .split(";")
     .map((item) => item.trim())
@@ -23,29 +23,15 @@ function readCookie(name: string) {
   }
 }
 
-function writeCookie(name: string, value: string, remember: boolean) {
+function writeClientCookie(value: string) {
   if (typeof document === "undefined") return;
 
   document.cookie = [
-    `${name}=${encodeURIComponent(value)}`,
-    ...(remember ? ["Max-Age=31536000"] : []),
+    `${CLIENT_COOKIE_NAME}=${encodeURIComponent(value)}`,
     ...(document.location?.protocol === "https:" ? ["Secure"] : []),
     "Path=/",
     "SameSite=Lax",
   ].join("; ");
-}
-
-export function getAccessPreference() {
-  const choice = readCookie("grnscope_project_access");
-  return choice === "remember" || choice === "session" ? choice : null;
-}
-
-export function setAccessPreference(choice: "remember" | "session") {
-  const id = getClientId();
-  const remember = choice === "remember";
-  writeCookie("grnscope_project_access", choice, remember);
-  writeCookie(CLIENT_COOKIE_NAME, id, remember);
-  window.dispatchEvent(new Event("grnscope:access-preference"));
 }
 
 // Some browsers silently discard writes. Keep requests consistent in this
@@ -54,15 +40,15 @@ let volatileClientId: string | null = null;
 
 export function getClientId() {
   if (typeof document === "undefined") return createClientId();
-  const existing = readCookie(CLIENT_COOKIE_NAME);
+  const existing = readClientCookie();
   if (existing && CLIENT_ID_PATTERN.test(existing)) {
     volatileClientId = null;
     return existing;
   }
 
   const next = volatileClientId ?? createClientId();
-  writeCookie(CLIENT_COOKIE_NAME, next, getAccessPreference() === "remember");
-  volatileClientId = readCookie(CLIENT_COOKIE_NAME) === next ? null : next;
+  writeClientCookie(next);
+  volatileClientId = readClientCookie() === next ? null : next;
   return next;
 }
 

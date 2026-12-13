@@ -925,7 +925,13 @@ export default function CircosNetworkGraph({
             : "Chromosome-level regulatory flow. Select a chromosome or ribbon to inspect individual gene regulations."}
         </title>
         <desc>{referenceLabel}. Gene positions use this reference assembly; unmatched genes appear in the Unknown group.</desc>
-        <text x={CENTER_X} y="20" textAnchor="middle" fontSize="12" fill="#64748b">{referenceLabel}</text>
+        <text x={CENTER_X} y="18" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontSize="13" fontWeight="600" fill="#283e50">{referenceLabel}</text>
+        <g transform="translate(12 43)" fontFamily="Arial, Helvetica, sans-serif" fontSize="13" fill="#233b4e">
+          <text fontWeight="700">{isDetailMode ? "Selected region" : "Whole network"}</text>
+          <path d="M0 8h111" stroke="#acbbc7" />
+          <text y="27">{isDetailMode ? detailGeneIds.size : layout.genePlacements.size} genes</text>
+          <text y="45">{isDetailMode ? detailEdges.length : layout.annotatedEdges.length} edges</text>
+        </g>
         <circle
           cx={CENTER_X}
           cy={CENTER_Y}

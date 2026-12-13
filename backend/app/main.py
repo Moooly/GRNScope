@@ -16,9 +16,9 @@ from .api import (
     results,
     uploads,
 )
+from .services.project_lifecycle import lifespan
 
-
-app = FastAPI()
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 

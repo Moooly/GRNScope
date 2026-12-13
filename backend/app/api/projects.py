@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import time
 import uuid
@@ -72,6 +73,8 @@ from ..services.job_service import (
     update_job_state,
 )
 from ..services.demo_service import is_demo_project
+from ..services.email_service import notifications_enabled, normalize_email
+from ..services.project_lifecycle import RETENTION_SECONDS, notification_state, set_notification
 from ..services.result_service import read_algorithm_result, write_algorithm_result
 from ..services.visualization_context_service import read_ground_truth_edges
 from ..services.worker_queue import enqueue_algorithm_job, queue_enabled
@@ -336,12 +339,14 @@ async def create_pending_project(
         resolved_algorithm_parameters=resolved_algorithm_parameters,
     )
 
+    created_at = time.time()
     project_manifest = {
         "project_id": project_id,
         "owner_id": owner_id,
         "project_name": project_name,
         "project_description": project_description,
-        "created_at": time.time(),
+        "created_at": created_at,
+        "expires_at": created_at + RETENTION_SECONDS,
         "created_at_display": time.strftime("%Y-%m-%d %H:%M", time.localtime()),
         "preprocessing": preprocessing_config,
         "ranked_edges_per_target_limit": normalize_ranked_edges_per_target(ranked_edges_per_target),
@@ -454,6 +459,7 @@ async def create_pending_project(
         write_project_manifest(project_dir, project_manifest)
         atomic_write_json(project_dir / "metadata.json", metadata_manifest)
         atomic_write_json(project_dir / "jobs.json", [job_manifest])
+        create_share_token(project_dir)
     except Exception as exc:
         shutil.rmtree(project_dir, ignore_errors=True)
         return CreateProjectResponse(ok=False, errors=[str(exc)])
@@ -944,7 +950,33 @@ def update_confidence_recovery_rank(
 def get_share_link(project_id: str, request: Request, response: Response):
     project_dir = PROJECTS_ROOT / project_id
     require_project_owner(project_dir, get_or_create_client_id(request, response))
-    return {"token": read_share_token(project_dir)}
+    response.headers["Cache-Control"] = "private, no-store"
+    return {
+        "token": read_share_token(project_dir),
+        "notifications": notifications_enabled(),
+        "notification_state": notification_state(project_dir),
+    }
+
+
+@router.put("/api/projects/{project_id}/completion-email")
+def update_completion_email(
+    project_id: str, request: Request, response: Response, email: str = Form("")
+):
+    directory = PROJECTS_ROOT / project_id
+    require_project_owner(directory, get_or_create_client_id(request, response))
+    address = email.strip()
+    if address:
+        if not notifications_enabled():
+            raise HTTPException(503, "Completion email is unavailable.")
+        if (
+            len(address) > 254
+            or not address.isascii()
+            or not address.isprintable()
+            or not re.fullmatch(r"[^@,;\s<>]+@[^@,;\s<>]+", address)
+            or normalize_email(address) != address
+        ):
+            raise HTTPException(400, "Enter one valid email address.")
+    return {"notification_state": set_notification(directory, address)}
 
 
 @router.post("/api/projects/{project_id}/share-link")

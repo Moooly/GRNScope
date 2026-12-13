@@ -37,7 +37,7 @@ async def capture_demo_responses() -> dict:
     result_list = await results.get_project_results("demo", request(), Response())
 
     responses = {
-        "algorithm": algorithm.read_algorithm("PIDC"),
+        "algorithm": algorithm.read_algorithm("PIDC", Response()),
         "project_list": project_list,
         "project_detail": project_detail,
         "project_metadata": project_metadata,
@@ -77,8 +77,10 @@ def test_read_routes_expose_response_schemas() -> None:
     assert "/api/projects/{project_id}/upload-and-start" in paths
     assert "/api/projects/{project_id}/elastic-net" in paths
     assert "/api/projects/{project_id}/status" in paths
-    assert len(paths) == 45
-    assert sum(len(methods) for methods in paths.values()) == 49
+    assert "put" in paths["/api/projects/{project_id}/completion-email"]
+    assert {"get", "post", "delete"} == set(paths["/api/projects/{project_id}/share-link"])
+    assert len(paths) == 47
+    assert sum(len(methods) for methods in paths.values()) == 51
     expected = [
         "/api/algorithms",
         "/api/algorithms/recommended",

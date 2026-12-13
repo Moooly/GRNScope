@@ -1255,41 +1255,41 @@ function BenchmarkInsights({
         title="Precision-recall and ROC curves"
         titleAction={helpButton(() => setIsCurveHelpOpen(true), "How to read the precision-recall and ROC curves", "curve-performance-help-title")}
         description="One panel per method, in black; the other methods in grey for context; dashed = random."
-        aside={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="group" aria-label="Curve type">
-              {(["pr", "roc"] as const).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  aria-pressed={curveKind === kind}
-                  onClick={() => setCurveKind(kind)}
-                  className={`tap-target rounded-lg px-3 py-1.5 transition ${curveKind === kind ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
-                >
-                  {kind === "pr" ? "Precision–recall" : "ROC"}
-                </button>
-              ))}
-            </div>
-            <DownloadMenu
-              ariaLabel="Export precision-recall and ROC curves"
-              items={[
-                ...figureItems("curve", curveKind === "pr" ? "precision-recall-curves" : "roc-curves"),
-                {
-                  label: "Curve values",
-                  format: "CSV",
-                  description: "Both curves for every method.",
-                  onSelect: () =>
-                    downloadCsv("precision-recall-roc-curves.csv", [
-                      ["curve", "algorithm", "x", "y"],
-                      ...allRows.flatMap((row) => [
-                        ...row.pr.map((point) => ["precision-recall", row.algorithmId, point.x, point.y]),
-                        ...row.roc.map((point) => ["roc", row.algorithmId, point.x, point.y]),
-                      ]),
-                    ]),
-                },
-              ]}
-            />
+        controls={
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="group" aria-label="Curve type">
+            {(["pr", "roc"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={curveKind === kind}
+                onClick={() => setCurveKind(kind)}
+                className={`tap-target rounded-lg px-3 py-1.5 transition ${curveKind === kind ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+              >
+                {kind === "pr" ? "Precision–recall" : "ROC"}
+              </button>
+            ))}
           </div>
+        }
+        aside={
+          <DownloadMenu
+            ariaLabel="Export precision-recall and ROC curves"
+            items={[
+              ...figureItems("curve", curveKind === "pr" ? "precision-recall-curves" : "roc-curves"),
+              {
+                label: "Curve values",
+                format: "CSV",
+                description: "Both curves for every method.",
+                onSelect: () =>
+                  downloadCsv("precision-recall-roc-curves.csv", [
+                    ["curve", "algorithm", "x", "y"],
+                    ...allRows.flatMap((row) => [
+                      ...row.pr.map((point) => ["precision-recall", row.algorithmId, point.x, point.y]),
+                      ...row.roc.map((point) => ["roc", row.algorithmId, point.x, point.y]),
+                    ]),
+                  ]),
+              },
+            ]}
+          />
         }
       >
         <CurveSmallMultiples rows={figureRows} kind={curveKind} randomBaseline={benchmark.randomBaseline} svgRef={curveSvgRef} />
@@ -1300,10 +1300,10 @@ function BenchmarkInsights({
 
       <div className="grid gap-5 xl:grid-cols-2 xl:items-stretch">
           <section id="benchmark-motifs" data-reveal="Motif counts" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className={PANEL_INDEX_CLASS} aria-hidden="true">C</span>
-                <h3 className="text-lg font-extrabold text-slate-950">Motif counts relative to the reference</h3>
+                <h3 className="text-base font-extrabold text-slate-950 wrap-anywhere sm:text-lg">Motif counts relative to the reference</h3>
                 {helpButton(() => setAdditionalBenchmarkHelp("motif"), "How to read motif counts", "additional-benchmark-help-title")}
               </div>
               <DownloadMenu
@@ -1330,6 +1330,7 @@ function BenchmarkInsights({
             <div className="mt-3 min-w-0">
               <MotifHeatmap
                 svgRef={motifSvgRef}
+                reference={[benchmark.referenceMotifs.feedbackLoops, benchmark.referenceMotifs.feedForwardLoops, benchmark.referenceMotifs.mutualInteractions]}
                 rows={byAuprc.map((row) => ({
                   id: row.algorithmId,
                   ratios: (["feedbackLoops", "feedForwardLoops", "mutualInteractions"] as const).map((key) => {
@@ -1341,10 +1342,10 @@ function BenchmarkInsights({
             </div>
           </section>
           <section id="benchmark-direction" data-reveal="Direction and sign" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className={PANEL_INDEX_CLASS} aria-hidden="true">D</span>
-                <h3 className="text-lg font-extrabold text-slate-950">Direction and sign of recovered edges</h3>
+                <h3 className="text-base font-extrabold text-slate-950 wrap-anywhere sm:text-lg">Direction and sign of recovered edges</h3>
               </div>
               <DownloadMenu
                 ariaLabel="Export direction and sign"
@@ -1390,10 +1391,10 @@ function BenchmarkInsights({
           </section>
           </div>
           <section id="benchmark-paths" data-reveal="Top predictions" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className={PANEL_INDEX_CLASS} aria-hidden="true">E</span>
-                <h3 className="text-lg font-extrabold text-slate-950">How the top predictions compare with the reference</h3>
+                <h3 className="text-base font-extrabold text-slate-950 wrap-anywhere sm:text-lg">How the top predictions compare with the reference</h3>
                 {helpButton(() => setAdditionalBenchmarkHelp("path"), "How to read top-prediction paths", "additional-benchmark-help-title")}
               </div>
               <DownloadMenu

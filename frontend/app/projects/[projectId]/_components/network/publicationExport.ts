@@ -115,6 +115,7 @@ export async function buildPublicationFigure(source: Core, context: NetworkFigur
     add("desc", {}, descriptions.join("\n"));
     add("rect", { width: WIDTH, height, fill: T.ground });
     text(32, 34, "Regulatory network", 24);
+    text(WIDTH - 32, 33, `${source.nodes().length} genes  ·  ${shownEdges.length} edges  ·  ${methodCount} methods`).setAttribute("text-anchor", "end");
     const drawing = document.importNode(parsed.documentElement, true);
     drawing.setAttribute("x", "0"); drawing.setAttribute("y", "48");
     drawing.setAttribute("width", String(WIDTH)); drawing.setAttribute("height", String(GRAPH_HEIGHT));

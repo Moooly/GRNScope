@@ -51,7 +51,7 @@ export default function ProjectsToolbar({
 
   return (
     <div className="mt-6 flex flex-wrap items-center gap-3">
-      <div className="relative min-w-0 flex-1 sm:max-w-sm">
+      <div className="relative min-w-0 flex-1 max-md:basis-full md:max-w-sm">
         <svg
           viewBox="0 0 20 20"
           className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -67,7 +67,7 @@ export default function ProjectsToolbar({
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder="Search projects"
           aria-label="Search projects by name"
-          className="h-10 w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
+          className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
         />
         {searchQuery ? (
           <button
@@ -83,14 +83,14 @@ export default function ProjectsToolbar({
         ) : null}
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex w-full items-center justify-between gap-2 md:w-auto">
         <FilterDropdown
           ariaLabel="Filter projects by status"
-          menuWidthClass="w-52"
+          menuWidthClass="w-52 max-md:left-0 max-md:right-auto"
           highlighted={isStatusFiltered}
           trigger={
             <>
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 20 20" className="h-4 w-4 max-[400px]:hidden" fill="none" aria-hidden="true">
                 <path
                   d="M4 5.5h12l-4.6 5.2v3.6l-2.8 1.4v-5L4 5.5Z"
                   stroke="currentColor"
@@ -99,7 +99,7 @@ export default function ProjectsToolbar({
                 />
               </svg>
               <span className="hidden sm:inline">Status:</span>{" "}
-              {isStatusFiltered ? activeStatus : "All"}
+              <span className="truncate">{isStatusFiltered ? activeStatus : "All"}</span>
             </>
           }
           items={statusItems}
@@ -112,10 +112,10 @@ export default function ProjectsToolbar({
           menuWidthClass="w-44"
           trigger={
             <>
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 20 20" className="h-4 w-4 max-[400px]:hidden" fill="none" aria-hidden="true">
                 <path d="M5 6h10M6.5 10h7M8.5 14h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
               </svg>
-              <span className="hidden sm:inline">Sort:</span> {SORT_LABELS[sortKey]}
+              <span className="hidden sm:inline">Sort:</span> <span className="truncate">{SORT_LABELS[sortKey]}</span>
             </>
           }
           items={SORT_ORDER.map((key) => ({ key, label: SORT_LABELS[key] }))}
@@ -172,14 +172,14 @@ function FilterDropdown({
   const showAccent = isOpen || highlighted;
 
   return (
-    <div ref={ref} className="relative shrink-0">
+    <div ref={ref} className="relative min-w-0">
       <button
         type="button"
         onClick={() => setIsOpen((current) => !current)}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={ariaLabel}
-        className={`inline-flex h-10 items-center gap-2 rounded-full border bg-white px-4 text-sm font-semibold transition ${
+        className={`inline-flex h-11 max-w-full items-center gap-1.5 rounded-xl border bg-white px-2.5 sm:gap-2 sm:px-4 text-sm font-semibold transition ${
           showAccent
             ? "border-brand/40 text-brand"
             : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"

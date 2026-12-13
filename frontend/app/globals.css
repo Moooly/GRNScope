@@ -11,13 +11,13 @@
  *   Text on white: slate-500 or darker.
  */
 @theme static {
-  --color-brand: #1b75a6;
-  --color-brand-strong: #155f87;
-  --color-brand-soft: #eef6fb;
-  --color-brand-tint: #f2f9fc;
-  --color-brand-line: #cfe5ee;
-  --color-canvas: #f7fbff;
-  --color-ink: #213f54;
+  --color-brand: #096d96;
+  --color-brand-strong: #075578;
+  --color-brand-soft: #e5f4fa;
+  --color-brand-tint: #f1f9fc;
+  --color-brand-line: #c5e3ed;
+  --color-canvas: #f7fafc;
+  --color-ink: #102e43;
   --text-dense: 0.8125rem;
   --text-dense--line-height: 1.25rem;
 }
@@ -39,6 +39,9 @@ body {
   -webkit-font-smoothing: antialiased;
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
 
 * {
@@ -60,6 +63,49 @@ body {
   }
   :is(button, [role="button"], select):is(:disabled, [aria-disabled="true"]) {
     cursor: not-allowed;
+  }
+}
+
+body > main { flex: 1 0 auto; }
+body > header, body > footer { flex: none; }
+
+@layer components {
+  .site-width {
+    width: 100%;
+    max-width: 1180px;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 4vw, 2.5rem);
+  }
+  .grn-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    min-height: 2.875rem;
+    padding: .625rem clamp(.75rem, 1.6vw, 1.375rem);
+    border: 1px solid transparent;
+    border-radius: .675rem;
+    font-weight: 650;
+    font-size: .9375rem;
+    line-height: 1.375rem;
+    transition: color 160ms, border-color 160ms, background-color 160ms, box-shadow 160ms;
+  }
+  .grn-action-primary {
+    color: white;
+    background: var(--color-brand);
+    box-shadow: 0 2px 4px #0755781a, inset 0 1px #ffffff24;
+  }
+  .grn-action-primary:hover { background: var(--color-brand-strong); }
+  .grn-action-secondary {
+    color: var(--color-ink);
+    background: white;
+    border-color: #c8d9e2;
+    box-shadow: 0 2px 4px #102e4308;
+  }
+  .grn-action-secondary:hover { color: var(--color-brand); border-color: var(--color-brand); }
+  .grn-action:active { box-shadow: inset 0 2px 5px #102e4326; }
+  @media (max-width: 30rem) {
+    .grn-action { font-size: .875rem; gap: .375rem; padding-inline: .625rem; }
   }
 }
 
@@ -293,12 +339,12 @@ label:has(> input[type="file"]:focus-visible) {
 .network-settings-menu button:not(:disabled):not(.network-settings-primary-action):hover,
 .network-settings-menu label:hover {
   border-color: rgb(27 117 166 / 0.28);
-  background-color: #f2f9fc;
+  background-color: #f1f9fc;
 }
 
 .network-settings-menu .network-settings-primary-action:not(:disabled):hover {
-  border-color: #155f87;
-  background-color: #155f87;
+  border-color: #075578;
+  background-color: #075578;
   color: #ffffff;
 }
 
@@ -329,4 +375,18 @@ label:has(> input[type="file"]:focus-visible) {
 .agreement-detail { animation: agreementDetailIn 100ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .agreement-detail { animation: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse, .animate-bounce { animation: none; }
+  :is(button, a, input, select, textarea, [role="dialog"]), :is(button, a) * {
+    transition-duration: 0s;
+  }
+}
+
+/* Keep iOS from zooming the page when a text field receives focus. */
+@media (max-width: 48rem) and (pointer: coarse) {
+  input:is([type="text"], [type="email"], [type="search"], :not([type])), textarea {
+    font-size: 1rem;
+  }
 }

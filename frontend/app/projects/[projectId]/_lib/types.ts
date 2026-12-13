@@ -38,6 +38,7 @@ export type ProjectManifest = {
   };
   latest_job_id?: string | null;
   created_at?: string | null;
+  expires_at?: number;
   created_at_display?: string | null;
   upload_status?: string | null;
   dataset_validation_status?: string | null;

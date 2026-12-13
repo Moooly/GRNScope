@@ -53,7 +53,7 @@
       {
         "id": "demo",
         "name": "Demo Project",
-        "description": "Completed 19-gene, 2,000-cell analysis with 13 inference methods, genuine bootstrap runs, Slingshot trajectories, and the uploaded reference network.",
+        "description": "BEELINE example with 2,000 simulated cells, 19 model variables, 13 inference methods and two Slingshot lineages.",
         "createdAt": "Demo",
         "datasetCount": 1,
         "jobCount": 1,
@@ -256,7 +256,7 @@
     "project": {
       "project_id": "demo",
       "project_name": "Demo Project",
-      "project_description": "Completed 19-gene, 2,000-cell analysis with 13 inference methods, genuine bootstrap runs, Slingshot trajectories, and the uploaded reference network.",
+      "project_description": "BEELINE example with 2,000 simulated cells, 19 model variables, 13 inference methods and two Slingshot lineages.",
       "created_at": "demo",
       "created_at_display": "Demo",
       "selected_algorithms": [
@@ -476,7 +476,7 @@
     "metadata": {
       "project_id": "demo",
       "project_name": "Demo Project",
-      "project_description": "Completed 19-gene, 2,000-cell analysis with 13 inference methods, genuine bootstrap runs, Slingshot trajectories, and the uploaded reference network.",
+      "project_description": "BEELINE example with 2,000 simulated cells, 19 model variables, 13 inference methods and two Slingshot lineages.",
       "expression_filename": "ExpressionData.csv",
       "pseudotime_filename": "PseudoTime.csv",
       "gene_count": 19,

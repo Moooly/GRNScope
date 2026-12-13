@@ -42,7 +42,7 @@ const SORT_LABELS: Record<SortKey, string> = {
 };
 
 const GRID_TEMPLATE =
-  "md:grid-cols-[minmax(0,1fr)_8.5rem_7rem_6rem_6.5rem_1.5rem]";
+  "min-[900px]:grid-cols-[minmax(0,1fr)_8.5rem_7rem_6rem_6.5rem_1.5rem]";
 
 const ALGORITHM_DISPLAY_NAMES: Record<string, string> = {
   CELLORACLE: "CellOracle",
@@ -154,10 +154,10 @@ export default function AlgorithmsPage() {
   };
 
   return (
-    <main className="min-h-screen bg-canvas text-slate-900">
-      <section className="mx-auto max-w-[1180px] px-6 pb-16 pt-8 lg:px-10 lg:pb-20 lg:pt-10">
+    <main className="bg-canvas text-slate-900">
+      <section className="site-width pb-14 pt-7 sm:pt-10 lg:pb-20">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+          <h1 className="text-[1.65rem] font-bold tracking-tight text-ink sm:text-4xl">
             Explore algorithms
           </h1>
         </div>
@@ -187,7 +187,7 @@ export default function AlgorithmsPage() {
         {!loadFailed ? (
           <>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <div className="relative min-w-0 w-full flex-1 sm:max-w-sm">
+              <div className="relative min-w-0 w-full flex-1 max-md:basis-full md:max-w-sm">
                 <svg
                   viewBox="0 0 20 20"
                   className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -203,7 +203,7 @@ export default function AlgorithmsPage() {
                   onChange={(event) => setSearchQuery(event.target.value)}
                   placeholder="Search algorithms"
                   aria-label="Search algorithms by name or methodology"
-                  className="h-10 w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-9 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
                 />
                 {searchQuery ? (
                   <button
@@ -219,7 +219,7 @@ export default function AlgorithmsPage() {
                 ) : null}
               </div>
 
-              <div className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+              <div className="ml-auto flex w-full min-w-0 items-center gap-2 md:w-auto">
                 <FilterMenu
                   pseudotime={pseudotimeFilter}
                   direction={directionFilter}
@@ -267,7 +267,7 @@ export default function AlgorithmsPage() {
                   type="button"
                   aria-pressed={chip.active}
                   onClick={chip.onClick}
-                  className={`tap-target rounded-full border px-3 py-1 max-sm:py-2 text-xs font-semibold transition ${
+                  className={`rounded-full border px-3 py-1.5 max-sm:min-h-10 max-sm:px-2.5 text-xs font-semibold transition ${
                     chip.active
                       ? "border-brand/35 bg-brand-soft text-brand"
                       : "border-slate-200 bg-white text-slate-600 hover:border-brand/30 hover:text-brand"
@@ -277,14 +277,14 @@ export default function AlgorithmsPage() {
                 </button>
               ))}
               {!isLoading ? (
-                <span className="ml-auto text-xs font-medium tabular-nums text-slate-500">
+                <span role="status" className="ml-auto text-xs font-medium tabular-nums text-slate-500">
                   {visibleAlgorithms.length} of {algorithms.length} methods
                 </span>
               ) : null}
             </div>
 
-            <div className="mt-4 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_10px_35px_rgba(15,23,42,0.035)]">
-              <div className={`grn-table-header-grid hidden gap-x-4 border-b border-slate-200 px-5 py-2.5 md:grid ${GRID_TEMPLATE}`}>
+            <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-ink/5">
+              <div className={`grn-table-header-grid hidden gap-x-4 border-b border-slate-200 px-5 py-2.5 min-[900px]:grid ${GRID_TEMPLATE}`}>
                 <span>Algorithm</span>
                 <span className="text-center">Pseudotime</span>
                 <span className="text-center">Direction</span>
@@ -352,14 +352,15 @@ function SortDropdown({
   }, [isOpen]);
 
   return (
-    <div ref={ref} className="relative ml-auto max-w-full shrink-0">
+    <div ref={ref} className="relative ml-auto min-w-0">
       <button
         type="button"
         onClick={() => setIsOpen((current) => !current)}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Sort algorithms"
-        className={`inline-flex h-10 max-sm:h-11 items-center gap-2 max-sm:gap-1.5 rounded-full border bg-white px-4 max-sm:px-3 text-sm font-semibold transition ${
+        title={SORT_LABELS[value]}
+        className={`inline-flex h-11 max-w-full items-center gap-2 max-sm:gap-1.5 rounded-xl border bg-white px-4 max-sm:px-3 text-sm font-semibold transition ${
           isOpen
             ? "border-brand/40 text-brand"
             : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
@@ -368,7 +369,8 @@ function SortDropdown({
         <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
           <path d="M5 6h10M6.5 10h7M8.5 14h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
-        <span className="hidden sm:inline">Sort:</span> {SORT_LABELS[value]}
+        <span className="min-[480px]:hidden">Sort</span>
+        <span className="hidden truncate min-[480px]:inline">{SORT_LABELS[value]}</span>
         <svg
           viewBox="0 0 16 16"
           className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`}
@@ -463,7 +465,7 @@ function FilterMenu({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Filter algorithms"
-        className={`inline-flex h-10 max-sm:h-11 items-center gap-2 max-sm:gap-1.5 rounded-full border bg-white px-4 max-sm:px-3 text-sm font-semibold transition ${
+        className={`inline-flex h-11 max-w-full items-center gap-2 max-sm:gap-1.5 rounded-xl border bg-white px-4 max-sm:px-3 text-sm font-semibold transition ${
           showAccent
             ? "border-brand/40 text-brand"
             : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
@@ -496,7 +498,7 @@ function FilterMenu({
       {isOpen ? (
         <div
           role="menu"
-          className="absolute left-0 top-full z-40 mt-1.5 w-[19rem] max-w-[calc(100vw-2.5rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/15 sm:left-auto sm:right-0"
+          className="absolute left-0 top-full z-40 mt-1.5 w-[19rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/15 md:left-auto md:right-0"
         >
           <div className="space-y-4">
             <FacetGroup
@@ -564,7 +566,7 @@ function FacetGroup({
               type="button"
               onClick={() => onChange(option.value)}
               aria-pressed={isActive}
-              className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+              className={`flex-1 rounded-lg px-1 py-2.5 text-xs font-semibold transition ${
                 isActive
                   ? "bg-white text-brand shadow-sm"
                   : "text-slate-500 hover:text-slate-700"
@@ -587,10 +589,10 @@ function AlgorithmRow({ algorithm }: { algorithm: AlgorithmEntry }) {
     <Link
       href={`/algorithms/${encodeURIComponent(algorithm.id)}`}
       aria-label={`View ${displayName} algorithm details`}
-      className={`group grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-x-4 border-b border-slate-200 px-4 py-4 text-left transition last:border-b-0 hover:bg-brand-tint md:px-5 ${GRID_TEMPLATE}`}
+      className={`group grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-x-4 border-b border-slate-200 px-4 py-4 text-left transition last:border-b-0 hover:bg-brand-tint min-[900px]:px-5 ${GRID_TEMPLATE}`}
     >
       <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h3 className="truncate text-base font-bold leading-6 tracking-tight text-slate-950 transition group-hover:text-brand-strong">
             {displayName}
           </h3>
@@ -600,11 +602,11 @@ function AlgorithmRow({ algorithm }: { algorithm: AlgorithmEntry }) {
             </span>
           ) : null}
         </div>
-        <p className="mt-1 truncate text-dense leading-5 text-slate-600" title={algorithm.tagline}>
+        <p className="mt-1 text-dense leading-5 text-slate-600" title={algorithm.tagline}>
           {algorithm.category}
         </p>
       </div>
-      <dl className="col-span-2 mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-4 md:contents">
+      <dl className="col-span-2 mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-4 min-[900px]:contents">
         <AlgorithmProperty
           label="Pseudotime"
           value={algorithm.requiresPseudotime ? "Required" : "Not required"}
@@ -629,7 +631,7 @@ function AlgorithmRow({ algorithm }: { algorithm: AlgorithmEntry }) {
       </dl>
       <svg
         viewBox="0 0 20 20"
-        className="col-start-2 row-start-1 h-5 w-5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand md:col-start-6"
+        className="col-start-2 row-start-1 h-5 w-5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-brand min-[900px]:col-start-6"
         fill="none"
         aria-hidden="true"
       >
@@ -664,11 +666,11 @@ function AlgorithmProperty({
   title?: string;
 }) {
   return (
-    <div className="min-w-0 md:block">
-      <dt className="mb-1.5 truncate text-xs font-bold uppercase tracking-widest text-slate-500 md:sr-only">
+    <div className="min-w-0 min-[900px]:block">
+      <dt className="mb-1.5 truncate text-xs font-bold uppercase tracking-widest text-slate-500 min-[900px]:sr-only">
         {label}
       </dt>
-      <dd className="md:text-center">
+      <dd className="min-[900px]:text-center">
         <span
           title={title}
           className={`inline-flex max-w-full items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold sm:text-xs ${
@@ -709,18 +711,18 @@ function SignedGlyph() {
 
 function AlgorithmRowLoading() {
   return (
-    <div className={`grid min-h-[5.25rem] animate-pulse grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-4 border-b border-slate-200 px-4 py-4 last:border-b-0 md:px-5 ${GRID_TEMPLATE}`}>
+    <div className={`grid min-h-[5.25rem] animate-pulse grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-4 border-b border-slate-200 px-4 py-4 last:border-b-0 min-[900px]:px-5 ${GRID_TEMPLATE}`}>
       <div className="min-w-0">
         <div className="h-4 w-28 rounded-full bg-slate-200" />
         <div className="mt-2 h-3 w-36 rounded-full bg-slate-100" />
       </div>
-      <div className="col-span-2 grid grid-cols-2 gap-2 sm:grid-cols-4 md:contents">
+      <div className="col-span-2 grid grid-cols-2 gap-2 sm:grid-cols-4 min-[900px]:contents">
         <div className="h-6 w-20 rounded-lg bg-slate-100" />
         <div className="h-6 w-16 rounded-lg bg-slate-100" />
         <div className="h-6 w-14 rounded-lg bg-slate-100" />
         <div className="h-6 w-16 rounded-lg bg-slate-100" />
       </div>
-      <div className="hidden h-5 w-5 rounded-full bg-slate-100 md:block" />
+      <div className="hidden h-5 w-5 rounded-full bg-slate-100 min-[900px]:block" />
     </div>
   );
 }

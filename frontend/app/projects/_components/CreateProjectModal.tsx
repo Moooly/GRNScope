@@ -1,11 +1,10 @@
-import { RememberProjectAccess } from "../../_components/ProjectAccessPreferences";
-
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DragEvent, ReactNode } from "react";
 import type { ProjectAlgorithm } from "../page";
 import AlgorithmStep from "./AlgorithmStep";
-import FileNameDisplay, { formatFileNameForDisplay } from "./FileNameDisplay";
+import ExpressionUpload from "./ExpressionUpload";
+import { formatFileNameForDisplay } from "../_lib/formatFileName";
 import { modalDialog } from "../../_lib/modalDialog";
 import { MODAL_EXIT_MS } from "../../_lib/motion";
 import { useEscapeKey } from "../../_lib/useEscapeKey";
@@ -268,7 +267,6 @@ interface CreateProjectModalProps {
   setIncludeSignificantTFs: (value: boolean) => void;
   onExpressionMatrixLayerChange: (value: string) => void;
   setExpressionFile: (file: File | null) => void;
-  setExpressionFileName: (value: string) => void;
   setPseudotimeFile: (file: File | null) => void;
   setPseudotimeFileName: (value: string) => void;
   setGroundTruthFile: (file: File | null) => void;
@@ -364,7 +362,6 @@ export default function CreateProjectModal({
   setIncludeSignificantTFs,
   onExpressionMatrixLayerChange,
   setExpressionFile,
-  setExpressionFileName,
   setPseudotimeFile,
   setPseudotimeFileName,
   setGroundTruthFile,
@@ -418,22 +415,10 @@ export default function CreateProjectModal({
 
   const selectExpressionFile = (file: File | null) => {
     if (!file && expressionFileName) {
-      const previousBaseName = expressionFileName.replace(/\.csv$/i, "").trim();
-      if (projectName.trim() === previousBaseName) {
-        setProjectName("");
-      }
       setIsCustomizeOpen(false);
       setOpenAdvancedSection(null);
     }
     setExpressionFile(file);
-    setExpressionFileName(file?.name ?? "");
-  };
-
-  const handleExpressionDrop = (event: DragEvent<HTMLLabelElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const file = event.dataTransfer.files?.[0] ?? null;
-    selectExpressionFile(file);
   };
 
   const selectPseudotimeFile = (file: File | null) => {
@@ -642,7 +627,7 @@ export default function CreateProjectModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/45 px-4 py-10 sm:px-6 lg:py-14 ${
+      className={`fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/45 p-2 sm:px-6 sm:py-8 ${
         isModalClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       onClick={cellOracleHelpTopic || hasExpressionFile ? undefined : handleOutsideClose}
@@ -653,13 +638,13 @@ export default function CreateProjectModal({
         role="dialog"
         aria-modal="true"
         aria-label="New project"
-        className={`relative flex max-h-[calc(100vh-5rem)] w-full max-w-[48rem] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 transition-[height] duration-300 ease-out lg:p-8 ${
+        className={`relative flex min-h-[20rem] max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-4rem)] w-full max-w-[48rem] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl shadow-slate-900/20 sm:p-6 lg:p-8 ${
           isModalClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-6">
-          <h2 className="text-2xl font-bold tracking-tight text-slate-950">
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
             New project
           </h2>
           <div className="-mr-2 -mt-1 flex shrink-0 items-center gap-1">
@@ -695,18 +680,18 @@ export default function CreateProjectModal({
           </div>
         </div>
 
-        <div className="-mx-6 mt-5 min-h-0 flex-1 scroll-pb-6 space-y-5 overflow-y-auto px-6 pb-2 lg:-mx-8 lg:px-8">
+        <div className="-mx-4 mt-3 min-h-24 flex-auto scroll-pb-6 space-y-5 overflow-y-auto overscroll-contain px-4 pb-2 sm:-mx-6 sm:mt-5 sm:px-6 lg:-mx-8 lg:px-8">
           <div>
             {expressionFileName ? (
               <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/60">
-                <div className="relative min-h-28 px-5 py-4">
+                <div className="relative min-h-28 px-4 py-4 sm:px-5">
                   <div className="min-w-0">
-                    <p className="pr-36 text-xs font-semibold uppercase tracking-widest text-brand">
-                      Expression matrix
+                    <p className="sm:pr-36 text-xs font-semibold uppercase tracking-widest text-brand">
+                      {isSampleData ? "Simulated sample · BEELINE" : "Expression matrix"}
                       {expressionMatrixFormat === "h5ad" ? " · AnnData" : ""}
                     </p>
                     <p
-                      className="mt-1 truncate pr-36 text-sm font-semibold text-slate-800"
+                      className="mt-1 truncate sm:pr-36 text-sm font-semibold text-slate-800"
                       title={expressionFileName}
                     >
                       {formatFileNameForDisplay(expressionFileName, 42)}
@@ -719,7 +704,7 @@ export default function CreateProjectModal({
                           <span className="font-semibold text-slate-600">
                             {expressionMatrixDimensions}
                           </span>
-                          <SummaryDivider />
+                          <span className="hidden sm:contents"><SummaryDivider /></span>
                         </>
                       ) : null}
                       <span className="relative inline-flex">
@@ -808,7 +793,7 @@ export default function CreateProjectModal({
                       </p>
                     ) : null}
                   </div>
-                  <div className="absolute right-5 top-4 flex items-center gap-3">
+                  <div className="flex items-center gap-4 max-sm:mt-3 max-sm:border-t max-sm:border-slate-200 max-sm:pt-3 sm:absolute sm:right-5 sm:top-4">
                     <label className="relative cursor-pointer rounded-lg text-sm font-semibold text-brand transition hover:text-brand-strong">
                       Replace
                       <input
@@ -918,53 +903,7 @@ export default function CreateProjectModal({
                 ) : null}
               </div>
             ) : (
-              <label
-                className="relative flex min-h-40 min-w-0 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-brand/30 bg-canvas px-6 py-6 text-center transition hover:border-brand/50 hover:bg-brand-tint"
-                onDragEnter={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
-                onDrop={handleExpressionDrop}
-              >
-                <input
-                  type="file"
-                  accept=".csv,.h5ad,text/csv,application/x-h5ad"
-                  aria-label="Expression matrix file, CSV or H5AD"
-                  className="sr-only"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0] ?? null;
-                    selectExpressionFile(file);
-                  }}
-                />
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand">
-                  <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
-                    <path
-                      d="M12 15V4m0 0 4 4m-4-4-4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-                <div>
-                  <FileNameDisplay
-                    fileName=""
-                    placeholder="Drop expression matrix CSV or H5AD here"
-                  />
-                  <span className="mt-1.5 block text-xs text-slate-500">
-                    or click to browse
-                    <SummaryDivider />
-                    <span className="text-slate-500">
-                      Rows = genes; columns = cells
-                    </span>
-                  </span>
-                </div>
-              </label>
+              <ExpressionUpload compact onFile={selectExpressionFile} />
             )}
             {!expressionFileName ? (
               <p className="mt-3 text-center text-sm text-slate-500">
@@ -1326,8 +1265,7 @@ export default function CreateProjectModal({
           )}
         </div>
 
-        <div className="-mx-6 -mb-6 mt-5 flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-100 bg-white px-6 py-4 sm:rounded-b-2xl lg:-mx-8 lg:-mb-8 lg:px-8">
-          <RememberProjectAccess />
+        <div className="-mx-4 -mb-4 mt-3 grid shrink-0 grid-cols-[auto_1fr] items-center gap-3 border-t border-slate-200 bg-white px-4 py-4 max-sm:[&>p]:col-span-2 sm:-mx-6 sm:-mb-6 sm:mt-5 sm:grid-cols-[1fr_auto_auto] sm:px-6 lg:-mx-8 lg:-mb-8 lg:px-8">
           {/* Say why Start is unavailable, or summarize what will run. */}
           {!isSubmitting && startHint ? (
             <p className="mr-auto text-xs font-medium text-slate-500">
@@ -1341,13 +1279,14 @@ export default function CreateProjectModal({
                 ? `${confidenceBootstrapRuns || "—"} confidence runs`
                 : "Automatic confidence"}
               {groundTruthFileName ? " · Benchmark included" : ""}
+              <span className="mt-1 block">Deleted after 30 days · <a className="text-brand underline underline-offset-2" target="_blank" rel="noreferrer" href="/privacy">Data privacy</a></span>
             </p>
           ) : null}
 
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
+            className="grn-action grn-action-secondary sm:col-start-2"
           >
             Cancel
           </button>
@@ -1356,7 +1295,7 @@ export default function CreateProjectModal({
             type="button"
             onClick={onStartAnalysis}
             disabled={startDisabled}
-            className="cursor-pointer rounded-full bg-brand px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
+            className="grn-action grn-action-primary disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? "Uploading dataset..." : "Start analysis"}
           </button>

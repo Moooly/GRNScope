@@ -1,5 +1,7 @@
 /* Only the interactive workspace supplies hover emphasis. Standalone exports
    use the series' own colours and opacity. */
+.grn-results .grn-chart-highlight { opacity: 0; pointer-events: none; }
+.grn-results g:is(:hover, :focus-visible) > .grn-chart-highlight { opacity: 1; }
 .grn-results [data-chart-series="curve"][data-muted] { opacity: .35; }
 .grn-results [data-chart-series="legend"][data-muted] { opacity: .4; }
 .grn-results [data-chart-series="bar"][data-muted] { opacity: .3; }

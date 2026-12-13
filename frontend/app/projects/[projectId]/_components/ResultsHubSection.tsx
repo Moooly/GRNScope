@@ -1,8 +1,7 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { RESULTS_VIEW_LABELS, type ResultsHubView } from "./ResultsHubViewSelector";
-import { useScrollReveal } from "./scrollReveal";
 import "./resultsMotion.css";
 
 type ResultsHubSectionProps = {
@@ -14,11 +13,8 @@ export default function ResultsHubSection({
   view,
   children,
 }: ResultsHubSectionProps) {
-  const results = useRef<HTMLDivElement>(null);
-  useScrollReveal(results);
   return (
     <div
-      ref={results}
       id="results-view"
       role="tabpanel"
       aria-labelledby={`results-tab-${view}`}

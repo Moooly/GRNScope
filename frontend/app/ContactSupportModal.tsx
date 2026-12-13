@@ -148,7 +148,7 @@ export default function ContactSupportModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 px-6 py-10 ${
+      className={`fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 p-2 sm:px-6 sm:py-8 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       onClick={requestClose}
@@ -158,7 +158,7 @@ export default function ContactSupportModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`max-h-[calc(100dvh-5rem)] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
+        className={`max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-4 sm:max-h-[calc(100dvh-4rem)] sm:p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
           isClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
         onClick={(event) => event.stopPropagation()}
@@ -168,13 +168,23 @@ export default function ContactSupportModal({
             <p className="text-xs font-bold uppercase tracking-widest text-brand">
               Contact
             </p>
-            <h2 id={titleId} className="mt-2 text-2xl font-bold tracking-tight text-slate-950">
-              Tell us what happened
+            <h2 id={titleId} className="mt-2 text-xl font-bold tracking-tight text-ink sm:text-2xl">
+              How can we help?
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
               Describe the question or error you encountered. The current page will be included automatically.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={requestClose}
+            aria-label="Close contact form"
+            className="-mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-ink"
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="m3 3 10 10M3 13 13 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
 
         {status === "sent" ? (
@@ -194,7 +204,7 @@ export default function ContactSupportModal({
                 maxLength={120}
                 autoCapitalize="none"
                 spellCheck={false}
-                className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 font-mono text-sm font-semibold text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-500 focus:border-brand focus:ring-4 focus:ring-sky-100"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 font-mono text-sm font-semibold text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-500 focus:border-brand focus:ring-4 focus:ring-sky-100"
                 placeholder="Project ID"
               />
             </label>
@@ -208,7 +218,7 @@ export default function ContactSupportModal({
                 onChange={(event) => setQuestion(event.target.value)}
                 rows={6}
                 maxLength={4000}
-                className="mt-2 w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand focus:bg-white focus:ring-4 focus:ring-sky-100"
+                className="mt-2 w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand focus:bg-white focus:ring-4 focus:ring-sky-100"
                 placeholder="Describe the problem, what you expected, or what you need help with."
               />
             </label>
@@ -221,7 +231,7 @@ export default function ContactSupportModal({
                 value={replyToEmail}
                 onChange={(event) => setReplyToEmail(event.target.value)}
                 type="email"
-                className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand focus:ring-4 focus:ring-sky-100"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand focus:ring-4 focus:ring-sky-100"
                 placeholder="name@example.com"
               />
             </label>
@@ -236,14 +246,14 @@ export default function ContactSupportModal({
               <button
                 type="button"
                 onClick={requestClose}
-                className="rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                className="grn-action grn-action-secondary"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={status === "sending"}
-                className="rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-sky-900/15 transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
+                className="grn-action grn-action-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {status === "sending" ? "Sending..." : "Send message"}
               </button>

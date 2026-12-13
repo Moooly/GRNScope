@@ -5,12 +5,14 @@ import { playTrajectory } from "./trajectoryMotion";
 import { memo, useCallback, useEffectEvent, useId, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useFileDownloads } from "./OutputExportContext";
+import { quartiles } from "../_lib/figureStatistics";
 import DownloadMenu from "./DownloadMenu";
 import ViewJumpBar from "./ViewJumpBar";
-import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
+import { HELP_TRIGGER_CLASS } from "./figureTheme";
 import {
   FormulaBox as TrajectoryFormula,
   HelpDialog,
+  InsightPanel,
   InsightEmptyState as EmptyTrajectory,
 } from "./InsightPrimitives";
 import { useElasticNet } from "../_hooks/useElasticNet";
@@ -490,7 +492,7 @@ function CellTrajectoryChart({
   const bottom = 32;
   const width = CELL_CANVAS_WIDTH;
   const height = CELL_CANVAS_HEIGHT;
-  const totalHeight = height + 150;
+  const totalHeight = height + 185;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -711,9 +713,10 @@ function CellTrajectoryChart({
     densityCounts[bin] += 1;
   });
   const densityMax = Math.max(1, ...densityCounts);
+  const summary = quartiles(activeValues);
   const stripLeft = left + 40;
   const stripWidth = plotWidth - 80;
-  const stripTop = height + 26;
+  const stripTop = height + 52;
   const stripHeight = 46;
   const barTop = stripTop + stripHeight + 4;
   const { ticks: pseudotimeTicks, step: pseudotimeStep } = niceTicks(pseudotimeMin, pseudotimeMax, 6);
@@ -755,6 +758,7 @@ function CellTrajectoryChart({
         className={`block h-auto w-full ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
         fontFamily="Arial, Helvetica, sans-serif"
         role="img"
+        data-figure-caption={`${embedding.method} · ${lineageName} · ${activeValues.length} displayed lineage cells · ${isFittedSlingshotCurve ? "Fitted Slingshot curve" : "Pseudotime trajectory"}`}
         aria-label={`${embedding.method} cell embedding colored by ${lineageName} pseudotime (viridis, dark early to yellow late), with cell density along pseudotime below. Drag to pan; pinch or use the zoom controls to magnify.`}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
@@ -927,9 +931,25 @@ function CellTrajectoryChart({
 
         {/* Cell density along pseudotime, with the colour key as its axis. */}
         <g>
-          <text x={stripLeft - 10} y={stripTop + 14} textAnchor="end" fontSize="13" fill={FIG_MUTED}>
-            Cells
+          <line x1={left} x2={width - right} y1={height} y2={height} stroke="#c4cdd4" />
+          <text x={stripLeft} y={height + 25} fontSize="15" fontWeight="700" fill={FIG_INK}>
+            {`${lineageName} · ${activeValues.length} displayed cells`}
           </text>
+          {summary && (
+            <g>
+              <text x={stripLeft + stripWidth} y={height + 25} fontSize="14" textAnchor="end" fill={FIG_INK}>
+                {`Median pseudotime ${summary.median.toFixed(2)}   ·   Q1–Q3   ${summary.q1.toFixed(2)}–${summary.q3.toFixed(2)}`}
+              </text>
+              <line x1={stripX(summary.q1)} x2={stripX(summary.q3)} y1={stripTop - 11} y2={stripTop - 11} stroke={FIG_INK} strokeWidth="3" />
+              <circle cx={stripX(summary.median)} cy={stripTop - 11} r="5" fill={FIG_INK} stroke="#fff" strokeWidth="1.5" />
+            </g>
+          )}
+          {[0, densityMax].map(value => (
+            <g key={value} transform={`translate(${stripLeft} ${stripTop + stripHeight * (1 - value / densityMax)})`}>
+              <text x="-9" y="4" fontSize="13" fill={FIG_INK} textAnchor="end">{value}</text>
+              <path d={`M0 0h${stripWidth}`} stroke="#dfe5ea" />
+            </g>
+          ))}
           {densityCounts.map((count, index) => {
             const barWidth = stripWidth / DENSITY_BINS;
             const barHeight = (count / densityMax) * stripHeight;
@@ -940,7 +960,7 @@ function CellTrajectoryChart({
                 y={stripTop + stripHeight - barHeight}
                 width={Math.max(0.5, barWidth - 1.5)}
                 height={barHeight}
-                fill="#8e979f"
+                fill={interpolateColor((index + 0.5) / DENSITY_BINS)}
               >
                 <title>{`${count} displayed cells`}</title>
               </rect>
@@ -1345,7 +1365,7 @@ function TrajectoryInsights({
       ]),
     ]);
   const downloadChart = async (panel: PanelKey, format: "svg" | "png") => {
-    const svg = chartRefOf(panel).current?.querySelector("svg");
+    const svg = chartRefOf(panel).current?.querySelector<SVGSVGElement>("svg[data-figure-caption]");
     if (!svg) throw new Error("The current chart is not available to export.");
     if (format === "svg") {
       downloadSvg(svg, `${filenameOf(panel)}.svg`);
@@ -1429,7 +1449,7 @@ function TrajectoryInsights({
         : "Smoothed gene trends along pseudotime, sorted by when each gene peaks.",
       actions: (
           <div className="relative">
-            <div className="flex h-9 w-56 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/10">
+            <div className="flex h-11 w-full items-center lg:h-9 lg:w-56 gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/10">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
@@ -1449,7 +1469,7 @@ function TrajectoryInsights({
               />
             </div>
             {isGeneSearchOpen && geneQuery.trim() ? (
-              <div className="absolute right-0 z-20 mt-2 max-h-60 w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
+              <div className="absolute right-0 z-20 mt-2 max-h-60 w-full lg:w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
                 {matchingGenes.length ? (
                   matchingGenes.map((gene) => (
                     <button
@@ -1654,46 +1674,38 @@ function TrajectoryInsights({
         }
       />
       {panels.map((panel) => (
-        <section
+        <InsightPanel
           key={panel.key}
           id={`trajectory-${panel.key}`}
-          data-reveal={panel.title}
-          className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+          panelIndex={panel.badge}
+          title={panel.title}
+          description={panel.description}
+          controls={panel.actions}
+          titleAction={
+            <button
+              type="button"
+              onClick={() => setHelpMode(panel.key)}
+              aria-label={`How to read ${panel.title.toLowerCase()}`}
+              aria-haspopup="dialog"
+              aria-controls={`${panel.key}-trajectory-help-title`}
+              className={HELP_TRIGGER_CLASS}
+            >
+              ?
+            </button>
+          }
+          aside={
+            <DownloadMenu
+              ariaLabel={`Export ${panel.title.toLowerCase()}`}
+              items={[
+                { label: "Chart image", format: "PNG", onSelect: () => downloadChart(panel.key, "png") },
+                { label: "Vector chart", format: "SVG", onSelect: () => downloadChart(panel.key, "svg") },
+                { label: "Chart values", format: "CSV", onSelect: () => downloadData(panel.key) },
+              ]}
+            />
+          }
         >
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className={PANEL_INDEX_CLASS} aria-hidden="true">
-                  {panel.badge}
-                </span>
-                <h3 className="text-lg font-extrabold text-slate-950">{panel.title}</h3>
-                <button
-                  type="button"
-                  onClick={() => setHelpMode(panel.key)}
-                  aria-label={`How to read ${panel.title.toLowerCase()}`}
-                  aria-haspopup="dialog"
-                  aria-controls={`${panel.key}-trajectory-help-title`}
-                  className={HELP_TRIGGER_CLASS}
-                >
-                  ?
-                </button>
-              </div>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{panel.description}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-              {panel.actions}
-              <DownloadMenu
-                ariaLabel={`Export ${panel.title.toLowerCase()}`}
-                items={[
-                  { label: "Chart image", format: "PNG", onSelect: () => downloadChart(panel.key, "png") },
-                  { label: "Vector chart", format: "SVG", onSelect: () => downloadChart(panel.key, "svg") },
-                  { label: "Chart values", format: "CSV", onSelect: () => downloadData(panel.key) },
-                ]}
-              />
-            </div>
-          </div>
-          <div className="mt-5">{panel.body}</div>
-        </section>
+          {panel.body}
+        </InsightPanel>
       ))}
       {helpMode && typeof document !== "undefined" ? (
         <TrajectoryHelpModal

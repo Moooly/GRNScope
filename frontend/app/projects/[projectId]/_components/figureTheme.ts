@@ -70,7 +70,7 @@ export const FIG_CATEGORICAL: readonly string[] = [
   "#334155",
 ];
 
-export function interpolateRamp(stops: readonly Rgb[], t: number): string {
+function rampChannels(stops: readonly Rgb[], t: number): Rgb {
   const clamped = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
   const scaled = clamped * (stops.length - 1);
   const index = Math.min(stops.length - 2, Math.floor(scaled));
@@ -78,7 +78,20 @@ export function interpolateRamp(stops: readonly Rgb[], t: number): string {
   const r = Math.round(stops[index][0] + (stops[index + 1][0] - stops[index][0]) * frac);
   const g = Math.round(stops[index][1] + (stops[index + 1][1] - stops[index][1]) * frac);
   const b = Math.round(stops[index][2] + (stops[index + 1][2] - stops[index][2]) * frac);
-  return `rgb(${r},${g},${b})`;
+  return [r, g, b];
+}
+
+export function interpolateRamp(stops: readonly Rgb[], t: number): string {
+  return `rgb(${rampChannels(stops, t).join(",")})`;
+}
+
+/** Choose black or white by the relative luminance of the actual cell fill. */
+export function rampText(stops: readonly Rgb[], t: number) {
+  const [r, g, b] = rampChannels(stops, t).map(value => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
 }
 
 /** Map a signed value in [-limit, +limit] onto the ColorBrewer RdBu ramp. */

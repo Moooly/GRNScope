@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 
 export const RESULTS_VIEW_LABELS = {
   network: "Network",
@@ -102,17 +102,6 @@ export default function ResultsHubViewSelector({
     },
   ];
 
-  // On a phone the tabs scroll sideways; keep the open one in sight.
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const scroller = scrollerRef.current;
-    const tab = scroller?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!scroller || !tab || scroller.scrollWidth <= scroller.clientWidth) return;
-    const box = scroller.getBoundingClientRect();
-    const rect = tab.getBoundingClientRect();
-    scroller.scrollLeft += rect.left - box.left - (box.width - rect.width) / 2;
-  }, [view]);
-
   // Arrow keys move between tabs, as in any tab list.
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
@@ -132,8 +121,7 @@ export default function ResultsHubViewSelector({
   return (
     <div className="relative">
       <div
-        ref={scrollerRef}
-        className="grn-result-tabs flex items-center gap-x-6 max-sm:-mx-5 max-sm:overflow-x-auto max-sm:px-5 max-sm:[mask-image:linear-gradient(to_right,transparent,#000_1.25rem,#000_calc(100%-2.5rem),transparent)] max-sm:[scrollbar-width:none]"
+        className="grn-result-tabs flex flex-wrap items-center gap-x-6 max-sm:justify-center max-sm:gap-x-1 max-sm:pb-2 max-[540px]:mx-auto max-[540px]:max-w-[20rem]"
         role="tablist"
         aria-label="Result views"
         onKeyDown={handleKeyDown}
@@ -169,9 +157,9 @@ export default function ResultsHubViewSelector({
                 onFocus={() => {
                   if (item.available) onPrefetch?.(item.id);
                 }}
-                className={`relative inline-flex items-center gap-1.5 pb-3 text-sm font-bold transition max-sm:min-h-11 max-sm:pt-2 ${
+                className={`relative inline-flex items-center gap-1.5 pb-3 text-sm font-bold transition max-sm:min-h-11 max-sm:rounded-lg max-sm:px-1.5 max-sm:py-2 max-sm:text-dense max-sm:focus-visible:-outline-offset-2 ${
                   isActive
-                    ? "text-brand after:absolute after:inset-x-0 after:-bottom-px after:h-[2.5px] after:rounded-full after:bg-brand max-sm:after:bottom-0"
+                    ? "text-brand after:absolute after:inset-x-0 after:-bottom-px after:h-[2.5px] after:rounded-full after:bg-brand max-sm:bg-brand-soft max-sm:after:hidden"
                     : item.available
                       ? "text-slate-600 hover:text-slate-900"
                       : "cursor-help text-slate-500"
