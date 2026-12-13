@@ -80,6 +80,21 @@ FGF9,0.01885,0.03728,1.98033`}</pre>
         </section>)}
       </div>
     </> },
+    { id: "exploration", title: "Explore predictions", content: <>
+      <p>These views use results already in your project. Select methods and an available cluster in the results controls. Changing the display does not rerun inference.</p>
+      <div className="divide-y divide-slate-200">
+        {[
+          ["Gene explorer", "?panel=explorer", "Select a gene in Network, then open Gene explorer. Inspect its incoming and outgoing links, compare evidence by method and check expression. Choose Common regulators to paste up to 24 exact target names, or Shortest directed path to trace one route between two genes. Unresolved links are excluded from both searches."],
+          ["Network architecture", "?panel=architecture", "Find densely connected communities, rank hubs and inspect directed motifs. Choose a community to focus the matrix and table. Rankings use the full selection, including links outside that community. Large graphs use up to 5,000 edges in network rank order. Adjust the filters to change this set."],
+          ["Consensus robustness", "?view=comparison&panel=robustness", "In Comparison, select at least three directed methods other than CellOracle. Each column shows ranks after leaving one method out. An edge kept in every top list depends less on method selection. Check independent evidence before interpreting a stable prediction."],
+          ["Regulatory activity", "?view=trajectory&panel=activity", "Open Trajectory, or Network when no pseudotime is available. Select a regulator with at least two directed targets. Within each cell, expression ranks range from 0 to 1 with ties averaged. The mean target rank describes relative expression, regardless of regulatory sign. Both prediction and scoring use the same matrix, so the score provides no independent validation."],
+        ].map(([name, query, text]) => <section key={name} className="py-4">
+          <h3 className="font-bold text-ink"><Link className={link} href={"/projects/demo" + query}>{name} ↗</Link></h3>
+          <p className="mt-1">{text}</p>
+        </section>)}
+      </div>
+      <p>Use each figure’s Export menu to save the current panel as SVG or high-resolution PNG and download its table as CSV. Expression and activity plots show up to 1,200 sampled cells. Choose All cells for the full table when the figure uses a sample. Trends use all matched cells in each lineage.</p>
+    </> },
     { id: "downloads", title: "Downloads", content: <>
       <p>Choose <strong>Export project</strong> for a ZIP. Select original or prepared data, the JSON manifest with parameters and checksums, result tables and figures. Choose SVG for editable graphics or PNG for a raster image. Check the selected filters before exporting the current network.</p>
       <Definitions rows={[

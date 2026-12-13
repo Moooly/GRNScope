@@ -15,6 +15,7 @@ import DatasetPreprocessingSection, {
   type MethodGeneAdjustment,
 } from "./_components/DatasetPreprocessingSection";
 import DatasetValidationIssuesSection from "./_components/DatasetValidationIssuesSection";
+import AnalysisNavigation, { availablePanels, type PanelName } from "./_components/AnalysisNavigation";
 import ResultsHubSection from "./_components/ResultsHubSection";
 import ResultsHubViewSelector, {
   RESULTS_VIEW_LABELS,
@@ -67,6 +68,7 @@ import { clamp } from "./_lib/utils";
 const loadingView = () => <p role="status" className="p-5 text-sm text-slate-600">Loading view…</p>;
 const loadResultsInsights = () => import("./_components/ResultsInsightsSection");
 const loadPerturbation = () => import("./_components/PerturbationAnalysisSection");
+const RegulatoryInsights = dynamic(() => import("./_components/RegulatoryInsights"), { loading: loadingView });
 const ResultsInsightsSection = dynamic(loadResultsInsights, { loading: loadingView });
 const PerturbationAnalysisSection = dynamic(loadPerturbation, { loading: loadingView });
 const ResultsGuideModal = dynamic(() => import("./_components/ResultsGuideModal"), { ssr: false });
@@ -258,11 +260,13 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   useEffect(() => {
     setRequestedView(urlView);
   }, [urlView]);
-  const setResultsHubView = useCallback((view: ResultsHubView) => {
+  const setResultsHubView = useCallback((view: ResultsHubView, panel?: PanelName) => {
     startTransition(() => {
       setRequestedView(view);
     });
     const params = new URLSearchParams(window.location.search);
+    if (panel) params.set("panel", panel);
+    else params.delete("panel");
     if (view === "network") params.delete("view");
     else params.set("view", RESULTS_VIEW_LABELS[view].toLowerCase());
     const query = params.toString();
@@ -421,6 +425,10 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       ? "network"
       : requestedView;
 
+  const panels = availablePanels(resultsHubView, hasTrajectory);
+  const panel = panels.find(item => item === searchParams.get("panel")) ?? panels[0];
+  const isAnalysis = panel === "explorer" || panel === "architecture" || panel === "robustness" || panel === "activity";
+  const [explorerGene, setExplorerGene] = useState("");
   // Keep visited top-level tabs mounted (hidden when inactive) so switching
   // Network ↔ Comparison ↔ Trajectory ↔ Benchmark ↔ Perturbation is instant
   // without destroying Cytoscape, respawning its worker, or refetching state.
@@ -2214,9 +2222,9 @@ useEffect(() => {
     setIsResultsGuideOpen(true);
   }, []);
 
-  const resultsControlsElement = useMemo(() => (
+  const resultControls = useCallback((withSearch: boolean, methodsOnly = false) => (
     <div className="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
-      <label className="relative block min-w-0 max-sm:flex-1 sm:w-[185px] lg:w-[205px]">
+      {withSearch && <label className="relative block min-w-0 max-sm:flex-1 sm:w-[185px] lg:w-[205px]">
         <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-500" aria-hidden="true">
           <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none">
             <circle cx="8.5" cy="8.5" r="5.25" stroke="currentColor" strokeWidth="1.8" />
@@ -2242,9 +2250,10 @@ useEffect(() => {
             </svg>
           </button>
         ) : null}
-      </label>
+      </label>}
       <ResultsControlsSection
         compact
+        methodsOnly={methodsOnly}
         projectId={projectId}
         completedAlgorithmIds={completedAlgorithmIds}
         algorithmCatalog={algorithmCatalog}
@@ -2301,6 +2310,8 @@ useEffect(() => {
     isResultsGuideOpen,
     handleOpenResultsGuide,
   ]);
+
+  const graphControls = useMemo(() => resultControls(true), [resultControls]);
 
   const filterChipsElement = useMemo(() => (
     <>
@@ -2822,8 +2833,44 @@ useEffect(() => {
                 </div>
               ) : (
                 <>
+                  {panels.length > 0 && (
+                    <div className="relative mb-4 flex flex-wrap items-center justify-between gap-2">
+                      <AnalysisNavigation panels={panels} current={panel} open={name => setResultsHubView(resultsHubView, name === panels[0] ? undefined : name)} />
+                      {isAnalysis && resultControls(false, panel === "robustness" || panel === "activity")}
+                    </div>
+                  )}
+                  {isAnalysis && projectId && (
+                    <RegulatoryInsights
+                      key={projectId + ":" + selectedResultScopeId + ":" + panel}
+                      panel={panel}
+                      projectId={projectId}
+                      scope={selectedResultScopeId}
+                      methods={activeAlgorithmIds}
+                      metadata={algorithmMetaMap}
+                      results={algorithmResults}
+                      edges={activeEdges}
+                      allEdges={activeAlgorithmIds.length > 1 ? consensusCandidateRows : standardizedAlgorithmEdgeRows[activeAlgorithmIds[0]] ?? []}
+                      initialGene={selectedGene || explorerGene}
+                      openGene={gene => {
+                        resultTabsRef.current?.scrollIntoView({ behavior: "instant" });
+                        setExplorerGene(gene);
+                        setSelectedGene(null);
+                        setResultsHubView("network", "explorer");
+                      }}
+                      showNetwork={gene => {
+                        resultTabsRef.current?.scrollIntoView({ behavior: "instant" });
+                        setTableSearch("");
+                        setIsolatedGene(gene);
+                        setSelectedEdgeKey(null);
+                        setSelectedGene(gene);
+                        setResultsHubView("network");
+                      }}
+                      reference={visualizationContext?.ground_truth?.edges}
+                      filterSummary={filterChipsElement}
+                    />
+                  )}
                   {mountedViews.insights ? (
-                    <div hidden={resultsHubView === "network" || resultsHubView === "perturbation"}>
+                    <div hidden={isAnalysis || resultsHubView === "network" || resultsHubView === "perturbation"}>
                       <ResultsInsightsSection
                         projectId={projectId ?? undefined}
                         view={
@@ -2847,7 +2894,7 @@ useEffect(() => {
                   ) : null}
 
                   {mountedViews.network ? (
-                    <div className="min-w-0" hidden={resultsHubView !== "network"}>
+                    <div className="min-w-0" hidden={isAnalysis || resultsHubView !== "network"}>
                       <NetworkVisualizationSection
                         projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
                         projectId={projectId ?? ""}
@@ -2873,7 +2920,7 @@ useEffect(() => {
                         cellOracleReady={cellOracleReady}
                         perturbationGenes={perturbationGenes}
                         onOpenPerturbation={handleOpenPerturbation}
-                        resultsControls={resultsControlsElement}
+                        resultsControls={graphControls}
                       />
                     </div>
                   ) : null}

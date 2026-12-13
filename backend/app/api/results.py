@@ -10,6 +10,7 @@ from threading import Lock
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import StreamingResponse
 
 from ..api_contracts import AlgorithmResultResponse, ProjectResultsResponse
 from ..config import PROJECTS_ROOT
@@ -1138,3 +1139,35 @@ def get_algorithm_result(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class ExpressionReportRequest(BaseModel):
+    scope_id: str = Field(default="global", min_length=1, max_length=256)
+    gene: str = Field(min_length=1, max_length=512)
+    targets: list[str] = Field(default_factory=list, max_length=50)
+    export: bool = False
+
+
+@router.post("/api/projects/{project_id}/expression-report")
+def get_expression_report(project_id: str, payload: ExpressionReportRequest, request: Request, response: Response):
+    from ..services.regulatory_activity import expression_report
+
+    owner_id = get_or_create_client_id(request, response)
+    if is_demo_project(project_id):
+        project_dir = get_demo_project_root()
+    else:
+        project_dir = PROJECTS_ROOT / project_id
+        require_project_reader(project_dir, owner_id, request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        result = expression_report(project_dir, payload.scope_id, payload.gene, payload.targets, export=payload.export)
+        if payload.export:
+            return StreamingResponse(result, media_type="text/csv", headers={
+                "Cache-Control": "private, no-store",
+                "Content-Disposition": 'attachment; filename="cell-scores.csv"',
+            })
+        return result
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Expression data unavailable for this scope.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

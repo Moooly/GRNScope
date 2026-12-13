@@ -66,6 +66,7 @@ type ResultsControlsSectionProps = {
   onChangeConsensusThreshold: (value: number) => void;
   isConsensusView: boolean;
   compact?: boolean;
+  methodsOnly?: boolean;
   projectId?: string;
   isGuideOpen?: boolean;
   onOpenGuide?: () => void;
@@ -99,6 +100,7 @@ function ResultsControlsSection({
   onChangeConsensusThreshold,
   isConsensusView,
   compact = false,
+  methodsOnly = false,
   onOpenGuide,
 }: ResultsControlsSectionProps) {
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
@@ -546,14 +548,14 @@ function ResultsControlsSection({
           : `${selectedAlgorithmIds.length} methods`,
       );
     }
-    if (safeEvidenceThreshold > 0) {
+    if (!methodsOnly && safeEvidenceThreshold > 0) {
       parts.push(`Evidence ≥ ${Math.round(safeEvidenceThreshold * 100)}%`);
     }
-    if (safeConfidenceThreshold > 0) {
+    if (!methodsOnly && safeConfidenceThreshold > 0) {
       parts.push(`Confidence ≥ ${Math.round(safeConfidenceThreshold * 100)}%`);
     }
     return parts.join(" · ");
-  }, [algorithmMetaMap, safeConfidenceThreshold, safeEvidenceThreshold, selectedAlgorithmIds]);
+  }, [algorithmMetaMap, methodsOnly, safeConfidenceThreshold, safeEvidenceThreshold, selectedAlgorithmIds]);
 
   return (
     <div
@@ -569,7 +571,7 @@ function ResultsControlsSection({
           type="button"
           onClick={() => setIsSettingsMenuOpen((current) => !current)}
           aria-expanded={isSettingsMenuOpen}
-          title={activeFilterSummary ? `Active network filters: ${activeFilterSummary}` : "Filters"}
+          title={methodsOnly ? "Select methods and scope" : activeFilterSummary ? `Active network filters: ${activeFilterSummary}` : "Filters"}
           className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-dense max-sm:h-11 font-bold transition ${
             isSettingsMenuOpen
               ? "border-brand/40 bg-brand-soft text-brand"
@@ -584,7 +586,7 @@ function ResultsControlsSection({
               <path d="M2.5 5h13M4.75 9h8.5M7 13h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
             </svg>
           </span>
-          <span>Filters</span>
+          <span>{methodsOnly ? "Methods" : "Filters"}</span>
           {activeFilterSummary ? (
             <span className="hidden max-w-[20rem] truncate border-l border-slate-200 pl-2 text-xs font-medium tabular-nums text-slate-500 xl:inline">
               {activeFilterSummary}
@@ -620,9 +622,9 @@ function ResultsControlsSection({
           {viewCounts && <ResultsEdgeCount {...viewCounts} />}
 
           <div className="space-y-1.5">
-            {sectionLabel("Filters")}
-            {panelHeader("algorithms", "Algorithms")}
-            {openPanel === "algorithms" && (
+            {!methodsOnly && sectionLabel("Filters")}
+            {!methodsOnly && panelHeader("algorithms", "Algorithms")}
+            {(methodsOnly || openPanel === "algorithms") && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
                 <div className="relative mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {compactSelect(
@@ -702,34 +704,36 @@ function ResultsControlsSection({
               </div>
             )}
 
-            {confidencePanel}
+            {!methodsOnly && confidencePanel}
             {selectableResultScopes.length > 1 &&
               inlineRow("Result cluster", resultScopeControl())}
-            {inlineRow(
-              "Evidence",
-              inlinePercentControl(
-                safeEvidenceThreshold,
-                onChangeEvidenceThreshold,
-                "Evidence"
-              )
-            )}
-            {inlineRow(
-              "Direction confidence",
-              inlinePercentControl(
-                safeDirectionThreshold,
-                onChangeDirectionConfidenceThreshold,
-                "Direction confidence"
-              )
-            )}
-            {inlineRow(
-              "Sign confidence",
-              inlinePercentControl(
-                safeSignThreshold,
-                onChangeSignConfidenceThreshold,
-                "Sign confidence"
-              )
-            )}
-            {inlineRow("Minimum supporting methods", inlineMethodsControl())}
+            {!methodsOnly && <>
+              {inlineRow(
+                "Evidence",
+                inlinePercentControl(
+                  safeEvidenceThreshold,
+                  onChangeEvidenceThreshold,
+                  "Evidence"
+                )
+              )}
+              {inlineRow(
+                "Direction confidence",
+                inlinePercentControl(
+                  safeDirectionThreshold,
+                  onChangeDirectionConfidenceThreshold,
+                  "Direction confidence"
+                )
+              )}
+              {inlineRow(
+                "Sign confidence",
+                inlinePercentControl(
+                  safeSignThreshold,
+                  onChangeSignConfidenceThreshold,
+                  "Sign confidence"
+                )
+              )}
+              {inlineRow("Minimum supporting methods", inlineMethodsControl())}
+              </>}
           </div>
         </div>
       )}
