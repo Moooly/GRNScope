@@ -7,7 +7,7 @@ import { PALETTES, DEFAULT_PALETTE, type Palette, type PaletteName } from "./the
 import { nodeDegrees } from "./model";
 import EdgeDistributions from "./EdgeDistributions";
 import { DIRECTION_TIE, predictionStrength } from "./encoding";
-import { LITERATURE_HEAD, LITERATURE_HELP, LITERATURE_LABELS, literatureCells, literatureRank, pubmedLink, type LiteratureIndex, type LiteratureReport, type LiteratureResult } from "./literature";
+import { LITERATURE_HELP, LITERATURE_LABELS, literatureCells, literatureHead, literatureRank, pubmedLink, type LiteratureIndex, type LiteratureReport, type LiteratureResult } from "./literature";
 
 /**
  * The side panel of the network: a soft sheet in the same card as the figure
@@ -187,7 +187,7 @@ function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEd
 
   const download = (what: "links" | "genes", subset?: Row[], name?: string) => {
     const data = what === "links"
-      ? [["regulator", "target", "effect", "direction_resolved", "evidence", "bootstrap_confidence", "methods", "method_names", ...(literature ? LITERATURE_HEAD : [])],
+      ? [["regulator", "target", "effect", "direction_resolved", "evidence", "bootstrap_confidence", "methods", "method_names", ...(literature ? literatureHead(literature) : [])],
          ...(subset ?? matchingRows).map(r => [r.regulator, r.target, r.edge.sign === 1 ? "activation" : r.edge.sign === -1 ? "repression" : "unknown", r.directed ? "yes" : "no", r.edge.score.toFixed(3), r.edge.bootstrapVerified ? r.edge.confidence.toFixed(3) : "", String(r.edge.count), r.edge.supportingAlgorithms.join(";"), ...(literature ? literatureCells(literature.lookup(r.edge)).map(String) : [])])]
       : [["gene", "transcription_factor", "targets", "regulators", "direction_unknown", "total_edges"], ...matchingGenes.map(g => [g.id, g.tf ? "yes" : "no", String(g.targets), String(g.regulators), String(g.unknown), String(g.total)])];
     const url = URL.createObjectURL(new Blob([csv(data)], { type: "text/csv;charset=utf-8" }));
@@ -201,7 +201,7 @@ function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEd
     const link = pubmedLink(report);
     return link && <p><a href={link.url} target="_blank" rel="noreferrer">{link.label}</a></p>;
   };
-  const reportText = (report: LiteratureReport) => <><em>{report.regulator}</em> {report.sign === "activation" ? "activates" : report.sign === "repression" ? "represses" : "regulates"} <em>{report.target}</em></>;
+  const reportText = (report: LiteratureReport) => <><em>{(report.human ?? report).regulator}</em> {report.sign === "activation" ? "activates" : report.sign === "repression" ? "represses" : "regulates"} <em>{(report.human ?? report).target}</em></>;
   /** Does published work agree? The answer first, then the papers. */
   const literatureSection = (e: NetworkEdge) => {
     const result = literatureByKey?.get(e.key);
@@ -213,7 +213,8 @@ function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEd
       <div className="tp-section-head"><h4>Published papers</h4>{reported(e.key)}</div>
       <div className="tp-lit-card">
         {best ? <>
-          <p className="tp-lit-answer">{best.papers ? plural(best.papers, "paper") : "A curated database"} {best.papers === 1 || !best.papers ? "reports" : "report"} that {reportText(best)}.</p>
+          <p className="tp-lit-answer">{best.papers ? plural(best.papers, "paper") : "A curated database"} {best.papers === 1 || !best.papers ? "reports" : "report"} that {best.human ? "human " : ""}{reportText(best)}.</p>
+          {best.human && <p>Matched from your mouse genes, so papers may not be about mouse.</p>}
           {result.opposite ? <p className="tp-lit-warn">This is the opposite effect to your network.</p>
             : best.sign === "mixed" ? <p>Papers disagree on whether it activates or represses.</p>
             : best.sign === "unknown" ? <p>The effect is not stated.</p>
@@ -230,7 +231,7 @@ function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEd
             {best && <p>Listed by {best.sources.join(", ")}.</p>}
             {other && <><p>{best ? "The other direction is also reported: " : ""}{reportText(other)} ({other.papers ? plural(other.papers, "paper") : other.sources.join(", ")}).</p>{papers(other)}</>}
             {(best?.family || other?.family) && <p>These papers name NF-κB in general, not this subunit.</p>}
-            <p>From <a href={literature.database.url} target="_blank" rel="noreferrer">{literature.database.name}</a>. Papers may study other tissues or conditions.</p>
+            <p>From <a href={literature.database.url} target="_blank" rel="noreferrer">{literature.database.name}</a>. Papers may study other tissues or conditions.{literature.orthologs && <> Mouse genes were matched to human genes with <a href={literature.orthologs.url} target="_blank" rel="noreferrer">{literature.orthologs.name}</a>.</>}</p>
           </div>
         </details>}
       </div>

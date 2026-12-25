@@ -7,12 +7,14 @@ import { hasDirection } from "../networkVisualEncoding";
 export type LiteratureTier = "stronger" | "limited";
 export type LiteratureSign = "activation" | "repression" | "mixed" | "unknown";
 export type LiteratureDatabase = { name: string; version: string; released: string; url: string };
+/** Where non-human genes were matched to the human ones the evidence uses. */
+export type LiteratureOrthologs = { name: string; species: string; released: string; url: string };
 type LinkTuple = [regulator: string, target: string, tier: LiteratureTier, sign: LiteratureSign, family: boolean, papers: number, pmids: string[], sources: string[]];
 export type LiteraturePayload =
   | { available: false; reason: "species_missing" | "species_unsupported" | "genes_unavailable" }
-  | { available: true; database: LiteratureDatabase; gene_count: number; genes: Record<string, string>; regulators: string[]; links: LinkTuple[] };
+  | { available: true; database: LiteratureDatabase; orthologs?: LiteratureOrthologs | null; unmatched?: string[]; gene_count: number; genes: Record<string, string>; regulators: string[]; links: LinkTuple[] };
 
-export type LiteratureReport = { regulator: string; target: string; tier: LiteratureTier; sign: LiteratureSign; family: boolean; papers: number; pmids: string[]; sources: string[] };
+export type LiteratureReport = { regulator: string; target: string; /** Matched human genes; null when the project is human. */ human: { regulator: string; target: string } | null; tier: LiteratureTier; sign: LiteratureSign; family: boolean; papers: number; pmids: string[]; sources: string[] };
 export type LiteratureStatus = LiteratureTier | "absent" | "unchecked";
 export type LiteratureResult = {
   status: LiteratureStatus;
@@ -26,8 +28,10 @@ export type LiteratureResult = {
   opposite: boolean;
   /** Chance that a random target of the same regulator is reported (stronger). */
   expected: number;
+  /** Matched human genes of the edge, for exports; null when the project is human. */
+  human: string | null;
 };
-export type LiteratureIndex = { database: LiteratureDatabase; matched: number; geneCount: number; lookup: (edge: LiteratureEdge) => LiteratureResult };
+export type LiteratureIndex = { database: LiteratureDatabase; orthologs: LiteratureOrthologs | null; matched: number; geneCount: number; lookup: (edge: LiteratureEdge) => LiteratureResult };
 type LiteratureEdge = Pick<NetworkEdge, "source" | "target" | "sign" | "direction" | "directionConfidence" | "directionCoverage">;
 
 export const LITERATURE_LABELS: Record<LiteratureStatus, string> = { stronger: "Reported", limited: "Limited", absent: "Not found", unchecked: "Can’t check" };
@@ -38,8 +42,8 @@ export const LITERATURE_HELP: Record<LiteratureStatus, string> = {
   unchecked: "The database does not cover this regulator, or the gene name was not recognized",
 };
 export const LITERATURE_UNAVAILABLE = {
-  species_missing: "Literature check: needs a human project. No species is recorded for this one.",
-  species_unsupported: "Literature check: available for human projects only for now.",
+  species_missing: "Literature check: needs a human or mouse project. No species is recorded for this one.",
+  species_unsupported: "Literature check: available for human and mouse projects.",
   genes_unavailable: "Literature check: this project’s gene list could not be read.",
 } as const;
 
@@ -49,6 +53,8 @@ export const literatureRank = (result: LiteratureResult) => RANK[result.status];
 export function buildLiteratureIndex(payload: LiteraturePayload | null | undefined): LiteratureIndex | null {
   if (!payload?.available) return null;
   const symbols = new Map(Object.entries(payload.genes));
+  const orthologs = payload.orthologs ?? null;
+  const unmatched = new Set(payload.unmatched);
   const covered = new Set(payload.regulators);
   const links = new Map<string, LinkTuple>();
   const strong = new Map<string, number>();
@@ -62,12 +68,16 @@ export function buildLiteratureIndex(payload: LiteraturePayload | null | undefin
     const directed = hasDirection(edge);
     const [from, to] = directed && edge.direction === -1 ? [edge.target, edge.source] : [edge.source, edge.target];
     const a = symbols.get(from), b = symbols.get(to);
-    const none = (why: string): LiteratureResult => ({ status: "unchecked", why, reports: [], reverse: null, opposite: false, expected: 0 });
-    if (!a || !b) return none(`${!a ? from : to} was not recognized as a gene name.`);
+    const human = orthologs ? `${a ?? "?"}${directed ? "->" : "--"}${b ?? "?"}` : null;
+    const none = (why: string): LiteratureResult => ({ status: "unchecked", why, reports: [], reverse: null, opposite: false, expected: 0, human });
+    if (!a || !b) {
+      const missing = !a ? from : to;
+      return none(unmatched.has(missing) ? `${missing} has no single clear human match.` : `${missing} was not recognized as a gene name.`);
+    }
     if (a === b) return none(`${from} and ${to} are the same gene.`);
     const report = (regulator: string, target: string, x: string, y: string): LiteratureReport | null => {
       const link = links.get(`${x}\t${y}`);
-      return link ? { regulator, target, tier: link[2], sign: link[3], family: link[4], papers: link[5], pmids: link[6], sources: link[7] } : null;
+      return link ? { regulator, target, human: orthologs ? { regulator: x, target: y } : null, tier: link[2], sign: link[3], family: link[4], papers: link[5], pmids: link[6], sources: link[7] } : null;
     };
     const forward = report(from, to, a, b), backward = report(to, from, b, a);
     // An edge without a resolved direction is checked both ways.
@@ -83,9 +93,10 @@ export function buildLiteratureIndex(payload: LiteraturePayload | null | undefin
       reports, reverse: directed ? backward : null,
       opposite: inferred !== null && reports.length > 0 && explicit.length === reports.length && explicit.every(r => r.sign !== inferred),
       expected: 1 - usable.reduce((miss, symbol) => miss * (1 - (strong.get(symbol) ?? 0) / others), 1),
+      human,
     };
   };
-  return { database: payload.database, matched: symbols.size, geneCount: payload.gene_count, lookup };
+  return { database: payload.database, orthologs, matched: symbols.size, geneCount: payload.gene_count, lookup };
 }
 
 export type LiteratureSummary = Record<LiteratureStatus, number> & { checkable: number; expected: number };
@@ -107,13 +118,17 @@ export function literatureSentence(summary: LiteratureSummary) {
 export type LiteratureFilter = "all" | LiteratureStatus;
 
 export const LITERATURE_HEAD = ["literature", "literature_effect", "literature_direction", "literature_papers", "literature_pmids", "literature_sources"];
+/** Export columns. Projects matched through human genes get one more. */
+export const literatureHead = (index: Pick<LiteratureIndex, "orthologs">) => index.orthologs ? [...LITERATURE_HEAD, "literature_human_genes"] : LITERATURE_HEAD;
 export function literatureCells(result: LiteratureResult): (string | number)[] {
   const status = { stronger: "reported", limited: "reported_limited", absent: "not_found", unchecked: "not_checkable" }[result.status];
   const best = result.reports[0];
-  if (!best) return [status, "", "", "", "", ""];
-  return [status, best.sign, result.reports.map(r => `${r.regulator}->${r.target}`).join("; "), best.papers, best.pmids.join("; "), best.sources.join("; ")];
+  const human = result.human === null ? [] : [result.human];
+  if (!best) return [status, "", "", "", "", "", ...human];
+  return [status, best.sign, result.reports.map(r => `${r.regulator}->${r.target}`).join("; "), best.papers, best.pmids.join("; "), best.sources.join("; "), ...human];
 }
-export const literatureCitation = (database: LiteratureDatabase) => `${database.name} v${database.version} (${database.released}), ${database.url}`;
+export const literatureCitation = ({ database, orthologs }: Pick<LiteratureIndex, "database" | "orthologs">) => `${database.name} v${database.version} (${database.released}), ${database.url}`
+  + (orthologs ? `; ${orthologs.species} genes matched to human genes with ${orthologs.name} (${orthologs.released}), ${orthologs.url}` : "");
 
 /** One PubMed page listing the stored papers of a report, with their titles. */
 export function pubmedLink(report: Pick<LiteratureReport, "pmids" | "papers">) {

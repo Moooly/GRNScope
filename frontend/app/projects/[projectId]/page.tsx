@@ -2359,7 +2359,7 @@ useEffect(() => {
       direction_confidence_threshold: directionConfidenceThreshold,
       sign_confidence_threshold: signConfidenceThreshold,
       minimum_method_support: consensusThreshold,
-      literature_database: literature ? literatureCitation(literature.database) : null,
+      literature_database: literature ? literatureCitation(literature) : null,
       comparison: { top_edges: 100, mode: "topology", metric: "jaccard" },
       trajectory_genes: visualizationContext?.trajectory?.genes ?? [],
       trajectory_lineage: visualizationContext?.trajectory?.lineages?.[0]?.name,

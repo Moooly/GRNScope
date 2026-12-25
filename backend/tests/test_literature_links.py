@@ -64,11 +64,46 @@ def test_covered_regulator_without_links_is_still_listed(tmp_path):
     assert "ACTB" not in result["regulators"]
 
 
-@pytest.mark.parametrize("species,reason", [(None, "species_missing"), ("mouse", "species_unsupported")])
+@pytest.mark.parametrize("species,reason", [(None, "species_missing"), ("rat", "species_unsupported")])
 def test_other_species_never_use_human_evidence(tmp_path, species, reason):
     result = service.build_literature_links(
         project_dir=make_project(tmp_path, ["GATA1", "KLF1"], species))
     assert result == {"available": False, "reason": reason}
+
+
+def test_bundled_mouse_table_matches_its_provenance():
+    raw = (service.DATA_ROOT / "mouse_orthologs.tsv.gz").read_bytes()
+    orthologs = service.load_mouse_orthologs()
+    assert hashlib.sha256(raw).hexdigest() == orthologs["source"]["sha256"]
+    assert len(orthologs["human"]) == orthologs["source"]["gene_count"]
+    matched = [human for human in orthologs["human"].values() if human]
+    assert len(matched) == orthologs["source"]["matched_count"]
+    assert len(set(matched)) == len(matched), "one mouse gene per human gene"
+
+
+def test_mouse_genes_are_matched_to_human_ones(tmp_path):
+    result = service.build_literature_links(project_dir=make_project(
+        tmp_path, ["Gata1", "Klf1", "Trp53", "Cdkn1a", "Pou5f1", "ENSMUSG00000054191.8"], "mouse"))
+    assert result["orthologs"]["name"] == "MGI"
+    assert result["genes"] == {"Gata1": "GATA1", "Klf1": "KLF1", "Trp53": "TP53", "Cdkn1a": "CDKN1A",
+                               "Pou5f1": "POU5F1", "ENSMUSG00000054191.8": "KLF1"}
+    found = links(result)
+    assert found["GATA1", "KLF1"][:2] == ["stronger", "activation"]
+    assert found["TP53", "CDKN1A"][0] == "stronger"
+
+
+def test_mouse_genes_without_one_clear_human_match_are_not_guessed(tmp_path):
+    result = service.build_literature_links(project_dir=make_project(
+        tmp_path, ["Gata1", "Hbb-b1", "Ins2", "Cxcl1", "NOTAGENE"], "mouse"))
+    assert result["genes"] == {"Gata1": "GATA1"}
+    assert result["unmatched"] == ["Cxcl1", "Hbb-b1", "Ins2"]
+
+
+def test_changing_the_species_is_not_served_from_the_cache(tmp_path):
+    make_project(tmp_path, ["GATA1", "KLF1"])
+    assert service.build_literature_links(project_dir=tmp_path)["orthologs"] is None
+    make_project(tmp_path, ["GATA1", "KLF1"], "mouse")
+    assert service.build_literature_links(project_dir=tmp_path)["orthologs"] is not None
 
 
 def call_endpoint(project_id):
@@ -80,6 +115,7 @@ def test_demo_endpoint_and_missing_project():
     payload = call_endpoint("demo")
     assert payload["available"] is True
     assert payload["genes"]["WT1pKTS"] == "WT1"
+    assert payload["orthologs"] is None and payload["unmatched"] == []
     with pytest.raises(HTTPException) as error:
         call_endpoint("not-a-project")
     assert error.value.status_code in (403, 404)

@@ -2,7 +2,7 @@ import type { NetworkEdge, NetworkNode } from "../networkGraphTypes";
 import { hasDirection } from "../networkVisualEncoding";
 import { nodeDegrees } from "./model";
 import type { NodeSizeBy } from "./encoding";
-import { LITERATURE_HEAD, literatureCells, literatureCitation, literatureSentence, summarizeLiterature, type LiteratureIndex } from "./literature";
+import { literatureCells, literatureHead, literatureCitation, literatureSentence, summarizeLiterature, type LiteratureIndex } from "./literature";
 
 /**
  * The tables and text that go with the figure: a supplementary workbook
@@ -60,7 +60,7 @@ function linkCells(r: LinkRow): (string | number)[] {
 
 export function linksCsv(edges: NetworkEdge[], literature?: LiteratureIndex | null) {
   const cell = (v: string | number) => { const s = String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = literature ? [...LINK_HEAD, ...LITERATURE_HEAD] : LINK_HEAD;
+  const head = literature ? [...LINK_HEAD, ...literatureHead(literature)] : LINK_HEAD;
   const rows = linkRows(edges).map(r => literature ? [...linkCells(r), ...literatureCells(literature.lookup(r.edge))] : linkCells(r));
   return [head, ...rows].map(r => r.map(cell).join(",")).join("\n") + "\n";
 }
@@ -126,7 +126,7 @@ export async function supplementaryWorkbook(nodes: NetworkNode[], edges: Network
   const gene = (v: string) => ({ v, s: 2 });
   const num = (v: number | "") => v === "" ? "" : { v, s: 3 };
   const lit = ctx.literature;
-  const linkSheet: Cell[][] = [head(lit ? [...LINK_HEAD, ...LITERATURE_HEAD] : LINK_HEAD), ...links.map(r => {
+  const linkSheet: Cell[][] = [head(lit ? [...LINK_HEAD, ...literatureHead(lit)] : LINK_HEAD), ...links.map(r => {
     const c = linkCells(r);
     return [gene(r.regulator), gene(r.target), c[2], c[3], num(r.evidence), r.confidence === null ? "" : num(r.confidence), r.methods, c[7], ...(lit ? literatureCells(lit.lookup(r.edge)) : [])] as Cell[];
   })];
@@ -149,8 +149,9 @@ export async function supplementaryWorkbook(nodes: NetworkNode[], edges: Network
     ...(lit ? [
       ["literature", "reported: a curated source or at least two papers; reported_limited: one text-mined paper; not_found: the regulator is covered but this edge is not listed; not_checkable: the regulator or gene is not covered. Not found does not mean the edge is false."],
       ["literature_pmids", "Up to five PubMed IDs per edge; literature_papers is the full count."],
+      ...(lit.orthologs ? [["literature_human_genes", "The human genes this edge was matched to before the check (? = no single clear match). Reports are for the human genes and may not come from mouse."] as [string, string]] : []),
       ["Literature summary", literatureSentence(summarizeLiterature(edges.map(lit.lookup)))],
-      ["Literature database", literatureCitation(lit.database)],
+      ["Literature database", literatureCitation(lit)],
     ] as [string, string][] : []),
     ["Contents", `Edges: ${links.length} rows · Genes: ${genes.length} rows — the same edges and genes as the exported figure.`],
     ["Figure legend", figureLegend(nodes, edges, ctx)],

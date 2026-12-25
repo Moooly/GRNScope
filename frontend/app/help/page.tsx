@@ -157,6 +157,7 @@ E42_7_69,Group_B`}</Example>
         </>],
         ["species", "Confirm the species and identify transcription factors", <>
           <p>Change the species beside the filename. For <strong>Other / Not listed</strong>, you can supply a TF list CSV with one matching gene_symbol per row and an optional reference_gene_id. Use your own species’ symbols.</p>
+          <p>Networks can be built for any species. The literature check and the Circos layout need a human or mouse project.</p>
           <Example>{`gene_symbol
 GATA4
 SOX9`}</Example>

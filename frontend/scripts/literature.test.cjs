@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require.extensions[".ts"] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, filename);
 const base = "../app/projects/[projectId]/_components/network/";
-const { buildLiteratureIndex, summarizeLiterature, literatureSentence, literatureCells, pubmedLink, LITERATURE_HEAD } = require(base + "literature.ts");
+const { buildLiteratureIndex, summarizeLiterature, literatureSentence, literatureCells, literatureHead, literatureCitation, pubmedLink, LITERATURE_HEAD } = require(base + "literature.ts");
 const { predictionStrength } = require(base + "encoding.ts");
 const { linksCsv } = require(base + "paperData.ts");
 
@@ -79,4 +79,21 @@ test("the PubMed link says how many of the papers it opens", () => {
   assert.equal(pubmedLink({ pmids: ["1", "2"], papers: 2 }).label, "View 2 papers on PubMed");
   assert.equal(pubmedLink({ pmids: ["1", "2"], papers: 11 }).label, "View 2 of 11 papers on PubMed");
   assert.equal(pubmedLink({ pmids: [], papers: 0 }), null);
+});
+
+test("mouse projects name the matched human genes and never guess one", () => {
+  const mouse = buildLiteratureIndex({
+    ...payload, orthologs: { name: "MGI", species: "mouse", released: "2026-12-21", url: "https://example.org/mgi" },
+    genes: { Trp53: "A", Cdkn1a: "C" }, unmatched: ["Ins2"],
+  });
+  const hit = mouse.lookup(edge("Trp53", "Cdkn1a"));
+  assert.equal(hit.status, "stronger");
+  assert.deepEqual([hit.reports[0].regulator, hit.reports[0].human.regulator, hit.reports[0].human.target], ["Trp53", "A", "C"]);
+  assert.equal(mouse.lookup(edge("Trp53", "Ins2")).why, "Ins2 has no single clear human match.");
+  assert.equal(mouse.lookup(edge("Trp53", "Nope")).why, "Nope was not recognized as a gene name.");
+  for (const target of ["Cdkn1a", "Ins2"]) assert.equal(literatureCells(mouse.lookup(edge("Trp53", target))).length, literatureHead(mouse).length);
+  assert.equal(literatureCells(mouse.lookup(edge("Trp53", "Ins2"))).at(-1), "A->?");
+  assert.match(literatureCitation(mouse), /MGI \(2026-12-21\)/);
+  assert.deepEqual(literatureHead(index), LITERATURE_HEAD, "human exports are unchanged");
+  assert.equal(index.lookup(edge("A", "ENSG1")).reports[0].human, null);
 });

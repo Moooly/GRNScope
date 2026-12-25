@@ -46,11 +46,20 @@ def load_literature_links() -> dict:
     return {"database": database, "regulators": regulators, "symbols": symbols}
 
 
-def resolve_symbol(label: str, symbols: set[str]) -> str | None:
-    """Return the database symbol for a project gene label, or None if unsure."""
+@lru_cache(maxsize=1)
+def load_mouse_orthologs() -> dict:
+    """Mouse symbol -> the one human gene it clearly corresponds to, or ""."""
+    source = json.loads((DATA_ROOT / "mouse_orthologs.json").read_text(encoding="utf-8"))
+    with gzip.open(DATA_ROOT / "mouse_orthologs.tsv.gz", "rt", encoding="utf-8", newline="") as handle:
+        human = {row["mouse"]: row["human"] for row in csv.DictReader(handle, delimiter="\t")}
+    return {"source": source, "human": human}
+
+
+def resolve_symbol(label: str, symbols, species: str = "human") -> str | None:
+    """Return the official symbol for a project gene label, or None if unsure."""
     if label in symbols:
         return label
-    match = _resolve_gene_name(label, "human")
+    match = _resolve_gene_name(label, species)
     if match and match[1] in TRUSTED_MATCHES:
         return match[0]
     return None
@@ -59,13 +68,16 @@ def resolve_symbol(label: str, symbols: set[str]) -> str | None:
 def build_literature_links(*, project_dir: Path) -> dict:
     manifest = read_manifest_for_visualization(project_dir)
     species = project_coordinate_species(manifest)
-    if species != "human":
+    if species not in ("human", "mouse"):
+        preprocessing = manifest.get("preprocessing")
+        recorded = manifest.get("dataset_species") or (
+            isinstance(preprocessing, dict) and preprocessing.get("dataset_species"))
         return {
             "available": False,
-            "reason": "species_unsupported" if species else "species_missing",
+            "reason": "species_unsupported" if recorded else "species_missing",
         }
     expression_path, _ = _analysis_expression_path(project_dir, manifest)
-    cache_key = (str(project_dir.resolve()), _file_stat_key(expression_path))
+    cache_key = (str(project_dir.resolve()), species, _file_stat_key(expression_path))
     cached = _lru_get(_link_cache, cache_key)
     if cached is not None:
         return cached
@@ -75,11 +87,19 @@ def build_literature_links(*, project_dir: Path) -> dict:
         return {"available": False, "reason": "genes_unavailable"}
 
     reference = load_literature_links()
+    orthologs = load_mouse_orthologs() if species == "mouse" else None
+    known = orthologs["human"] if orthologs else reference["symbols"]
     genes = {
         label: symbol
         for label in sorted(labels)
-        if (symbol := resolve_symbol(label, reference["symbols"]))
+        if (symbol := resolve_symbol(label, known, species))
     }
+    unmatched = []
+    if orthologs:
+        # The evidence uses human genes. A mouse gene without one clear human
+        # counterpart is reported as such instead of being guessed from its name.
+        unmatched = [label for label, symbol in genes.items() if not known.get(symbol)]
+        genes = {label: known[symbol] for label, symbol in genes.items() if known.get(symbol)}
     present = set(genes.values())
     regulators = {
         symbol: reference["regulators"][symbol]
@@ -89,9 +109,13 @@ def build_literature_links(*, project_dir: Path) -> dict:
     result = {
         "available": True,
         "database": reference["database"],
+        # Set when genes were matched to human ones first.
+        "orthologs": orthologs["source"] if orthologs else None,
         "gene_count": len(labels),
-        # Project label -> gene symbol. Labels that could not be matched are absent.
+        # Project label -> human gene symbol. Labels that could not be matched are absent.
         "genes": genes,
+        # Recognized genes with no single clear human counterpart.
+        "unmatched": unmatched,
         # Regulators the database covers, including those with no link in this project.
         "regulators": list(regulators),
         # [regulator, target, tier, sign, family, paper_count, pmids, sources]

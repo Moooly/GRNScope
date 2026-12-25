@@ -1,0 +1,12 @@
+{
+  "name": "MGI",
+  "released": "2026-12-21",
+  "species": "mouse",
+  "url": "https://www.informatics.jax.org/homology.shtml",
+  "license": "CC BY 4.0",
+  "input_md5": "9b6a05f6476d465cae604e35ef98cfe9",
+  "sha256": "519a32d9fff2bc62e232e2cd40cdffca269fbde4cbf9e03d5237e27b8bdfea5c",
+  "gene_count": 21925,
+  "matched_count": 17669,
+  "same_symbol_count": 578
+}

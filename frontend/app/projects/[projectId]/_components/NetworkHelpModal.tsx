@@ -61,13 +61,14 @@ export default function NetworkHelpModal({
 
         <section className="mt-5 border-t border-slate-100 pt-5">
           <h4 className="font-extrabold text-slate-900">Checking edges against the literature</h4>
-          <p className="mt-2">For human projects, each edge is compared with <a className="font-semibold text-brand underline" href="https://zenodo.org/records/25057309" target="_blank" rel="noreferrer">CollecTRI2</a>, a collection of published regulator–target links. This does not change any score or rank.</p>
+          <p className="mt-2">For human and mouse projects, each edge is compared with <a className="font-semibold text-brand underline" href="https://zenodo.org/records/25057309" target="_blank" rel="noreferrer">CollecTRI2</a>, a collection of published regulator–target links. This does not change any score or rank.</p>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li><strong>Reported</strong>: listed by a curated source or by at least two papers.</li>
             <li><strong>Limited</strong>: found by text mining in one paper.</li>
             <li><strong>Not found</strong>: the regulator is in the database, but this edge is not. The edge may still be real.</li>
             <li><strong>Can’t check</strong>: the database does not cover the regulator, or a gene name was not recognized.</li>
           </ul>
+          <p className="mt-2"><strong>Mouse projects:</strong> the database lists human genes, so each mouse gene is first matched to its human counterpart using <a className="font-semibold text-brand underline" href="https://www.informatics.jax.org/homology.shtml" target="_blank" rel="noreferrer">MGI</a>. A report is about the matching human genes and may not come from mouse. Genes without one clear match, such as <em>Ins1</em> and <em>Ins2</em>, can’t be checked.</p>
           <p className="mt-2">An edge with no resolved direction is checked both ways. The ≠ mark means the reported effect is the opposite of the inferred one. The number expected by chance assumes each regulator had random targets from your project. Well-studied genes have more reports, so the real count can be higher for that reason alone. A report may come from another tissue or condition, and it is not proof that the edge is active in your cells.</p>
         </section>
 

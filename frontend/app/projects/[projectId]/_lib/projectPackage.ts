@@ -1,6 +1,6 @@
 import { downloadCsv } from "./downloads";
 import type { AggregatedEdge } from "./types";
-import { LITERATURE_HEAD, literatureCells, type LiteratureIndex } from "../_components/network/literature";
+import { literatureCells, literatureHead, type LiteratureIndex } from "../_components/network/literature";
 import type { OutputFile } from "../_components/OutputExportContext";
 
 export type PackageOutput = {
@@ -14,7 +14,7 @@ export type PackageOutput = {
 export function edgeOutputFile(filename: string, edges: AggregatedEdge[], literature?: LiteratureIndex | null): OutputFile {
   let result: OutputFile | undefined;
   downloadCsv(filename, [
-    ["rank", "source", "target", "evidence", "confidence", "raw_score", "evidence_ci_lower", "evidence_ci_upper", "runs_recovered", "bootstrap_runs", "direction", "direction_confidence", "sign", "sign_confidence", "support", "supporting_methods", ...(literature ? LITERATURE_HEAD : [])],
+    ["rank", "source", "target", "evidence", "confidence", "raw_score", "evidence_ci_lower", "evidence_ci_upper", "runs_recovered", "bootstrap_runs", "direction", "direction_confidence", "sign", "sign_confidence", "support", "supporting_methods", ...(literature ? literatureHead(literature) : [])],
     ...edges.map(edge => [edge.rank, edge.source, edge.target, edge.score, edge.confidence,
       Object.entries(edge.perAlgorithmRawScores ?? {}).map(([id, score]) => `${id}:${score}`).join(";"),
       edge.evidenceCiLower, edge.evidenceCiUpper, edge.bootstrapSelectedRuns, edge.bootstrapRunCount,
