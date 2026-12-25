@@ -7,6 +7,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type In
 import { apiFetch } from "../../../_lib/clientIdentity";
 import { downloadBlob } from "../_lib/downloads";
 import { buildProjectPackage, edgeOutputFile, type PackageOutput } from "../_lib/projectPackage";
+import type { LiteratureIndex } from "./network/literature";
 import type { AggregatedEdge } from "../_lib/types";
 import ProjectOutputPicker from "./ProjectOutputPicker";
 import { DownloadIcon } from "./DownloadMenu";
@@ -24,6 +25,7 @@ export type ProjectDownloadData = {
   consensusRows: AggregatedEdge[];
   filteredRows: AggregatedEdge[];
   settings: Record<string, unknown>;
+  literature?: LiteratureIndex | null;
   loading: boolean;
   contextFailed?: boolean;
 };
@@ -117,15 +119,15 @@ function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContex
     if (!session) return [];
     const network: PackageOutput[] = Object.entries(session.methodRows).map(([id, rows]) => ({
       id: `network/${id}`, label: id, group: "network",
-      build: async () => [edgeOutputFile(`analysis_outputs/network/${id.replace(/[^a-z0-9_-]/gi, "_")}-ranked-edges.csv`, rows)],
+      build: async () => [edgeOutputFile(`analysis_outputs/network/${id.replace(/[^a-z0-9_-]/gi, "_")}-ranked-edges.csv`, rows, session.literature)],
     }));
     if (session.insights.activeAlgorithmIds.length > 1) network.push({
       id: "network/consensus", label: "Consensus network · unfiltered", group: "network",
-      build: async () => [edgeOutputFile("analysis_outputs/network/consensus-unfiltered.csv", session.consensusRows)],
+      build: async () => [edgeOutputFile("analysis_outputs/network/consensus-unfiltered.csv", session.consensusRows, session.literature)],
     });
     if (session.insights.activeAlgorithmIds.length) network.push({
       id: "network/current", label: "Filtered network", group: "network",
-      build: async () => [edgeOutputFile("analysis_outputs/network/current-network-filtered.csv", session.filteredRows)],
+      build: async () => [edgeOutputFile("analysis_outputs/network/current-network-filtered.csv", session.filteredRows, session.literature)],
     });
     return [...network, ...generatedOutputs, ...savedOutputs.map(file => ({
       id: file.id, label: file.label, group: "perturbations" as const,

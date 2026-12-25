@@ -52,6 +52,16 @@ export function confidenceBand(value: number | null | undefined) {
   return value >= 0.8 ? 0 : value >= 0.5 ? 1 : 2;
 }
 
+/** How firmly an edge may be worded, from the same bands as line opacity.
+ * Null when it was never checked with repeat runs. */
+export type PredictionStrength = "Strong" | "Moderate" | "Weak";
+export function predictionStrength(edge: { confidence: number; bootstrapVerified?: boolean }): PredictionStrength | null {
+  if (edge.bootstrapVerified !== true || !Number.isFinite(edge.confidence)) return null;
+  return (["Strong", "Moderate", "Weak"] as const)[confidenceBand(edge.confidence)];
+}
+/** Below this margin neither direction is really favored. */
+export const DIRECTION_TIE = 0.1;
+
 /** What this figure contains, for a key that reports the figure rather than
  * only defining its symbols. Uses exactly the rules the canvas draws with. */
 export type FigureCounts = { width: number[]; confidence: number[]; hasConfidence: boolean; size: { min: number; max: number } };

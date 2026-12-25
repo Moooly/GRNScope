@@ -55,6 +55,23 @@ export default function NetworkHelpModal({
         </section>
 
         <section className="mt-5 border-t border-slate-100 pt-5">
+          <h4 className="font-extrabold text-slate-900">Strong, moderate and weak predictions</h4>
+          <p className="mt-2">Click an edge to see how firm it is. The label uses bootstrap confidence, the share of repeat runs that find the edge again: <strong>strong</strong> is 80% or more, <strong>moderate</strong> is 50–80%, and <strong>weak</strong> is below 50%. These are the same steps as line opacity. An edge without repeat runs has no label. The direction is called almost a tie when its confidence is below 10%, and the effect is called unclear when fewer than half of the runs agree on it. A strong prediction is stable in your data, but it is not proof of regulation.</p>
+        </section>
+
+        <section className="mt-5 border-t border-slate-100 pt-5">
+          <h4 className="font-extrabold text-slate-900">Checking edges against the literature</h4>
+          <p className="mt-2">For human projects, each edge is compared with <a className="font-semibold text-brand underline" href="https://zenodo.org/records/25057309" target="_blank" rel="noreferrer">CollecTRI2</a>, a collection of published regulator–target links. This does not change any score or rank.</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li><strong>Reported</strong>: listed by a curated source or by at least two papers.</li>
+            <li><strong>Limited</strong>: found by text mining in one paper.</li>
+            <li><strong>Not found</strong>: the regulator is in the database, but this edge is not. The edge may still be real.</li>
+            <li><strong>Can’t check</strong>: the database does not cover the regulator, or a gene name was not recognized.</li>
+          </ul>
+          <p className="mt-2">An edge with no resolved direction is checked both ways. The ≠ mark means the reported effect is the opposite of the inferred one. The number expected by chance assumes each regulator had random targets from your project. Well-studied genes have more reports, so the real count can be higher for that reason alone. A report may come from another tissue or condition, and it is not proof that the edge is active in your cells.</p>
+        </section>
+
+        <section className="mt-5 border-t border-slate-100 pt-5">
           <h4 className="font-extrabold text-slate-900">
             How the metrics are calculated
           </h4>

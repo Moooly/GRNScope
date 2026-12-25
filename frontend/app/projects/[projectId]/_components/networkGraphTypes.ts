@@ -62,6 +62,8 @@ export type NetworkGraphProps = {
   onWidthByChange?: (value: import("./network/encoding").EdgeWidthBy) => void;
   /** Show only activation, repression or sign-unknown links. */
   effect?: import("./network/encoding").EffectFilter;
+  /** When set, only these links are shown (the literature filter). */
+  visibleEdgeKeys?: ReadonlySet<string> | null;
   /** Display menu: spacing (100–250 %) and a counter that re-solves the layout. */
   spacing?: number;
   layoutNonce?: number;

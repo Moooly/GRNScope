@@ -29,6 +29,8 @@ import {
   inlineSvgComputedStyles,
 } from "./_lib/svgExport";
 import { useVisualizationContext } from "./_hooks/useVisualizationContext";
+import { useLiteratureLinks } from "./_hooks/useLiteratureLinks";
+import { literatureCitation } from "./_components/network/literature";
 import AnalysisSetupSection from "./_components/AnalysisSetupSection";
 import StopProjectModal from "../_components/StopProjectModal";
 import useProjectDetailData from "./_hooks/useProjectDetailData";
@@ -278,6 +280,8 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const { context: visualizationContext, loading: isVisualizationContextLoading, failed: contextFailed, request: requestContext } =
     useVisualizationContext(projectId, project, metadata, trajectoryRequestedGenes,
       !isLoadingCompletedResults && Object.keys(algorithmResults).length > 0);
+  const { index: literature, notice: literatureNotice } = useLiteratureLinks(projectId,
+    !isLoadingCompletedResults && Object.keys(algorithmResults).length > 0);
 
   const seededProjectIdRef = useRef<string | null>(null);
   // Set when the reader changes a Results Setting; only then is it remembered.
@@ -2345,6 +2349,7 @@ useEffect(() => {
     methodRows: standardizedAlgorithmEdgeRows,
     consensusRows: consensusCandidateRows,
     filteredRows: activeEdges,
+    literature,
     settings: {
       job_id: latestJob?.job_id,
       scope: selectedResultScopeId,
@@ -2354,6 +2359,7 @@ useEffect(() => {
       direction_confidence_threshold: directionConfidenceThreshold,
       sign_confidence_threshold: signConfidenceThreshold,
       minimum_method_support: consensusThreshold,
+      literature_database: literature ? literatureCitation(literature.database) : null,
       comparison: { top_edges: 100, mode: "topology", metric: "jaccard" },
       trajectory_genes: visualizationContext?.trajectory?.genes ?? [],
       trajectory_lineage: visualizationContext?.trajectory?.lineages?.[0]?.name,
@@ -2372,6 +2378,7 @@ useEffect(() => {
     isVisualizationContextLoading,
     consensusCandidateRows,
     activeEdges,
+    literature,
     latestJob?.job_id,
     evidenceThreshold,
     confidenceThreshold,
@@ -2908,6 +2915,8 @@ useEffect(() => {
                         onExportCircosPng={handleExportCircosPng}
                         onGraphReady={handleGraphReady}
                         genomeReference={genomeReference}
+                        literature={literature}
+                        literatureNotice={literatureNotice}
                         networkNodes={networkNodes}
                         filteredNetworkEdges={filteredNetworkEdges}
                         selectedGene={selectedGene}

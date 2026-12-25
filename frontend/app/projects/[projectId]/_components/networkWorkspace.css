@@ -372,8 +372,9 @@
 .grn-split-handle:focus-visible::after { opacity: 1; background: #aeb8c2; }
 .grn-split-handle:focus-visible { outline: none; }
 .tp { --tp-ink: #1f2a33; --tp-muted: #5b6672; --tp-line: #e9ecf0; --tp-sheet: #f7f8fa;
-  display: flex; flex-direction: column; min-width: 0; height: clamp(450px, calc(100dvh - 405px), 820px);
-  margin: 4px 14px 14px 0; background: var(--tp-sheet); border: 1px solid #eef0f3; border-radius: 14px; overflow: hidden;
+  /* Fills the network's row; its own content never makes the row taller. */
+  display: flex; flex-direction: column; min-width: 0; contain: size;
+  margin: 14px 14px 14px 0; background: var(--tp-sheet); border: 1px solid #eef0f3; border-radius: 14px; overflow: hidden;
   font-size: 13px; color: var(--tp-ink); }
 .tp-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 14px; }
 .tp-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: #eceff3; }
@@ -386,13 +387,30 @@
 /* Panel hidden: the same button, mirrored, in the corner where the panel's own sat. */
 .tp-show { position: absolute; top: 10px; right: 10px; z-index: 6; margin: 0; }
 .tp-filter { padding: 0 14px 10px; }
+.tp-lit { display: grid; gap: 6px; padding: 0 12px 8px; }
+.tp-lit select { width: 100%; padding: 4px 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font-size: 13px; color: var(--tp-ink); }
+.tp-lit p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--tp-muted); }
+.tp-lit-active { justify-self: start; padding: 3px 10px; border: 1px solid #e3e7ec; border-radius: 999px; background: #fff; font: inherit; font-size: 12px; color: var(--tp-ink); }
+.tp-lit-note { margin: 0; padding: 0 14px 8px; font-size: 12px; line-height: 1.45; color: var(--tp-muted); }
+.tp-lit-tag { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 500; color: #5b6672; }
+.tp-lit-tag.is-stronger { background: #e3f2ea; color: #1f6b47; }
+.tp-lit-tag.is-limited { background: #f6efdc; color: #7d5f17; }
+.tp-back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 11px; border: 1px solid #e3e7ec; border-radius: 9px; background: #fff; font: inherit; font-size: 13px; font-weight: 500; color: var(--tp-ink); cursor: pointer; }
+.tp-back:hover { border-color: #cfd5dc; color: var(--color-brand); }
+.tp-lit-card { display: grid; gap: 5px; padding: 12px 14px; border-radius: 11px; background: #fff; border: 1px solid #eef0f3; font-size: 13px; line-height: 1.45; color: var(--tp-muted); }
+.tp-lit-card p { margin: 0; overflow-wrap: anywhere; }
+.tp-lit-card .tp-lit-answer { font-weight: 600; color: var(--tp-ink); }
+.tp-lit-card .tp-lit-warn { color: #9a4a12; }
+.tp-lit-card a { color: var(--color-brand); text-decoration: underline; text-underline-offset: 2px; }
+.tp-lit-card summary { cursor: pointer; font-size: 12px; }
+.tp-lit-card details > div { display: grid; gap: 5px; margin-top: 6px; font-size: 12px; }
 .figure-filter.is-inline { padding: 0; border: 0; gap: 2px; font-size: inherit; flex-wrap: nowrap; }
 @media (max-width: 720px) {
 .grn-split.grn-split-open { grid-template-columns: minmax(0, 1fr); }
 
 .grn-split-handle { display: none; }
 
-.grn-split .tp { width: auto; height: min(560px, 70dvh); margin: 0 12px 12px; }
+.grn-split .tp { width: auto; height: min(560px, 70dvh); contain: none; margin: 0 12px 12px; }
 
 .tp-head { flex-wrap: wrap; padding-inline: 6px; gap: 4px; }
 
@@ -452,7 +470,7 @@
 .tp-more,
 .tp-more-link { display: block; margin: 8px auto 4px; padding: 5px 12px; border: 1px solid #e3e7ec; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; color: var(--tp-ink); cursor: pointer; }
 .tp-more-link { min-height: 28px; margin: 6px 0 0 auto; border: 0; background: none; font-weight: 500; }
-.tp-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
+.tp-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
 .tp-section-head h4 { margin: 0; }
 .tp-section-head .tp-more-link { margin: 0; padding: 0 4px; }
 .tp-section-head .tp-more-link:hover { color: var(--color-brand); }
@@ -460,11 +478,7 @@
 .tp-link { border: 0; background: none; color: var(--tp-ink); font: inherit; font-weight: 500; cursor: pointer; padding: 0; }
 .tp-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Cards: overview, gene, link. */
-.tp-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 2px 6px 6px; }
-.tp-crumb { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tp-muted); }
-.tp-crumb b { color: var(--tp-ink); font-weight: 600; }
-.tp-back { border: 0; background: none; padding: 0; font: inherit; color: var(--tp-muted); cursor: pointer; }
-.tp-back:hover { color: var(--tp-ink); }
+.tp-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 2px 6px 6px; }
 .tp-x { margin-left: auto; width: 32px; height: 32px; border: 1px solid #e3e7ec; border-radius: 8px; background: #fff; color: #5b6672; cursor: pointer; font-size: 12px; }
 .tp-gene-head { display: flex; align-items: center; gap: 14px; }
 .tp-gene-head h3 { margin: 0 0 4px; font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
@@ -484,7 +498,8 @@
 .tp-section td:first-child { padding-left: 4px; }
 .tp-empty { margin: 4px; font-size: 13px; color: #5b6672; }
 .tp-card-actions { display: flex; justify-content: space-between; padding: 4px 4px 0; font-size: 13px; }
-.tp-sub { margin: -6px 0 0; text-align: center; font-size: 13px; color: var(--tp-muted); }
+.tp-sub b { font-weight: 600; color: var(--tp-ink); }
+.tp-sub { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--tp-muted); }
 .tp-link-head { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 0 0; }
 .tp-link-head button { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; font: inherit; cursor: pointer; padding: 4px 8px; border-radius: 10px; }
 .tp-link-head button:hover { background: #fff; }

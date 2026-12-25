@@ -1,0 +1,18 @@
+{
+  "name": "CollecTRI2",
+  "version": "2.0",
+  "released": "2026-12-10",
+  "species": "human",
+  "url": "https://zenodo.org/records/25057309",
+  "license": "CC BY 4.0",
+  "input_md5": "958f56c710a2f995827c9d89a5d353bd",
+  "sha256": "f34e46a09093e6a78742a422aecc7a5d0cbb137c7ed480d7c51071aadff69ced",
+  "excluded_sources": [
+    "GEREDB"
+  ],
+  "sign_agreement": 0.75,
+  "link_count": 113645,
+  "regulator_count": 1209,
+  "stronger_count": 47398,
+  "family_count": 9593
+}

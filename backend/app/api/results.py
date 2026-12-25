@@ -34,6 +34,7 @@ from ..services.demo_service import (
     get_demo_ranked_edges_path,
     is_demo_project,
 )
+from ..services.literature_link_service import build_literature_links
 from ..services.visualization_context_service import (
     build_ground_truth_context,
     build_visualization_context,
@@ -278,6 +279,22 @@ async def get_visualization_context(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/projects/{project_id}/literature-links")
+async def get_literature_links(project_id: str, request: Request, response: Response):
+    owner_id = get_or_create_client_id(request, response)
+    if is_demo_project(project_id):
+        project_dir = get_demo_project_root()
+        response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
+    else:
+        project_dir = PROJECTS_ROOT / project_id
+        require_project_reader(project_dir, owner_id, request)
+    try:
+        context = await run_in_threadpool(build_literature_links, project_dir=project_dir)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"ok": True, "project_id": project_id, **context}
 
 
 def compact_result_for_client(result: dict) -> dict:

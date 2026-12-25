@@ -1,5 +1,6 @@
 import { downloadCsv } from "./downloads";
 import type { AggregatedEdge } from "./types";
+import { LITERATURE_HEAD, literatureCells, type LiteratureIndex } from "../_components/network/literature";
 import type { OutputFile } from "../_components/OutputExportContext";
 
 export type PackageOutput = {
@@ -10,14 +11,14 @@ export type PackageOutput = {
   build: (format: "svg" | "png", signal: AbortSignal) => Promise<OutputFile[]>;
 };
 
-export function edgeOutputFile(filename: string, edges: AggregatedEdge[]): OutputFile {
+export function edgeOutputFile(filename: string, edges: AggregatedEdge[], literature?: LiteratureIndex | null): OutputFile {
   let result: OutputFile | undefined;
   downloadCsv(filename, [
-    ["rank", "source", "target", "evidence", "confidence", "raw_score", "evidence_ci_lower", "evidence_ci_upper", "runs_recovered", "bootstrap_runs", "direction", "direction_confidence", "sign", "sign_confidence", "support", "supporting_methods"],
+    ["rank", "source", "target", "evidence", "confidence", "raw_score", "evidence_ci_lower", "evidence_ci_upper", "runs_recovered", "bootstrap_runs", "direction", "direction_confidence", "sign", "sign_confidence", "support", "supporting_methods", ...(literature ? LITERATURE_HEAD : [])],
     ...edges.map(edge => [edge.rank, edge.source, edge.target, edge.score, edge.confidence,
       Object.entries(edge.perAlgorithmRawScores ?? {}).map(([id, score]) => `${id}:${score}`).join(";"),
       edge.evidenceCiLower, edge.evidenceCiUpper, edge.bootstrapSelectedRuns, edge.bootstrapRunCount,
-      edge.direction, edge.directionConfidence, edge.sign, edge.signConfidence, edge.count, edge.supportingAlgorithms.join(";")]),
+      edge.direction, edge.directionConfidence, edge.sign, edge.signConfidence, edge.count, edge.supportingAlgorithms.join(";"), ...(literature ? literatureCells(literature.lookup(edge)) : [])]),
   ], (blob, name) => { result = { blob, filename: name }; });
   return result!;
 }

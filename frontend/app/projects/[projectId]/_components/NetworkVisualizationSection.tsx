@@ -24,6 +24,8 @@ import { CONFIDENCE_OPACITY, figureCounts, passesEffect, type EdgeWidthBy, type 
 import { nodeDegrees } from "./network/model";
 import { NetworkViewCountsProvider, type NetworkViewCounts } from "./networkViewCounts";
 import NetworkTablePanel from "./network/TablePanel";
+import LiteratureBar from "./network/LiteratureBar";
+import { LITERATURE_LABELS, summarizeLiterature, type LiteratureFilter, type LiteratureIndex, type LiteratureResult } from "./network/literature";
 import { hasDirection } from "./networkVisualEncoding";
 import type { AggregatedEdge, NodeInfo, GenomeReference } from "../_lib/types";
 import type { NetworkFigureContext } from "./networkFigureExport";
@@ -69,6 +71,9 @@ type Props = {
   filterSummary: string;
   projectName?: string;
   projectId?: string;
+  /** Known links for this project, or a sentence saying why there are none. */
+  literature?: LiteratureIndex | null;
+  literatureNotice?: string | null;
 };
 
 const layoutOptions = [
@@ -116,6 +121,8 @@ function NetworkVisualizationSection(props: Props) {
     selectedAlgorithmIds,
     scopeLabel,
     resultsControls,
+    literature = null,
+    literatureNotice = null,
   } = props;
   const [isExportConfirmOpen, setIsExportConfirmOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
@@ -270,15 +277,42 @@ function NetworkVisualizationSection(props: Props) {
   const effectiveSizeBy: NodeSizeBy = edgeSummary.hasDirected ? sizeBy : "all";
   const effectiveEffect: EffectFilter =
     effect === "unknown" && edgeSummary.signCounts.unknown === 0 ? "all" : effect;
-  const visibleEdges = useMemo(() => edges.filter((e) => passesEffect(e.sign, effectiveEffect)), [edges, effectiveEffect]);
+  const effectEdges = useMemo(() => edges.filter((e) => passesEffect(e.sign, effectiveEffect)), [edges, effectiveEffect]);
+  const literatureByKey = useMemo<Map<string, LiteratureResult> | null>(
+    () => literature ? new Map(edges.map((e) => [e.key, literature.lookup(e)])) : null, [edges, literature]);
+  const literatureSummary = useMemo(
+    () => literatureByKey ? summarizeLiterature(effectEdges.map((e) => literatureByKey.get(e.key)!)) : null, [effectEdges, literatureByKey]);
+  const [literatureFilter, setLiteratureFilter] = useState<LiteratureFilter>("all");
+  // A choice that no longer matches any edge falls back to showing everything.
+  const effectiveLiterature: LiteratureFilter =
+    literatureFilter !== "all" && literatureSummary?.[literatureFilter] ? literatureFilter : "all";
+  const visibleEdges = useMemo(() => effectiveLiterature === "all" || !literatureByKey ? effectEdges
+    : effectEdges.filter((e) => literatureByKey.get(e.key)?.status === effectiveLiterature), [effectEdges, effectiveLiterature, literatureByKey]);
+  const visibleEdgeKeys = useMemo(
+    () => effectiveLiterature === "all" ? null : new Set(visibleEdges.map((e) => e.key)), [effectiveLiterature, visibleEdges]);
+  const literatureBar = useCallback((full: boolean) => literatureSummary
+    ? <LiteratureBar full={full} summary={literatureSummary} filter={effectiveLiterature} onFilterChange={setLiteratureFilter} />
+    : full && literatureNotice ? <p className="tp-lit-note">{literatureNotice}</p> : null, [literatureSummary, effectiveLiterature, literatureNotice]);
+  // Each filter's counts respect the other filter, so they match the figure.
+  const effectCounts = useMemo(() => {
+    const counts = { all: 0, activation: 0, repression: 0, unknown: 0 };
+    for (const e of edges) {
+      if (effectiveLiterature !== "all" && literatureByKey?.get(e.key)?.status !== effectiveLiterature) continue;
+      counts.all++;
+      counts[e.sign === 1 ? "activation" : e.sign === -1 ? "repression" : "unknown"]++;
+    }
+    return counts;
+  }, [edges, effectiveLiterature, literatureByKey]);
+  const filterSummary = effectiveLiterature === "all" ? props.filterSummary
+    : `${props.filterSummary}; literature: ${LITERATURE_LABELS[effectiveLiterature].toLowerCase()} only`;
   const circosSummary = useMemo(() => networkLayout === "circos" && genomeReference
     ? buildCircosSummary(nodes, visibleEdges, genomeReference) : null,
   [networkLayout, genomeReference, nodes, visibleEdges]);
   const circosView = circosSummary ? circosScope(circosSummary, circosFocus) : null;
   const linkFilter = (variant: "line" | "chips" | "inline") => (
     <NetworkLinkFilter
-      relationships={edges.length}
-      signCounts={edgeSummary.signCounts}
+      relationships={effectCounts.all}
+      signCounts={effectCounts}
       effect={effectiveEffect}
       onEffectChange={setEffect}
       palette={figurePalette}
@@ -344,7 +378,7 @@ function NetworkVisualizationSection(props: Props) {
   const [legendCopied, setLegendCopied] = useState(false);
   const paperContext = (): PaperContext => ({
     projectName: props.projectName ?? "network", projectId: props.projectId ?? "",
-    methods: selectedAlgorithmIds, filters: props.filterSummary, scope: scopeLabel,
+    methods: selectedAlgorithmIds, filters: filterSummary, scope: scopeLabel, literature,
     focus: isolatedGene, effect: effectiveEffect, palette: figurePalette, sizeBy,
     widthBy: selectedAlgorithmIds.length > 1 ? widthBy : "evidence",
   });
@@ -362,7 +396,7 @@ function NetworkVisualizationSection(props: Props) {
       else if (what === "svg") data.saveBlob(figures.paperFigureSvg(graph), `${base}-figure.svg`);
       else if (what === "png") data.saveBlob(await figures.paperFigurePng(graph), `${base}-figure.png`);
       else if (what === "xlsx") data.saveBlob(await data.supplementaryWorkbook(nodes, visibleEdges, ctx), `${base}-table.xlsx`);
-      else if (what === "csv") data.saveBlob(new Blob([data.linksCsv(visibleEdges)], { type: "text/csv;charset=utf-8" }), `${base}-edges.csv`);
+      else if (what === "csv") data.saveBlob(new Blob([data.linksCsv(visibleEdges, literature)], { type: "text/csv;charset=utf-8" }), `${base}-edges.csv`);
       else {
         const { default: JSZip } = await import("jszip");
         const zip = new JSZip();
@@ -370,7 +404,7 @@ function NetworkVisualizationSection(props: Props) {
         zip.file(`${base}-figure.svg`, figures.paperFigureSvg(graph));
         zip.file(`${base}-figure.png`, await figures.paperFigurePng(graph));
         zip.file(`${base}-table.xlsx`, await data.supplementaryWorkbook(nodes, visibleEdges, ctx));
-        zip.file(`${base}-edges.csv`, data.linksCsv(visibleEdges));
+        zip.file(`${base}-edges.csv`, data.linksCsv(visibleEdges, literature));
         zip.file(`${base}-figure-legend.txt`, `${data.figureLegend(nodes, visibleEdges, ctx)}\n`);
         data.saveBlob(await zip.generateAsync({ type: "blob", compression: "DEFLATE" }), `${base}.zip`);
       }
@@ -444,7 +478,7 @@ function NetworkVisualizationSection(props: Props) {
           edgeCount: edges.length,
           matchingEdges: filteredNetworkEdges.length,
           methods: selectedAlgorithmIds,
-          filters: props.filterSummary,
+          filters: filterSummary,
           focus: isolatedGene,
           highlightedMethod: null,
           selectionRule: isolatedGene ? "All matching direct relationships of the focused gene" : opening.trimmed ? `Overview: top ${opening.shown} by method support, then verified bootstrap confidence or evidence` : "All relationships passing the selected filters",
@@ -714,6 +748,7 @@ function NetworkVisualizationSection(props: Props) {
                 onSizeByChange={setSizeBy}
                 onWidthByChange={setWidthBy}
                 effect={effectiveEffect}
+                visibleEdgeKeys={visibleEdgeKeys}
                 spacing={100}
                 layoutNonce={layoutNonce}
                 palette={figurePalette}
@@ -939,6 +974,9 @@ function NetworkVisualizationSection(props: Props) {
               <NetworkTablePanel
                 edges={circosView?.edges ?? visibleEdges}
                 nodes={circosView?.nodes ?? nodes}
+                literature={literature}
+                literatureByKey={literatureByKey}
+                literatureBar={literatureBar}
                 methodCount={selectedAlgorithmIds.length}
                 selectedGene={selectedVisibleNode?.id ?? null}
                 selectedEdgeKey={selectedEdge?.key ?? null}

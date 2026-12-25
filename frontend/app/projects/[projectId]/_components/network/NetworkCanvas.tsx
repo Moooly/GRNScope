@@ -42,12 +42,12 @@ function select(cy: Core, props: NetworkGraphProps) {
 
 /** Show only links of one effect. Positions never change, so the reader can
  * flip between effects and compare; a gene left without links fades. */
-function applyEffect(cy: Core, effect: EffectFilter) {
+function applyEffect(cy: Core, effect: EffectFilter, visibleKeys?: ReadonlySet<string> | null) {
   if (cy.destroyed()) return;
   cy.scratch("effectFilter", effect);
   cy.batch(() => {
-    cy.edges().forEach(e => { const hidden = !passesEffect(Number(e.data("sign")), effect); if (Boolean(e.data("effectHidden")) !== hidden) e.data("effectHidden", hidden); });
-    cy.nodes().forEach(n => { const faded = effect !== "all" && n.connectedEdges().every(e => Boolean(e.data("effectHidden"))); if (Boolean(n.data("effectFaded")) !== faded) n.data("effectFaded", faded); });
+    cy.edges().forEach(e => { const hidden = !passesEffect(Number(e.data("sign")), effect) || Boolean(visibleKeys && !visibleKeys.has(e.id())); if (Boolean(e.data("effectHidden")) !== hidden) e.data("effectHidden", hidden); });
+    cy.nodes().forEach(n => { const faded = (effect !== "all" || Boolean(visibleKeys)) && n.connectedEdges().every(e => Boolean(e.data("effectHidden"))); if (Boolean(n.data("effectFaded")) !== faded) n.data("effectFaded", faded); });
   });
 }
 
@@ -372,7 +372,7 @@ function NetworkCanvas(props: NetworkGraphProps) {
         const chosen = latest.current.spacing ?? 100;
         if (chosen !== 100) applyNetworkSpacing(cy, chosen / 100);
         select(cy, latest.current);
-        applyEffect(cy, latest.current.effect ?? "all");
+        applyEffect(cy, latest.current.effect ?? "all", latest.current.visibleEdgeKeys);
         glide(cy, previous, () => {});
       } else applyPresentation(cy, true);
       initial = false;
@@ -435,8 +435,8 @@ function NetworkCanvas(props: NetworkGraphProps) {
   useEffect(() => {
     const cy = coreRef.current;
     if (!cy || cy.destroyed() || busy.current) return;
-    applyEffect(cy, props.effect ?? "all");
-  }, [props.effect, elements]);
+    applyEffect(cy, props.effect ?? "all", props.visibleEdgeKeys);
+  }, [props.effect, props.visibleEdgeKeys, elements]);
 
   // Palette comparison: restyle in place, nothing moves.
   useEffect(() => {
