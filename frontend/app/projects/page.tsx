@@ -271,8 +271,8 @@ function ProjectsPageContent() {
     };
   }, [searchParams, router]);
 
-  const openCreate = (expressionFile?: File) => {
-    setCreatePrefill(expressionFile ? { expressionFile } : undefined);
+  const openCreate = (expressionFile?: File, secondGroupFile?: File) => {
+    setCreatePrefill(expressionFile ? { expressionFile, secondGroupFile } : undefined);
     setIsCreateOpen(true);
   };
 
@@ -570,7 +570,7 @@ function ProjectsPageContent() {
           <div className="mt-6">
             <ExpressionUpload onFile={openCreate} />
             <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 text-sm font-semibold text-brand">
-              <Link href="/projects/demo" className="inline-flex min-h-11 items-center gap-1.5 hover:underline">
+              <Link href="/projects/demo-interferon" className="inline-flex min-h-11 items-center gap-1.5 hover:underline">
                 Open demo
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M3 13 13 3M4 3h9v9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />

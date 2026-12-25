@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -11,6 +13,7 @@ from ..services.demo_perturbation_service import (
     get_demo_perturbation_state, get_demo_perturbation_result,
     demo_perturbation_download_path,
 )
+from ..services.group_comparison_service import dataset_folder
 from ..services.perturbation_service import (
     create_perturbation_run,
     get_gene_expression_profile,
@@ -23,6 +26,8 @@ from ..services.worker_queue import enqueue_perturbation_run, queue_enabled
 
 
 router = APIRouter()
+# Which dataset to use, in a project that has two.
+DatasetGroup = Literal["a", "b"] | None
 
 
 class PerturbationRunRequest(BaseModel):
@@ -37,6 +42,7 @@ def get_project_perturbations(
     project_id: str,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
@@ -51,7 +57,7 @@ def get_project_perturbations(
         return {
             "ok": True,
             "project_id": project_id,
-            "perturbations": get_perturbation_state(project_dir),
+            "perturbations": get_perturbation_state(dataset_folder(project_dir, group)),
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -63,6 +69,7 @@ def get_project_perturbation_expression_profile(
     gene: str,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     project_dir = PROJECTS_ROOT / project_id
@@ -71,7 +78,7 @@ def get_project_perturbation_expression_profile(
         return {
             "ok": True,
             "project_id": project_id,
-            "profile": get_gene_expression_profile(project_dir, gene),
+            "profile": get_gene_expression_profile(dataset_folder(project_dir, group), gene),
         }
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -87,6 +94,7 @@ def get_project_perturbation_result(
     run_id: str,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
@@ -100,7 +108,7 @@ def get_project_perturbation_result(
         return {
             "ok": True,
             "project_id": project_id,
-            "result": get_perturbation_result(project_dir, run_id),
+            "result": get_perturbation_result(dataset_folder(project_dir, group), run_id),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -114,6 +122,7 @@ def start_project_perturbation(
     payload: PerturbationRunRequest,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
@@ -122,17 +131,19 @@ def start_project_perturbation(
     project_dir = PROJECTS_ROOT / project_id
     require_project_owner(project_dir, owner_id)
     try:
+        folder = dataset_folder(project_dir, group)
+        target_id = str(folder.relative_to(PROJECTS_ROOT))
         status = create_perturbation_run(
-            project_dir,
+            folder,
             gene=payload.gene,
             perturbation_value=payload.perturbation_value,
             n_propagation=payload.n_propagation,
             clip_delta_x=payload.clip_delta_x,
         )
         if queue_enabled():
-            enqueue_perturbation_run(project_id, str(status["run_id"]))
+            enqueue_perturbation_run(target_id, str(status["run_id"]))
         else:
-            launch_perturbation_thread(project_id, str(status["run_id"]))
+            launch_perturbation_thread(target_id, str(status["run_id"]))
         return {
             "ok": True,
             "project_id": project_id,
@@ -157,6 +168,7 @@ def download_perturbation_result(
     filename: str,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
@@ -168,7 +180,7 @@ def download_perturbation_result(
     project_dir = PROJECTS_ROOT / project_id
     require_project_reader(project_dir, owner_id, request)
     try:
-        path = perturbation_download_path(project_dir, run_id, filename)
+        path = perturbation_download_path(dataset_folder(project_dir, group), run_id, filename)
         return FileResponse(path, filename=filename, media_type="text/csv")
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

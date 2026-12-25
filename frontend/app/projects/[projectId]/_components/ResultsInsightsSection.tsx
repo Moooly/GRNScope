@@ -60,7 +60,7 @@ export type VisualizationContext = {
   };
 };
 
-type InsightView = Exclude<ResultsHubView, "network" | "perturbation">;
+type InsightView = Exclude<ResultsHubView, "network" | "perturbation" | "groups">;
 
 type ResultsInsightsSectionProps = {
   projectId?: string;

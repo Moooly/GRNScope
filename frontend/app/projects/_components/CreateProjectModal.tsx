@@ -42,7 +42,7 @@ MYC,ENSG00000136997
 
 type CellOracleHelpTopic = "base-grn" | "cluster-labels";
 type CellOracleBaseGrnSource = "built-in" | "upload";
-type AdvancedSection = "genes" | "inputs" | "algorithms" | "results";
+type AdvancedSection = "groups" | "genes" | "inputs" | "algorithms" | "results";
 export type GeneSelectionStage = "detection" | "trajectory" | "variance";
 
 interface DatasetSummary {
@@ -190,8 +190,9 @@ interface CreateProjectModalProps {
   projectName: string;
   expressionFileName: string;
   isSampleLoading: boolean;
-  isSampleData: boolean;
-  onLoadSample: () => void;
+  /** Names the bundled sample in use, or null for the user's own file. */
+  sampleLabel: string | null;
+  onLoadSample: (kind: "network" | "groups") => void;
   expressionMatrixFormat: "csv" | "h5ad";
   expressionMatrixLayer: string;
   expressionMatrixOptions: ReadonlyArray<{ value: string; label: string }>;
@@ -242,6 +243,11 @@ interface CreateProjectModalProps {
   compatibleAlgorithms: ProjectAlgorithm[];
   selectedAlgorithms: ProjectAlgorithm[];
   datasetSummary: DatasetSummary;
+  comparisonField: ReactNode;
+  /** The groups being compared, or null when the comparison is off. */
+  comparisonSummary: string | null;
+  /** Why the group comparison is not ready, or null. */
+  comparisonHint: string | null;
   errors: string[];
   isSubmitting: boolean;
   algorithms: ProjectAlgorithm[];
@@ -266,7 +272,7 @@ interface CreateProjectModalProps {
   setTrajectoryBonferroni: (value: boolean) => void;
   setIncludeSignificantTFs: (value: boolean) => void;
   onExpressionMatrixLayerChange: (value: string) => void;
-  setExpressionFile: (file: File | null) => void;
+  setExpressionFile: (file: File | null, second?: File) => void;
   setPseudotimeFile: (file: File | null) => void;
   setPseudotimeFileName: (value: string) => void;
   setGroundTruthFile: (file: File | null) => void;
@@ -288,7 +294,7 @@ export default function CreateProjectModal({
   projectName,
   expressionFileName,
   isSampleLoading,
-  isSampleData,
+  sampleLabel,
   onLoadSample,
   expressionMatrixFormat,
   expressionMatrixLayer,
@@ -337,6 +343,9 @@ export default function CreateProjectModal({
   compatibleAlgorithms,
   selectedAlgorithms,
   datasetSummary,
+  comparisonField,
+  comparisonSummary,
+  comparisonHint,
   errors,
   isSubmitting,
   algorithms,
@@ -413,12 +422,23 @@ export default function CreateProjectModal({
     (species) => species.value === datasetSpecies,
   );
 
-  const selectExpressionFile = (file: File | null) => {
+  // The group sample, or two files added together, turn the comparison on.
+  const isComparing = comparisonSummary !== null;
+  const [wasComparing, setWasComparing] = useState(isComparing);
+  if (isComparing !== wasComparing) {
+    setWasComparing(isComparing);
+    if (isComparing) {
+      setIsCustomizeOpen(true);
+      setOpenAdvancedSection("groups");
+    }
+  }
+
+  const selectExpressionFile = (file: File | null, second?: File) => {
     if (!file && expressionFileName) {
       setIsCustomizeOpen(false);
       setOpenAdvancedSection(null);
     }
-    setExpressionFile(file);
+    setExpressionFile(file, second);
   };
 
   const selectPseudotimeFile = (file: File | null) => {
@@ -485,14 +505,14 @@ export default function CreateProjectModal({
 
     autoSelectedDatasetRef.current = autoSelectKey;
     // The sample comes with its own short list of quick methods.
-    if (!isSampleData) onSelectAll();
+    if (!sampleLabel) onSelectAll();
   }, [
     compatibleAlgorithms.length,
     hasExpressionFile,
     datasetSummary.hasPseudotime,
     expressionFileName,
     isLoadingAlgorithms,
-    isSampleData,
+    sampleLabel,
     onSelectAll,
   ]);
 
@@ -557,10 +577,11 @@ export default function CreateProjectModal({
     !matrixState ||
     !datasetSpecies ||
     selectedAlgorithms.length === 0 ||
-    isLoadingAlgorithms;
+    isLoadingAlgorithms ||
+    comparisonHint !== null;
 
   const startHint = !hasExpressionFile
-    ? "Upload an expression matrix to continue."
+    ? null
     : isMatrixStateDetecting
       ? "Inspecting the expression matrix…"
       : !matrixState
@@ -571,7 +592,7 @@ export default function CreateProjectModal({
             ? "Loading compatible algorithms…"
             : selectedAlgorithms.length === 0
               ? "Select at least one algorithm to continue."
-              : null;
+              : comparisonHint;
 
   const cellOracleSpeciesLabel =
     CELLORACLE_SPECIES_OPTIONS.find((species) => species.value === cellOracleSpecies)?.label ??
@@ -648,25 +669,6 @@ export default function CreateProjectModal({
             New project
           </h2>
           <div className="-mr-2 -mt-1 flex shrink-0 items-center gap-1">
-          <a
-            href="/samples/grnscope-sample-dataset.zip"
-            download
-            aria-label="Download sample dataset"
-            title="Download sample dataset"
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-brand-soft hover:text-brand max-sm:h-11"
-          >
-            <svg viewBox="0 0 18 18" className="h-4 w-4" fill="none" aria-hidden="true">
-              <path
-                d="M9 2.75v8m0 0L6.25 8M9 10.75 11.75 8M3.5 14.75h11"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="hidden sm:inline">Sample dataset</span>
-            <span className="sm:hidden">Sample</span>
-          </a>
           <button
             type="button"
             onClick={onClose}
@@ -687,7 +689,7 @@ export default function CreateProjectModal({
                 <div className="relative min-h-28 px-4 py-4 sm:px-5">
                   <div className="min-w-0">
                     <p className="sm:pr-36 text-xs font-semibold uppercase tracking-widest text-brand">
-                      {isSampleData ? "Simulated sample · BEELINE" : "Expression matrix"}
+                      {sampleLabel ?? "Expression matrix"}
                       {expressionMatrixFormat === "h5ad" ? " · AnnData" : ""}
                     </p>
                     <p
@@ -908,14 +910,15 @@ export default function CreateProjectModal({
             {!expressionFileName ? (
               <p className="mt-3 text-center text-sm text-slate-500">
                 No data yet?{" "}
-                <button
-                  type="button"
-                  onClick={onLoadSample}
-                  disabled={isSampleLoading}
-                  className="cursor-pointer font-semibold text-brand transition hover:text-brand-strong hover:underline disabled:opacity-60"
-                >
-                  {isSampleLoading ? "Loading sample data…" : "Load sample data"}
-                </button>
+                {isSampleLoading ? "Loading sample data…" : (
+                  <button
+                    type="button"
+                    onClick={() => onLoadSample("network")}
+                    className="cursor-pointer font-semibold text-brand transition hover:text-brand-strong hover:underline max-sm:min-h-11"
+                  >
+                    Load sample data
+                  </button>
+                )}
               </p>
             ) : null}
           </div>
@@ -959,6 +962,19 @@ export default function CreateProjectModal({
               id="create-project-options"
               className="rounded-2xl border border-slate-200 bg-white"
             >
+              <AdvancedAccordionSection
+                title="Differential network analysis"
+                summary={comparisonSummary || "Compare two groups, such as healthy and disease"}
+                open={openAdvancedSection === "groups"}
+                onToggle={() =>
+                  setOpenAdvancedSection((current) =>
+                    current === "groups" ? null : "groups",
+                  )
+                }
+              >
+                {comparisonField}
+              </AdvancedAccordionSection>
+
               <AdvancedAccordionSection
                 title="Gene selection"
                 summary={geneSelectionSummary}
@@ -1279,6 +1295,7 @@ export default function CreateProjectModal({
                 ? `${confidenceBootstrapRuns || "—"} confidence runs`
                 : "Automatic confidence"}
               {groundTruthFileName ? " · Benchmark included" : ""}
+              {comparisonSummary ? ` · ${comparisonSummary}` : ""}
               <span className="mt-1 block">Deleted after 30 days · <a className="text-brand underline underline-offset-2" target="_blank" rel="noreferrer" href="/privacy">Data privacy</a></span>
             </p>
           ) : null}

@@ -73,8 +73,24 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _job_folder(project_dir: Path) -> Path:
+    """One dataset of two sits in ``<project>/scopes/<dataset>``."""
+    return project_dir.parents[1] if project_dir.parent.name == "scopes" else project_dir
+
+
+def _celloracle_result(project_dir: Path) -> dict:
+    root = _job_folder(project_dir)
+    result = read_algorithm_result(root, "CELLORACLE")
+    if root == project_dir:
+        return result
+    scope = (result.get("scopes") or {}).get(project_dir.name) or {}
+    if scope.get("status") != "Completed":
+        raise FileNotFoundError("CellOracle did not finish for this dataset.")
+    return {**result, **scope, "scopes": None}
+
+
 def latest_celloracle_task(project_dir: Path) -> dict | None:
-    jobs = read_jobs_manifest(project_dir)
+    jobs = read_jobs_manifest(_job_folder(project_dir))
     latest_job = jobs[-1] if jobs else None
     if not latest_job:
         return None
@@ -106,7 +122,7 @@ def celloracle_availability(project_dir: Path) -> tuple[bool, str | None]:
             return False, "Perturbation will be available when CellOracle completes."
         return False, "Perturbation requires a successful CellOracle result."
     try:
-        result = read_algorithm_result(project_dir, "CELLORACLE")
+        result = _celloracle_result(project_dir)
     except FileNotFoundError:
         return False, "The completed CellOracle network file could not be found."
     ranked_path = result.get("ranked_edges_path")
@@ -125,7 +141,7 @@ def celloracle_availability(project_dir: Path) -> tuple[bool, str | None]:
 
 
 def celloracle_result_and_edges(project_dir: Path) -> tuple[dict, Path]:
-    result = read_algorithm_result(project_dir, "CELLORACLE")
+    result = _celloracle_result(project_dir)
     if (
         celloracle_expression_contract_version(result)
         < CELLORACLE_INPUT_CONTRACT_VERSION

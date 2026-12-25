@@ -14,6 +14,7 @@ type Props = {
   panel: "explorer" | "robustness" | "architecture" | "activity";
   projectId: string;
   scope: string;
+  scopeLabel: string;
   methods: string[];
   metadata: Map<string, AlgorithmCatalogItem>;
   results: Record<string, AlgorithmStoredResult>;
@@ -29,6 +30,7 @@ export default function RegulatoryInsights({
   panel,
   projectId,
   scope,
+  scopeLabel,
   methods,
   metadata,
   results,
@@ -69,6 +71,7 @@ export default function RegulatoryInsights({
       <Activity
         projectId={projectId}
         scope={scope}
+        scopeLabel={scopeLabel}
         edges={graph}
         initialGene={initialGene}
         openGene={openGene}
@@ -91,7 +94,7 @@ export default function RegulatoryInsights({
         </label>
         <span>
           {graph.length.toLocaleString()} edges · {methods.length} {methods.length === 1 ? "method" : "methods"}{" "}
-          · {scope}
+          · {scopeLabel}
         </span>
         {pool === "filtered" ? (
           <div className="flex flex-wrap gap-2 [&_button]:rounded-full [&_button]:bg-slate-100 [&_button]:px-2 [&_button]:py-1 [&_button:hover]:bg-slate-200">
@@ -120,6 +123,7 @@ export default function RegulatoryInsights({
           methods={methods}
           projectId={projectId}
           scope={scope}
+          scopeLabel={scopeLabel}
           initialGene={initialGene}
           showNetwork={showNetwork}
           filtered={pool === "filtered"}

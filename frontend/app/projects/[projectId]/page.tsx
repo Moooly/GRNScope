@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Core } from "cytoscape";
 import ProjectHeader from "./_components/ProjectHeader";
+import DatasetMenu, { type DataChoice, type DatasetMenuItem } from "./_components/DatasetMenu";
+import DemoAbout from "./_components/DemoAbout";
 import ProjectShareLink, { SharedProjectBadge } from "./_components/ProjectShareLink";
 import ResultsControlsSection from "./_components/ResultsControlsSection";
 import NetworkVisualizationSection from "./_components/NetworkVisualizationSection";
@@ -29,15 +31,18 @@ import {
   inlineSvgComputedStyles,
 } from "./_lib/svgExport";
 import { useVisualizationContext } from "./_hooks/useVisualizationContext";
+import { useGroupComparison } from "./_hooks/useGroupComparison";
 import { useLiteratureLinks } from "./_hooks/useLiteratureLinks";
 import { literatureCitation } from "./_components/network/literature";
 import AnalysisSetupSection from "./_components/AnalysisSetupSection";
 import StopProjectModal from "../_components/StopProjectModal";
 import useProjectDetailData from "./_hooks/useProjectDetailData";
 import { coordinateMatchesReference, referenceForProject } from "./_lib/genomeCoordinates";
+import { DEMO_DATASETS, demoDatasetFor, demoHiddenViews, demoHref, isDemoId } from "./_lib/demo";
 import { clearCachedResults } from "./_lib/resultsCache";
 import { API_BASE } from "../../_lib/apiConfig";
 import { apiFetch } from "../../_lib/clientIdentity";
+import { formatFileNameForDisplay } from "../_lib/formatFileName";
 import { modalDialog } from "../../_lib/modalDialog";
 import { MODAL_EXIT_MS } from "../../_lib/motion";
 import { useEscapeKey } from "../../_lib/useEscapeKey";
@@ -70,6 +75,8 @@ import { clamp } from "./_lib/utils";
 const loadingView = () => <p role="status" className="p-5 text-sm text-slate-600">Loading view…</p>;
 const loadResultsInsights = () => import("./_components/ResultsInsightsSection");
 const loadPerturbation = () => import("./_components/PerturbationAnalysisSection");
+const loadGroups = () => import("./_components/GroupComparisonSection");
+const GroupComparisonSection = dynamic(loadGroups, { loading: loadingView });
 const RegulatoryInsights = dynamic(() => import("./_components/RegulatoryInsights"), { loading: loadingView });
 const ResultsInsightsSection = dynamic(loadResultsInsights, { loading: loadingView });
 const PerturbationAnalysisSection = dynamic(loadPerturbation, { loading: loadingView });
@@ -188,13 +195,12 @@ export default function ProjectDetailPage() {
   const params = useParams<{ projectId: string }>();
   const routeProjectId = Array.isArray(params?.projectId) ? params.projectId[0] : params?.projectId;
   const projectId = routeProjectId === "sample" ? "demo" : routeProjectId;
-  const isDemoRoute = projectId === "demo" || routeProjectId === "sample";
-  return <ProjectDetailContent key={projectId} projectId={projectId} routeProjectId={routeProjectId} isDemoRoute={isDemoRoute} />;
+  const isDemoRoute = isDemoId(projectId);
+  return <ProjectDetailContent key={projectId} projectId={projectId} isDemoRoute={isDemoRoute} />;
 }
 
-function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
+function ProjectDetailContent({ projectId, isDemoRoute }: {
   projectId: string;
-  routeProjectId: string;
   isDemoRoute: boolean;
 }) {
 
@@ -214,7 +220,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     setLatestJob,
   } = useProjectDetailData({ projectId, isDemoRoute });
   const [selectedAlgorithmIds, setSelectedAlgorithmIds] = useState<string[]>([]);
-  const [selectedResultScopeId, setSelectedResultScopeId] = useState("global");
+  const [chosenScope, setChosenScope] = useState<{ projectId: string | undefined; id: string } | null>(null);
   const [evidenceThreshold, setEvidenceThreshold] = useState(DEFAULT_EVIDENCE_THRESHOLD);
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.8);
   const [directionConfidenceThreshold, setDirectionConfidenceThreshold] = useState(0);
@@ -262,13 +268,23 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   useEffect(() => {
     setRequestedView(urlView);
   }, [urlView]);
-  const setResultsHubView = useCallback((view: ResultsHubView, panel?: PanelName) => {
+  const router = useRouter();
+  // Which of the two datasets is open, in a project that has two.
+  const group = !project?.group_comparison ? null : searchParams.get("group") === "b" ? "b" : "a";
+  // A demo address may name a view that the other demo dataset has.
+  useEffect(() => {
+    const dataset = demoDatasetFor(projectId, urlView);
+    if (dataset) router.replace(demoHref(dataset, urlView));
+  }, [projectId, router, urlView]);
+  const setResultsHubView = useCallback((view: ResultsHubView, panel?: PanelName, data?: Exclude<DataChoice, "differential">) => {
     startTransition(() => {
       setRequestedView(view);
     });
     const params = new URLSearchParams(window.location.search);
     if (panel) params.set("panel", panel);
     else params.delete("panel");
+    if (data === "b") params.set("group", "b");
+    else if (data) params.delete("group");
     if (view === "network") params.delete("view");
     else params.set("view", RESULTS_VIEW_LABELS[view].toLowerCase());
     const query = params.toString();
@@ -278,7 +294,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   }, []);
   const [trajectoryRequestedGenes, setTrajectoryRequestedGenes] = useState<string[]>([]);
   const { context: visualizationContext, loading: isVisualizationContextLoading, failed: contextFailed, request: requestContext } =
-    useVisualizationContext(projectId, project, metadata, trajectoryRequestedGenes,
+    useVisualizationContext(projectId, group, project, metadata, trajectoryRequestedGenes,
       !isLoadingCompletedResults && Object.keys(algorithmResults).length > 0);
   const { index: literature, notice: literatureNotice } = useLiteratureLinks(projectId,
     !isLoadingCompletedResults && Object.keys(algorithmResults).length > 0);
@@ -397,7 +413,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       return;
     }
     const controller = new AbortController();
-    void apiFetch(`${API_BASE}/projects/${projectId}/perturbations`, { signal: controller.signal })
+    void apiFetch(`${API_BASE}/projects/${projectId}/perturbations${group ? `?group=${group}` : ""}`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return [];
         const payload = await response.json();
@@ -412,7 +428,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
         if (!controller.signal.aborted) setPerturbationGenes([]);
       });
     return () => controller.abort();
-  }, [cellOracleReady, projectId]);
+  }, [cellOracleReady, projectId, group]);
 
   // A linked view this project does not have opens the network instead.
   const hasTrajectory =
@@ -421,9 +437,11 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const hasGroundTruth =
     metadata?.has_ground_truth === true ||
     visualizationContext?.ground_truth?.available === true;
+  const hasGroups = Boolean(project?.group_comparison);
   const contextUnknown = !visualizationContext && !contextFailed;
   const resultsHubView: ResultsHubView =
     (requestedView === "perturbation" && !cellOracleReady) ||
+    (requestedView === "groups" && project && !hasGroups) ||
     (requestedView === "trajectory" && !hasTrajectory && !contextUnknown) ||
     (requestedView === "benchmark" && !hasGroundTruth && !contextUnknown)
       ? "network"
@@ -484,14 +502,21 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     });
   }, [resultsHubView]);
 
-  const documentTitle = `${
-    project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Project")
-  } · ${RESULTS_VIEW_LABELS[resultsHubView]} | GRNScope`;
+  const projectTitle = DEMO_DATASETS.find(({ id }) => id === projectId)?.label || project?.project_name?.trim() || "Untitled project";
+  const documentTitle = `${projectTitle} · ${RESULTS_VIEW_LABELS[resultsHubView]} | GRNScope`;
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = documentTitle;
+    const apply = () => {
+      if (document.title !== documentTitle) document.title = documentTitle;
+    };
+    apply();
+    // Next.js can write the site's default title after this page has loaded.
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true, characterData: true, subtree: true });
     return () => {
-      document.title = previousTitle;
+      observer.disconnect();
+      // Leave the title alone if the next page has already set its own.
+      if (document.title === documentTitle) document.title = previousTitle;
     };
   }, [documentTitle]);
 
@@ -521,7 +546,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   // so always select all completed demo algorithms by default.
   const previousCompletedIdsRef = useRef<string[]>([]);
   useEffect(() => {
-    if (projectId === "demo" || routeProjectId === "sample") {
+    if (isDemoRoute) {
       setSelectedAlgorithmIds(completedAlgorithmIds);
       previousCompletedIdsRef.current = completedAlgorithmIds;
       return;
@@ -549,11 +574,65 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     });
 
     previousCompletedIdsRef.current = completedAlgorithmIds;
-  }, [completedAlgorithmIds, projectId, routeProjectId]);
+  }, [completedAlgorithmIds, isDemoRoute]);
+
+  const availableResultScopes = useMemo(() => {
+    const scopeById = new Map<
+      string,
+      { id: string; label: string; type: string; cellCount?: number; skipped?: boolean }
+    >();
+    if (!hasGroups) scopeById.set("global", { id: "global", label: "Global", type: "global" });
+
+    completedAlgorithmIds.forEach((algorithmId) => {
+      const result = algorithmResults[algorithmId];
+      const scopes = result?.scopes;
+      if (!scopes) return;
+
+      Object.entries(scopes).forEach(([scopeId, scope]) => {
+        const existing = scopeById.get(scopeId);
+        scopeById.set(scopeId, {
+          id: scopeId,
+          label: scope.scope_label || existing?.label || scopeId,
+          type: scope.scope_type || existing?.type || "cluster",
+          cellCount: scope.cell_count ?? existing?.cellCount,
+          // Results of any one method are enough to open a scope.
+          skipped: (existing?.skipped ?? true) && scope.status === "Skipped",
+        });
+      });
+    });
+
+    return Array.from(scopeById.values()).sort((a, b) => {
+      if (a.id === "global") return -1;
+      if (b.id === "global") return 1;
+      // Keep the two compared groups in the order the reader chose.
+      if (a.type === "group" && b.type === "group") return a.id.localeCompare(b.id);
+      return a.label.localeCompare(b.label);
+    });
+  }, [algorithmResults, completedAlgorithmIds, hasGroups]);
+
+  // Two datasets in one project: each has results of its own.
+  const groupNames = useMemo(() => {
+    const comparison = project?.group_comparison;
+    return comparison ? { a: comparison.group_a, b: comparison.group_b } : null;
+  }, [project]);
+  const chosenScopeId = chosenScope?.projectId === projectId ? chosenScope?.id : undefined;
+  const selectedResultScopeId = groupNames
+    ? `group_${group}`
+    : availableResultScopes.some((scope) => scope.id === chosenScopeId) ? chosenScopeId! : "global";
+  const isGroupScope = groupNames !== null;
+  const selectedScopeLabel = groupNames && group
+    ? groupNames[group]
+    : availableResultScopes.find((scope) => scope.id === selectedResultScopeId)?.label ?? selectedResultScopeId;
+  // A method can fail on one dataset only. Counting it there would lower
+  // every score.
+  const scopeAlgorithmIds = useMemo(() => !isGroupScope ? completedAlgorithmIds : completedAlgorithmIds.filter(
+    (id) => algorithmResults[id]?.scopes?.[selectedResultScopeId]?.status === "Completed",
+  ), [isGroupScope, completedAlgorithmIds, algorithmResults, selectedResultScopeId]);
 
   const activeAlgorithmIds = useMemo(() => {
-    return selectedAlgorithmIds.filter((id) => completedAlgorithmIds.includes(id));
-  }, [completedAlgorithmIds, selectedAlgorithmIds]);
+    const active = selectedAlgorithmIds.filter((id) => scopeAlgorithmIds.includes(id));
+    return active.length === 0 && isGroupScope ? scopeAlgorithmIds : active;
+  }, [scopeAlgorithmIds, selectedAlgorithmIds, isGroupScope]);
 
   const confidenceRecoveryTopFraction = useMemo(() => {
     const configuredThreshold = Number(project?.confidence_evidence_threshold);
@@ -615,54 +694,18 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     [projectId, refreshProjectData]
   );
 
-  const availableResultScopes = useMemo(() => {
-    const scopeById = new Map<
-      string,
-      { id: string; label: string; type: string; cellCount?: number; skipped?: boolean }
-    >();
-    scopeById.set("global", { id: "global", label: "Global", type: "global" });
-
-    completedAlgorithmIds.forEach((algorithmId) => {
-      const result = algorithmResults[algorithmId];
-      const scopes = result?.scopes;
-      if (!scopes) return;
-
-      Object.entries(scopes).forEach(([scopeId, scope]) => {
-        const existing = scopeById.get(scopeId);
-        scopeById.set(scopeId, {
-          id: scopeId,
-          label: scope.scope_label || existing?.label || scopeId,
-          type: scope.scope_type || existing?.type || "cluster",
-          cellCount: scope.cell_count ?? existing?.cellCount,
-          skipped: existing?.skipped ?? scope.status === "Skipped",
-        });
-      });
-    });
-
-    return Array.from(scopeById.values()).sort((a, b) => {
-      if (a.id === "global") return -1;
-      if (b.id === "global") return 1;
-      return a.label.localeCompare(b.label);
-    });
-  }, [algorithmResults, completedAlgorithmIds]);
-
-  useEffect(() => {
-    if (availableResultScopes.some((scope) => scope.id === selectedResultScopeId)) {
-      return;
-    }
-    setSelectedResultScopeId("global");
-  }, [availableResultScopes, selectedResultScopeId]);
-
   useEffect(() => {
     if (!isDemoProject || hasAppliedDemoDefaultsRef.current) return;
-    if (activeAlgorithmIds.length < 7) return;
+    // Open on a small, readable network: edges that several methods agree on.
+    const agreement = projectId === "demo" ? 7 : 2;
+    if (activeAlgorithmIds.length < agreement) return;
 
     setEvidenceThreshold(DEFAULT_EVIDENCE_THRESHOLD);
     setConfidenceThreshold(0);
-    setConsensusThreshold(7);
+    setConsensusThreshold(agreement);
     setHasTouchedConsensusThreshold(true);
     hasAppliedDemoDefaultsRef.current = true;
-  }, [isDemoProject, activeAlgorithmIds.length]);
+  }, [isDemoProject, projectId, activeAlgorithmIds.length]);
 
   const algorithmMetaMap = useMemo(
     () => new Map(algorithmCatalog.map((item) => [item.id, item])),
@@ -2183,18 +2226,19 @@ useEffect(() => {
   }, [setResultsHubView]);
 
   const handleSelectedAlgorithmIdsChange = useCallback((value: string[]) => {
-    setSelectedAlgorithmIds(value);
+    // Methods without results for this group are not listed; keep their choice.
+    setSelectedAlgorithmIds((current) => [...value, ...current.filter((id) => !scopeAlgorithmIds.includes(id))]);
     setSelectedGene(null);
     setSelectedEdgeKey(null);
     setIsolatedGene(null);
-  }, []);
+  }, [scopeAlgorithmIds]);
 
   const handleSelectedResultScopeIdChange = useCallback((value: string) => {
-    setSelectedResultScopeId(value);
+    setChosenScope({ projectId, id: value });
     setSelectedGene(null);
     setSelectedEdgeKey(null);
     setIsolatedGene(null);
-  }, []);
+  }, [projectId]);
 
   const handleEvidenceThresholdChange = useCallback((value: number) => {
     touchResultSettings();
@@ -2259,9 +2303,9 @@ useEffect(() => {
         compact
         methodsOnly={methodsOnly}
         projectId={projectId}
-        completedAlgorithmIds={completedAlgorithmIds}
+        completedAlgorithmIds={scopeAlgorithmIds}
         algorithmCatalog={algorithmCatalog}
-        selectedAlgorithmIds={selectedAlgorithmIds}
+        selectedAlgorithmIds={isGroupScope ? activeAlgorithmIds : selectedAlgorithmIds}
         onChangeSelectedAlgorithmIds={handleSelectedAlgorithmIdsChange}
         resultScopes={availableResultScopes}
         selectedResultScopeId={selectedResultScopeId}
@@ -2289,7 +2333,9 @@ useEffect(() => {
   ), [
     tableSearch,
     projectId,
-    completedAlgorithmIds,
+    scopeAlgorithmIds,
+    isGroupScope,
+    activeAlgorithmIds,
     algorithmCatalog,
     selectedAlgorithmIds,
     handleSelectedAlgorithmIdsChange,
@@ -2309,7 +2355,6 @@ useEffect(() => {
     signConfidenceThreshold,
     handleSignConfidenceThresholdChange,
     consensusThreshold,
-    activeAlgorithmIds.length,
     handleConsensusThresholdChange,
     isResultsGuideOpen,
     handleOpenResultsGuide,
@@ -2334,6 +2379,46 @@ useEffect(() => {
     consensusThreshold,
   ]);
 
+  const groupMethodName = useCallback((id: string) => algorithmMetaMap.get(id)?.name ?? id, [algorithmMetaMap]);
+  const groupComparison = useGroupComparison(
+    projectId ?? undefined,
+    hasGroups,
+    `${completedAlgorithmIds.join()}|${project?.group_comparison?.status ?? ""}`,
+  );
+  const groupsRunning = allJobTasks.some(task => /^(running|queued)$/i.test(task.status));
+  const showGeneInNetwork = useCallback((gene: string, side?: "a" | "b") => {
+    resultTabsRef.current?.scrollIntoView({ behavior: "instant" });
+    setTableSearch("");
+    setIsolatedGene(gene);
+    setSelectedEdgeKey(null);
+    setSelectedGene(gene);
+    setResultsHubView("network", undefined, side);
+  }, [setResultsHubView]);
+  const dataChoice: DataChoice = resultsHubView === "groups" ? "differential" : group ?? "a";
+  const chooseData = (choice: DataChoice) => {
+    setSelectedGene(null);
+    setSelectedEdgeKey(null);
+    setIsolatedGene(null);
+    if (choice === "differential") return setResultsHubView("groups");
+    // Stay on the same tab and panel, so the datasets can be compared in turn.
+    if (resultsHubView !== "groups") setResultsHubView(resultsHubView, panel === panels[0] ? undefined : panel, choice);
+    else setResultsHubView("network", undefined, choice);
+  };
+  const datasetItems = (names: { a: string; b: string }): DatasetMenuItem[] => {
+    const dataset = (choice: "a" | "b") => {
+      const scope = availableResultScopes.find(({ id }) => id === `group_${choice}`);
+      const ready = scope && !scope.skipped;
+      return {
+        choice, label: names[choice], disabled: !ready, current: dataChoice === choice, onSelect: () => chooseData(choice),
+        about: !ready ? (groupsRunning ? "No results yet" : "No results") : scope.cellCount ? `${scope.cellCount.toLocaleString()} cells` : undefined,
+      };
+    };
+    return [dataset("a"), dataset("b"), {
+      choice: "differential", label: "Differential", about: `${names.a} vs ${names.b}`,
+      current: dataChoice === "differential", onSelect: () => chooseData("differential"),
+    }];
+  };
+
   const downloadOutputData = useMemo(() => ({
     insights: {
       projectId: projectId ?? undefined,
@@ -2353,6 +2438,7 @@ useEffect(() => {
     settings: {
       job_id: latestJob?.job_id,
       scope: selectedResultScopeId,
+      ...(groupNames ? { cells: selectedScopeLabel } : {}),
       methods: activeAlgorithmIds,
       evidence_threshold: evidenceThreshold,
       confidence_threshold: confidenceThreshold,
@@ -2364,9 +2450,15 @@ useEffect(() => {
       trajectory_genes: visualizationContext?.trajectory?.genes ?? [],
       trajectory_lineage: visualizationContext?.trajectory?.lineages?.[0]?.name,
     },
-    loading: isLoadingCompletedResults || isVisualizationContextLoading,
+    groupReport: groupComparison.report,
+    groupName: groupNames ? selectedScopeLabel : null,
+    loading: isLoadingCompletedResults || isVisualizationContextLoading || groupComparison.loading,
     contextFailed,
   }), [
+    groupNames,
+    selectedScopeLabel,
+    groupComparison.report,
+    groupComparison.loading,
     projectId,
     standardizedAlgorithmEdgeRows,
     algorithmMetaMap,
@@ -2599,13 +2691,10 @@ useEffect(() => {
               submitted status={latestJob?.overall_status} uploading={project.upload_status === "waiting_for_upload"} />
           )}
           <ProjectHeader
-            projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
+            projectName={projectTitle}
             projectId={isDemoProject ? undefined : projectId}
-            share={isDemoProject ? (
-              <Link href="/help#sample" className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-strong hover:underline">
-                Simulated data <span aria-hidden="true">↗</span>
-              </Link>
-            ) : isSharedProject ? <SharedProjectBadge />
+            title={groupNames ? <DatasetMenu name={formatFileNameForDisplay(projectTitle, 44)} items={datasetItems(groupNames)} /> : undefined}
+            share={isDemoProject ? <DemoAbout id={projectId} /> : isSharedProject ? <SharedProjectBadge />
               : project && projectId && !submitted ? <ProjectShareLink key={projectId} projectId={projectId} expiresAt={project.expires_at} status={latestJob?.overall_status} /> : null}
             progressPercent={analysisSummary.progressPercent}
             alertBanner={
@@ -2733,7 +2822,7 @@ useEffect(() => {
           />
 
           <div ref={resultTabsRef} className="scroll-mt-[var(--grnscope-header-height)]" aria-hidden="true" />
-          <div className="grn-enter grn-enter-3 top-[var(--grnscope-header-height)] z-[45] -mx-5 mt-3 sm:sticky border-b border-ink/15 bg-canvas/92 px-5 pt-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+          <div hidden={resultsHubView === "groups"} className="grn-enter grn-enter-3 top-[var(--grnscope-header-height)] z-[45] -mx-5 mt-3 sm:sticky border-b border-ink/15 bg-canvas/92 px-5 pt-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
             <ResultsHubViewSelector
               view={resultsHubView}
               onChange={view => {
@@ -2745,6 +2834,7 @@ useEffect(() => {
               }}
               onPrefetch={view => {
                 if (view === "perturbation") void loadPerturbation();
+                else if (view === "groups") void loadGroups();
                 else if (view !== "network") {
                   void loadResultsInsights();
                   if (view === "trajectory" || view === "benchmark") requestContext();
@@ -2754,6 +2844,7 @@ useEffect(() => {
               cellOracleStatus={cellOracleTask?.status}
               hasTrajectory={hasTrajectory}
               hasGroundTruth={hasGroundTruth}
+              hiddenViews={demoHiddenViews(projectId)}
             />
           </div>
 
@@ -2764,6 +2855,8 @@ useEffect(() => {
             {mountedViews.perturbation && projectId ? (
               <div hidden={resultsHubView !== "perturbation"}>
                 <PerturbationAnalysisSection
+                  key={group ?? "all"}
+                  group={group}
                   projectId={projectId}
                   cellOracleStatus={cellOracleTask?.status}
                   readOnly={isReadOnly}
@@ -2772,7 +2865,19 @@ useEffect(() => {
               </div>
             ) : null}
 
-            <div hidden={resultsHubView === "perturbation"}>
+            {resultsHubView === "groups" ? (
+              <GroupComparisonSection
+                report={groupComparison.report}
+                failed={groupComparison.failed}
+                onRetry={groupComparison.retry}
+                running={groupsRunning}
+                methodName={groupMethodName}
+                onShowNetwork={showGeneInNetwork}
+                onOpenGroup={groupNames ? chooseData : undefined}
+              />
+            ) : null}
+
+            <div hidden={resultsHubView === "perturbation" || resultsHubView === "groups"}>
               {isPreparingFinishedResults && (
                 <div className="rounded-2xl border border-slate-200 bg-white p-5">
                   <div className="flex flex-wrap items-center gap-3">
@@ -2852,6 +2957,7 @@ useEffect(() => {
                       panel={panel}
                       projectId={projectId}
                       scope={selectedResultScopeId}
+                      scopeLabel={selectedScopeLabel}
                       methods={activeAlgorithmIds}
                       metadata={algorithmMetaMap}
                       results={algorithmResults}
@@ -2864,14 +2970,7 @@ useEffect(() => {
                         setSelectedGene(null);
                         setResultsHubView("network", "explorer");
                       }}
-                      showNetwork={gene => {
-                        resultTabsRef.current?.scrollIntoView({ behavior: "instant" });
-                        setTableSearch("");
-                        setIsolatedGene(gene);
-                        setSelectedEdgeKey(null);
-                        setSelectedGene(gene);
-                        setResultsHubView("network");
-                      }}
+                      showNetwork={showGeneInNetwork}
                       reference={visualizationContext?.ground_truth?.edges}
                       filterSummary={filterChipsElement}
                     />
@@ -2906,7 +3005,7 @@ useEffect(() => {
                         projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
                         projectId={projectId ?? ""}
                         selectedAlgorithmIds={activeAlgorithmIds}
-                        scopeLabel={availableResultScopes.find(scope => scope.id === selectedResultScopeId)?.label ?? selectedResultScopeId}
+                        scopeLabel={selectedScopeLabel}
                         filterSummary={`Evidence ≥ ${Math.round(evidenceThreshold * 100)}%; confidence ≥ ${Math.round(confidenceThreshold * 100)}%; direction confidence ≥ ${Math.round(directionConfidenceThreshold * 100)}%; sign confidence ≥ ${Math.round(signConfidenceThreshold * 100)}%; support ≥ ${consensusThreshold}`}
                         filterChips={filterChipsElement}
                         networkLayout={networkLayout}

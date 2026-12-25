@@ -9,6 +9,7 @@ from scipy.stats import rankdata
 from sklearn.decomposition import PCA
 
 from .gene_ordering_service import _read_pseudotime_frame, GeneOrderingGenerationError
+from .group_comparison_service import GROUP_SCOPES, dataset_folder
 from .matrix_transformation_service import detect_delimiter, read_expression_frame
 from .visualization_context_service import (
     _analysis_expression_path, _expression_label, _pseudotime_path, read_manifest_for_visualization,
@@ -91,6 +92,12 @@ def _cell_csv(ids, gene, expression, targets, scores):
 
 
 def expression_report(project_dir: Path, scope: str, gene: str, requested: list[str], *, export=False):
+    if scope in GROUP_SCOPES:
+        # One dataset of two is read like a project of its own.
+        folder = dataset_folder(project_dir, scope[-1])
+        if folder == project_dir:
+            raise FileNotFoundError("Expression data is unavailable for this scope.")
+        project_dir, scope = folder, "global"
     manifest = read_manifest_for_visualization(project_dir)
     matrix_path, prepared = _analysis_expression_path(project_dir, manifest)
     path = matrix_path

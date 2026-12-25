@@ -110,3 +110,9 @@ export const PANEL_INDEX_CLASS =
 
 export const FIGURE_CAPTION_CLASS =
   "mt-3 border-t border-slate-100 pt-2.5 text-xs leading-5 text-slate-500";
+
+export const field =
+  "h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 font-medium min-w-0 max-w-full";
+export const link = "font-bold text-brand hover:underline underline-offset-4";
+export const note = "text-[13px] leading-5 text-slate-600";
+export const short = (value: string, max = 16) => (value.length > max ? value.slice(0, max - 1) + "…" : value);

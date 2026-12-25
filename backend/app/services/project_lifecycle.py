@@ -14,6 +14,7 @@ from ..repositories.job_repository import read_jobs_manifest
 from ..repositories.project_repository import read_project_manifest
 from .beeline_service import remove_project_runtime_mirror
 from .email_service import send_completion_email
+from .interferon_demo_service import install_interferon_demo_safely
 
 RETENTION_SECONDS = 30 * 86400
 NOTICE = ".completion.json"
@@ -156,6 +157,7 @@ async def _maintenance_loop():
 
 @asynccontextmanager
 async def lifespan(_app):
+    await asyncio.to_thread(install_interferon_demo_safely)
     task = asyncio.create_task(_maintenance_loop())
     try:
         yield

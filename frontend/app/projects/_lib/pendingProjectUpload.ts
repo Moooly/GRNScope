@@ -9,6 +9,8 @@ export type PendingProjectUpload = {
   clusterLabelsFile: File | null;
   geneOrderingFile: File | null;
   customTfListFile: File | null;
+  cellLabelsFile: File | null;
+  secondExpressionFile: File | null;
 };
 
 type PendingProjectUploadRecord = {
@@ -62,6 +64,14 @@ function uploadProjectFilesWithXhr(
     }
     if (upload.customTfListFile) {
       formData.append("custom_tf_list", upload.customTfListFile);
+    }
+
+    if (upload.cellLabelsFile) {
+      formData.append("cell_labels", upload.cellLabelsFile);
+    }
+
+    if (upload.secondExpressionFile) {
+      formData.append("second_expression_matrix", upload.secondExpressionFile);
     }
 
     const request = new XMLHttpRequest();

@@ -36,6 +36,8 @@ export type ProjectManifest = {
     species?: string | null;
     base_grn?: string | null;
   };
+  /** Set when the project compares two groups of cells. */
+  group_comparison?: { group_a: string; group_b: string; status?: string } | null;
   latest_job_id?: string | null;
   created_at?: string | null;
   expires_at?: number;

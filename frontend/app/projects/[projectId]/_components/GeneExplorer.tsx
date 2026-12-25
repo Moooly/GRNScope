@@ -25,6 +25,7 @@ type Props = {
   methods: string[];
   projectId: string;
   scope: string;
+  scopeLabel: string;
   initialGene: string;
   filtered: boolean;
   showNetwork: (gene: string) => void;
@@ -37,6 +38,7 @@ export default function GeneExplorer({
   methods,
   projectId,
   scope,
+  scopeLabel,
   initialGene,
   filtered,
   showNetwork,
@@ -287,11 +289,11 @@ export default function GeneExplorer({
           ))}
           <text x={8} y={158 + list.length * 26} fill="#526579">
             Edges {offset + 1}–{offset + list.length} of {links.length} · {methods.length} selected methods ·{" "}
-            {short(scope, 30)}
+            {short(scopeLabel, 30)}
           </text>
         </Plate>
       )}
-      {profile && <ExpressionReport projectId={projectId} scope={scope} gene={gene} targets={[]} />}
+      {profile && <ExpressionReport projectId={projectId} scope={scope} scopeLabel={scopeLabel} gene={gene} targets={[]} />}
     </div>
   );
 }

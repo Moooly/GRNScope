@@ -1,5 +1,7 @@
 export type MatrixState = "raw" | "normalized" | "log_normalized";
 export type MatrixStateConfidence = "high" | "medium" | "low";
+import type { CellLabels } from "./cellLabels";
+
 export type ExpressionMatrixFormat = "csv" | "h5ad";
 
 export type MatrixStateDetection = {
@@ -36,12 +38,15 @@ export type ExpressionMatrixInspection = {
   detection: MatrixStateDetection;
   selectedMatrix?: string;
   matrices?: ExpressionMatrixOption[];
+  /** Labels stored with the cells of an AnnData file. */
+  cellLabels?: CellLabels | null;
+  cellIdSample?: string[] | null;
 };
 
 const MAX_SAMPLED_CELLS = 96;
 const INTEGER_TOLERANCE = 1e-6;
 
-function parseDelimitedLine(line: string, delimiter: string): string[] {
+export function parseDelimitedLine(line: string, delimiter: string): string[] {
   const fields: string[] = [];
   let value = "";
   let insideQuotes = false;
@@ -70,7 +75,7 @@ function countDelimitedFields(line: string, delimiter: string): number {
   return parseDelimitedLine(line, delimiter).length;
 }
 
-function detectDelimiter(header: string): string {
+export function detectDelimiter(header: string): string {
   return [",", "\t", ";"].reduce((bestDelimiter, delimiter) =>
     countDelimitedFields(header, delimiter) >
     countDelimitedFields(header, bestDelimiter)

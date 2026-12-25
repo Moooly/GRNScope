@@ -36,8 +36,8 @@ function Example({ children, file }: { children: string; file?: string }) {
   </div>;
 }
 
-function Demo({ query, children }: { query: string; children: ReactNode }) {
-  return <Link target="_blank" rel="noopener" href={"/projects/demo?" + query} prefetch={false} className={link}>{children} ↗</Link>;
+function Demo({ query, data = "demo", children }: { query: string; data?: "demo" | "demo-interferon"; children: ReactNode }) {
+  return <Link target="_blank" rel="noopener" href={`/projects/${data}?${query}`} prefetch={false} className={link}>{children} ↗</Link>;
 }
 
 function NetworkKey() {
@@ -91,6 +91,7 @@ export default function HelpPage() {
           ["Network hubs", <Demo key="panel=architecture" query="panel=architecture">Network → Architecture</Demo>],
           ["Method overlap", <Demo key="view=comparison" query="view=comparison">Comparison → Agreement</Demo>],
           ["Method sensitivity", <Demo key="view=comparison&panel=robustness" query="view=comparison&panel=robustness">Comparison → Robustness</Demo>],
+          ["Two conditions", <Demo key="view=differential" data="demo-interferon" query="view=differential">Differential</Demo>],
           ["Gene timing", <Demo key="view=trajectory" query="view=trajectory">Trajectory → Expression</Demo>],
           ["Target activity", <Demo key="view=trajectory&panel=activity" query="view=trajectory&panel=activity">Trajectory → Regulatory activity</Demo>],
           ["Reference accuracy", <Demo key="view=benchmark" query="view=benchmark">Benchmark</Demo>],
@@ -102,7 +103,8 @@ export default function HelpPage() {
       <p>For your own analysis, use an expression CSV or AnnData file. For practice, start with the sample. In <Link href="/projects?create=1" className={link}>New project</Link>, choose <strong>Load sample data</strong>. Check Human and Log-normalized, then select <strong>Start analysis</strong>. The sample loads a smaller set of methods and reuses estimated pseudotime. Resampling can change the rankings on each run.</p>
       <p>Once the project opens, select <strong>Dataset &amp; methods → Filtering details</strong>. Check that the cell count matches the number of expression columns and that all 19 rows were retained. Confirm the reference and two pseudotime columns in the sample files below. A method count smaller than 13 is expected for the sample loader.</p>
       <a className={link} href="/samples/grnscope-sample-dataset.zip" download>Download the three sample files and README ↓</a>
-      <p>The demo uses the <a className={link} href="https://murali-group.github.io/Beeline/running-beeline.html#input-datasets">BEELINE example dataset</a>. BoolODE generated these expression profiles from a model of human gonadal sex determination. This gives you a known network against which to compare the predictions.</p>
+      <p>There are two demos. <Link href="/projects/demo" className={link}>Sex determination</Link> has one dataset and shows Trajectory, Benchmark and Perturbation. It is the sample described here. <Link href="/projects/demo-interferon" className={link}>Interferon response</Link> has two datasets, Control and Interferon, and shows the <a className={link} href="#group-sample">difference between them</a>.</p>
+      <p>It uses the <a className={link} href="https://murali-group.github.io/Beeline/running-beeline.html#input-datasets">BEELINE example dataset</a>. BoolODE generated these expression profiles from a model of human gonadal sex determination. This gives you a known network against which to compare the predictions.</p>
       <Definitions rows={[
         ["Expression matrix", "Each column represents a cell. The rows represent 18 genes and one model input, the urogenital ridge (UGR). All rows passed the 10% detection filter."],
         ["Pseudotime", <>GRNScope estimated two lineages using <a className={link} href="https://doi.org/10.1186/s12864-018-4772-0">Slingshot</a>. The sample download includes these estimates so you can reuse the same cell ordering.</>],
@@ -155,6 +157,22 @@ E37_5_927,Group_A
 E42_7_69,Group_B`}</Example>
           <p>Each separate cluster needs at least 50 matched cells. Smaller groups are skipped. Check the result scope before comparing tables.</p>
         </>],
+        ["cell-labels", "Label two groups of cells", <>
+          <p>Open <strong>More options → Differential network analysis</strong>. If each group has its own file, see <a className={link} href="#group-files">Add one file per group</a>. For an AnnData file, choose the column that names the groups. For a CSV matrix, add a labels file with one row per cell. Column names are up to you.</p>
+          <Example>{`cell_id,group,donor,cell_type
+AAACCTG-1,healthy,donor_1,T cell
+AAAGATG-1,disease,donor_3,T cell`}</Example>
+          <p>Cell IDs must match the matrix. Donor and cell type are optional. Each group needs at least 50 cells. To test which regulators change, name the donor of each cell and include at least 3 donors per group. See <a className={link} href="#groups">Differential network analysis</a> for the results.</p>
+        </>, "condition disease control case treatment donor patient sample metadata"],
+        ["group-files", "Add one file per group", <>
+          <p>Upload the first group as the expression matrix. Then open <strong>More options → Differential network analysis</strong> and add the matrix of the second group. GRNScope suggests group names and an analysis name from the file names, and you can change them. It keeps the genes found in both files and combines the cells.</p>
+          <p>Prepare both files the same way: the same gene names, genome version and normalization. Use CSV for both or AnnData for both. Raw counts in one file and normalized values in the other are refused, but smaller processing differences are not noticed and can look like biology.</p>
+          <p>To test which regulators change, name the donors. AnnData files can share a donor column. For CSV files, add one labels file that covers both groups:</p>
+          <Example>{`cell_id,donor
+AAACCTG-1,donor_1
+AAAGATG-1,donor_3`}</Example>
+          <p>If a cell ID appears in both files, write the group name first in the labels file, such as <code>healthy:AAACCTG-1</code>. The form tells you when this is needed.</p>
+        </>, "two files separate combine merge healthy disease batch second matrix"],
         ["species", "Confirm the species and identify transcription factors", <>
           <p>Change the species beside the filename. For <strong>Other / Not listed</strong>, you can supply a TF list CSV with one matching gene_symbol per row and an optional reference_gene_id. Use your own species’ symbols.</p>
           <p>Networks can be built for any species. The literature check and the Circos layout need a human or mouse project.</p>
@@ -263,6 +281,36 @@ SOX9,0.02,1.25`}</Example>
         ["robustness", "Test sensitivity to one method", <>Open <Demo query="view=comparison&panel=robustness">Robustness</Demo> and select at least three directed methods other than CellOracle. Choose a top list size. Each column omits one method. Blue indicates an improved rank and red a worse rank. Check displaced edges and the fraction retained at different cutoffs. This tests dependence on the method selection.</>],
       ]}/>
     </> },
+    { id: "groups", title: "Differential network analysis", content: <>
+      <p><Demo data="demo-interferon" query="view=differential">Differential</Demo> shows what differs between two groups of cells, such as disease and healthy. It is available when you set up <a className={link} href="#cell-labels">differential network analysis</a> while creating a project and select at least one of Pearson, PPCOR, PIDC, GENIE3 or GRNBoost2. The project then uses only the compared cells.</p>
+      <Lessons rows={[
+        ["group-networks", "Switch between the two datasets", <>
+          <p>Open the menu next to the project name. Choose a dataset to see its own results, or choose <strong>Differential</strong> to see what differs between the two.</p>
+          <p>Every method runs on each dataset separately, with the same genes and the same number of cells, so you can compare them side by side. Trajectory and Perturbation are also separate. Pseudotime is estimated in each dataset on its own, so its values cannot be compared between the two.</p>
+          <p><strong>Differential</strong> uses the five methods above. In a project with two datasets, CellOracle builds one network per dataset and none per cluster. <strong>Export project</strong> saves the results of the dataset you are viewing.</p>
+        </>, "switch group healthy disease separate results dataset menu"],
+        ["group-sample", "Read the interferon example", <>
+          <p>The demo compares CD14+ monocytes from 8 people with lupus. Cells from each person were cultured for 6 hours with interferon-β or without it. The sample has 1,600 cells, 100 per person and group, and 120 genes. For an example with one dataset, open <Link href="/projects/demo" className={link}>Sex determination</Link>.</p>
+          <p>GRNScope marks 18 of 28 regulators as changed, and 17 of these are more active with interferon. They include <em>IRF7</em> and <em>STAT1</em>, which are known to drive this response. Among edges of known regulators found by at least two methods, 30 change and about 17 of them may be noise, so read single edges as weak leads.</p>
+          <p>The cells come from <a className={link} href="https://doi.org/10.1038/nbt.4042">Kang et al. 2018</a> (<a className={link} href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE96583">GSE96583</a>). To run them yourself, load the sample data in New project, open <strong>More options → Differential network analysis</strong> and select <strong>Try a sample</strong>, or <a className={link} href="/samples/grnscope-group-sample.zip" download>download the sample files ↓</a>.</p>
+        </>, "interferon lupus demo Kang monocytes sample IRF7 STAT1"],
+        ["group-regulators", "Find regulators that change", <>
+          <p>Each row is a regulator. Its dot lies toward the group where its likely targets are more expressed. A gene is a likely target of its three best-ranked known regulators, averaged over the methods, in the network of either group. Select a row to see each donor and target.</p>
+          <p>The figure below the list compares two changes: the regulator’s own expression and its activity. When both change, the regulator is a stronger lead. When only the activity changes, another regulator with the same targets may be the cause.</p>
+          <p>Scores are averaged per donor before testing, because many cells from one person are not independent samples. The test is a paired t-test when at least 3 donors appear in both groups, and otherwise Welch’s t-test. A regulator is marked as changed when its Benjamini–Hochberg adjusted p-value is below 0.05 and the difference is at least 0.2 standard deviations. With fewer donors the differences appear without a test.</p>
+        </>, "differential activity p-value donor pseudobulk replicate"],
+        ["group-edges", "Find edges that change", <>
+          <p>Each method builds one network per group from the same genes and the same number of cells. An edge changes when its average rank is 5 or better in one group and below 20 in the other. Smaller gene sets use smaller ranks, stated under the figure. Raise the number of agreeing methods for a shorter, more reliable list. Only edges with a known regulator appear at first. An arrow means that a method reported that direction.</p>
+          <p><strong>Correlation</strong> shows how closely the two genes rise and fall together in each group, from −1 to 1. It is a Spearman correlation inside each donor, averaged over donors.</p>
+          <p><strong>May be noise</strong> is an estimate. GRNScope splits each group into two random halves and builds their networks. Edges that change between two halves of the same group cannot come from the difference between the groups. <strong>Strongest edges in common</strong> uses the same halves. If two halves of one group share about as few edges as the two groups do, read single edges as weak leads.</p>
+        </>, "differential network rewiring edges chance noise false positives correlation"],
+        ["group-genes", "Find genes that change", <>
+          <p>Each dot is a gene, placed by its average expression in the two groups. Genes on the dashed line are the same in both. Select a gene to see each donor and its likely regulators. The test across donors is the same as for regulators. Only the genes selected for the analysis are included.</p>
+        </>, "differential expression genes donors scatter"],
+        ["group-limits", "Know the limits", "The networks are statistical, so a changed edge is a lead to test and not proof of changed regulation. Compare one cell type at a time where you can. A different mix of cell types, batch, sex or age can look like a change between groups. Regulators with shared targets often change together, so start with those whose own expression changes too."],
+
+      ]}/>
+    </> },
     { id: "trajectory", title: "Trajectory & activity", content: <>
       <p><Demo query="view=trajectory">Trajectory → Expression</Demo> requires uploaded or estimated pseudotime. Select a lineage and check that the early cells make sense for your question. Pseudotime measures relative progress. Its units have no fixed duration.</p>
       <Lessons rows={[
@@ -319,7 +367,7 @@ SOX9,0.02,1.25`}</Example>
         ["interrupted", "Recover an interrupted upload", "Check Projects in the same browser before submitting again. If a project exists, open it to see whether the upload completed. A project name alone does not confirm receipt of the files. If the transfer failed, check the connection and file size, then submit a fresh project from your local copy.", "stuck interrupted network timeout"],
         ["failed", "Distinguish a queue from a method failure", <>Open <strong>Dataset &amp; methods</strong>. A queued method is waiting. For a failure, read the method error and check input requirements, retained genes and matched cell counts. Retry a temporary interruption. If the inputs need correction, start a new project. Other completed methods can still have usable outputs. See <a href="#retry" className={link}>stop and retry options</a>.</>, "slow pending running stuck"],
         ["empty", "Restore an empty graph or missing gene", "Check that at least one method finished. Return to the full graph, clear table search and select all signs. Check the cluster and selected algorithms. Lower evidence, confidence, direction and sign thresholds, then reduce minimum support. Check Filtering details for discarded genes. Genes without visible edges can disappear from the graph.", "blank no results no edges missing nodes"],
-        ["unavailable", "Restore unavailable result views", "Comparison needs multiple eligible outputs for pairwise agreement. Robustness needs three directed methods excluding CellOracle. Trajectory needs pseudotime, Benchmark needs matching ground truth and Perturbation needs a successful CellOracle run. For missing inputs, create a project with the required files.", "unavailable view greyed out"],
+        ["unavailable", "Restore unavailable result views", "Comparison needs multiple eligible outputs for pairwise agreement. Robustness needs three directed methods excluding CellOracle. Differential needs two groups set up with the project. Trajectory needs pseudotime, Benchmark needs matching ground truth and Perturbation needs a successful CellOracle run. For missing inputs, create a project with the required files.", "unavailable view greyed out"],
         ["lost", "Recover a project or private link", "Use the original browser profile and clear project search and status filters. A private window, another device or cleared cookies can lose owner access. Try the full saved private link. If it was revoked, the owner can create another before deletion. A project ID alone cannot restore access after both session and link are lost.", "lost expired invalid link access denied not found 404"],
         ["readonly", "Recognize read-only sessions", "The public demo and shared links are read-only. Return to the browser session that created the project. If that session is gone, use the saved link to download available files before the deletion date.", "read only permissions"],
         ["zip", "Recover a failed export", "Select Inputs or at least one available output. Wait for visualization data and keep the page open during preparation. Use Try again or Refresh available files if shown. Check browser download permissions and available disk space. Try a smaller set or a single panel’s Export menu.", "png svg csv failed download"],

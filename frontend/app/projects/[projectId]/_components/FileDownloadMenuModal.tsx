@@ -12,6 +12,7 @@ import type { AggregatedEdge } from "../_lib/types";
 import ProjectOutputPicker from "./ProjectOutputPicker";
 import { DownloadIcon } from "./DownloadMenu";
 import dynamic from "next/dynamic";
+import type { GroupReport } from "../_lib/groupComparison";
 import type { ProjectInsightsExportProps } from "./ProjectOutputExports";
 
 const ProjectOutputExports = dynamic(() => import("./ProjectOutputExports"), { ssr: false });
@@ -26,6 +27,9 @@ export type ProjectDownloadData = {
   filteredRows: AggregatedEdge[];
   settings: Record<string, unknown>;
   literature?: LiteratureIndex | null;
+  groupReport?: GroupReport | null;
+  /** The compared group these results belong to, if the project has groups. */
+  groupName?: string | null;
   loading: boolean;
   contextFailed?: boolean;
 };
@@ -164,7 +168,7 @@ function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContex
       const base = await response.arrayBuffer();
       const blob = await buildProjectPackage({ base, outputs: selectedOutputs, format, settings: session?.settings ?? {}, signal: controller.signal, onProgress: setProgress });
       controller.signal.throwIfAborted();
-      downloadBlob(blob, inventory.filename.replace(/_data\.zip$/, "_project.zip"));
+      downloadBlob(blob, inventory.filename.replace(/_data\.zip$/, `${session?.groupName ? `_${session.groupName.replace(/[^a-z0-9_-]+/gi, "-")}` : ""}_project.zip`));
       setOpen(false); triggerRef.current?.focus();
     } catch (caught) {
       if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "Export failed. Please try again.");
@@ -177,7 +181,7 @@ function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContex
   return <div ref={rootRef} className="relative shrink-0">
     <button ref={triggerRef} type="button" disabled={!projectId || downloading} aria-label="Export project files" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} onClick={openPanel} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 sm:h-9 sm:px-3.5 text-xs font-bold text-slate-700 transition hover:border-brand/35 hover:bg-brand-soft/60 hover:text-brand disabled:opacity-60"><DownloadIcon /><span>Export<span className="max-[390px]:hidden"> project</span></span></button>
     {open && <>
-      {session && !session.loading && <ProjectOutputExports insights={session.insights} networkEdges={session.filteredRows} onChange={receiveOutputs} onReady={markReady} />}
+      {session && !session.loading && <ProjectOutputExports insights={session.insights} networkEdges={session.filteredRows} groupReport={session.groupReport} onChange={receiveOutputs} onReady={markReady} />}
       <div ref={panelRef} tabIndex={-1} id={panelId} role="dialog" aria-label="Export project" aria-busy={loading || downloading} style={placement} className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl shadow-slate-900/15">
         <h3 className="mb-3 shrink-0 py-1 text-base font-bold">Export project</h3>
         {loading ? <p role="status" className="py-4 text-sm text-slate-500">Checking project files…</p> : inventory && <>
@@ -186,12 +190,12 @@ function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContex
             <span className={DOWNLOAD_LABEL_CLASS}>Inputs</span>
           </label>
           <div className={`${DOWNLOAD_ROW_CLASS} shrink-0`}>
-            <label className="flex flex-1 cursor-pointer items-center gap-3">
+            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
               <Checkbox aria-label="Select all analysis outputs" checked={outputs.length > 0 && selectedOutputs.length === outputs.length}
                 mixed={selectedOutputs.length > 0 && selectedOutputs.length < outputs.length}
                 disabled={downloading || !outputReady || !outputs.length}
                 onChange={event => selectOutputs(outputs, event.target.checked)} />
-              <span className={DOWNLOAD_LABEL_CLASS}>Analysis outputs</span>
+              <span className={`min-w-0 break-words ${DOWNLOAD_LABEL_CLASS}`}>Analysis outputs{session?.groupName ? <span className="font-medium text-slate-500"> · {session.groupName}</span> : null}</span>
             </label>
             <button type="button" aria-label={`${outputsExpanded ? "Collapse" : "Expand"} analysis outputs`}
               aria-expanded={outputsExpanded} aria-controls={`${panelId}-outputs`}

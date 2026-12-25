@@ -315,10 +315,10 @@ test('idle context loading yields to an explicit request and revisiting a gene s
   const { useVisualizationContext } = require('../app/projects/[projectId]/_hooks/useVisualizationContext.ts');
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const project = { project_id: 'views' }, metadata = {};
-  let calls = 0, state, root;
-  t.mock.method(global, 'fetch', async () => json({ revision: ++calls }));
-  function Harness({ genes }) {
-    state = useVisualizationContext('views', project, metadata, genes, true);
+  let calls = 0, state, root, address;
+  t.mock.method(global, 'fetch', async url => { address = String(url); return json({ revision: ++calls }); });
+  function Harness({ genes, group = null }) {
+    state = useVisualizationContext('views', group, project, metadata, genes, true);
     return null;
   }
   await act(async () => { root = create(React.createElement(Harness, { genes: [] })); });
@@ -331,6 +331,10 @@ test('idle context loading yields to an explicit request and revisiting a gene s
   await act(async () => t.mock.timers.tick(3000));
   assert.equal(state.context.revision, 1);
   assert.equal(calls, 2);
+  // Each dataset of a two-dataset project has a context of its own.
+  await act(async () => root.update(React.createElement(Harness, { genes: ['B'], group: 'b' })));
+  assert.equal(state.context.revision, 3);
+  assert.match(address, /\?group=b&genes=B$/);
   await act(async () => root.unmount());
 });
 
@@ -585,12 +589,12 @@ test('matrix keyboard navigation skips the diagonal and has one entry point', as
   await act(async () => root.unmount());
 });
 
-test('direct upload accepts one CSV or H5AD and recovers from invalid drops', async () => {
+test('direct upload accepts one matrix or one per group and recovers from invalid drops', async () => {
   const ExpressionUpload = require('../app/projects/_components/ExpressionUpload.tsx').default;
   let root;
   const selected = [];
   await act(async () => {
-    root = create(React.createElement(ExpressionUpload, { onFile: file => selected.push(file.name) }));
+    root = create(React.createElement(ExpressionUpload, { onFile: (...files) => selected.push(files.filter(Boolean).map(file => file.name).join('+')) }));
   });
   const csv = new window.File(['sample'], 'matrix.CSV');
   const h5ad = new window.File(['sample'], 'matrix.h5ad');
@@ -601,7 +605,9 @@ test('direct upload accepts one CSV or H5AD and recovers from invalid drops', as
     assert.equal(event.defaultPrevented, true);
   }
   await drop(csv, h5ad);
-  assert.ok(root.container.querySelector('[role=alert]'));
+  assert.match(root.container.textContent, /same file type/);
+  await drop(csv, csv, csv);
+  assert.match(root.container.textContent, /or two files/);
   await drop(new window.File([], 'matrix.txt'));
   await drop({ name: 'large.csv', size: 500 * 1024 * 1024 + 1 });
   assert.match(root.container.textContent, /500 MB or less/);
@@ -609,7 +615,8 @@ test('direct upload accepts one CSV or H5AD and recovers from invalid drops', as
   await drop(csv);
   assert.equal(root.container.querySelector('[role=alert]'), null);
   await drop(h5ad);
-  assert.deepEqual(selected, ['matrix.CSV', 'matrix.h5ad']);
+  await drop(csv, new window.File(['sample'], 'other.csv'));
+  assert.deepEqual(selected, ['matrix.CSV', 'matrix.h5ad', 'matrix.CSV+other.csv']);
   await act(async () => root.unmount());
 });
 

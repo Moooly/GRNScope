@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 type ProjectHeaderProps = {
   projectName: string;
+  /** Replaces the plain heading; it must contain the page's h1. */
+  title?: ReactNode;
   projectId?: string | null;
   share?: ReactNode;
   projectDescription?: string;
@@ -17,6 +19,7 @@ type ProjectHeaderProps = {
 
 export default function ProjectHeader({
   projectName,
+  title,
   projectId,
   share,
   projectDescription,
@@ -36,14 +39,16 @@ export default function ProjectHeader({
       <div className="grn-enter relative z-[55] flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-[1_1_15rem]">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1
-              className="min-w-0 max-w-full text-xl font-bold tracking-tight text-ink sm:text-2xl sm:leading-tight"
-              title={projectName}
-            >
-              <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
-                {displayProjectName}
-              </span>
-            </h1>
+            {title ?? (
+              <h1
+                className="min-w-0 max-w-full text-xl font-bold tracking-tight text-ink sm:text-2xl sm:leading-tight"
+                title={projectName}
+              >
+                <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                  {displayProjectName}
+                </span>
+              </h1>
+            )}
 
             {projectId ? (
               <span

@@ -13,8 +13,11 @@ from ..matrix_state_detection import (
     classify_matrix_state,
 )
 
+from .group_comparison_service import summarize_label_columns
+
 H5AD_EXTENSION = ".h5ad"
 H5AD_SAMPLE_CELL_LIMIT = 96
+H5AD_CELL_ID_SAMPLE = 500
 H5AD_SAMPLE_GENE_LIMIT = 2048
 H5AD_EXPORT_GENE_CHUNK_SIZE = 128
 
@@ -209,6 +212,12 @@ def inspect_h5ad_expression(source_path: Path) -> dict:
             "cell_count": selected["cell_count"],
             "gene_names": selected["gene_names"],
             "detection": selected["detection"],
+            "cell_labels": summarize_label_columns(adata.obs),
+            # Enough to notice a separate label file with other cell IDs.
+            "cell_id_sample": [
+                str(adata.obs_names[i])
+                for i in _sample_indexes(adata.n_obs, H5AD_CELL_ID_SAMPLE)
+            ],
         }
     finally:
         _close_h5ad(adata)

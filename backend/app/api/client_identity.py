@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import HTTPException, Request, Response
 
 from ..atomic_io import atomic_write_json
+from ..config import INTERFERON_DEMO_ID
 
 CLIENT_COOKIE_NAME = "grnscope_client_id"
 CLIENT_HEADER_NAME = "x-grnscope-client-id"
@@ -102,8 +103,11 @@ def revoke_share_token(project_dir: Path) -> None:
 def require_project_reader(
     project_dir: Path, client_id: str, request: Request
 ) -> None:
-    """Allow the owner, or anyone holding the project's private read-only link."""
-    if project_dir.exists() and project_belongs_to_client(project_dir, client_id):
+    """Allow the owner, holders of the private read-only link, and everyone for the demo."""
+    if project_dir.exists() and (
+        project_dir.name == INTERFERON_DEMO_ID
+        or project_belongs_to_client(project_dir, client_id)
+    ):
         return
     supplied = request.headers.get(SHARE_HEADER_NAME) or ""
     token = read_share_token(project_dir)

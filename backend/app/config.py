@@ -13,6 +13,9 @@ DEMO_PROJECT_ROOT = PROJECT_ROOT / "data" / "demo_project"
 DEMO_PROJECT_MANIFEST = DEMO_PROJECT_ROOT / "manifest.json"
 DEMO_PROJECT_INPUTS_ROOT = DEMO_PROJECT_ROOT / "inputs"
 DEMO_PROJECT_RESULTS_ROOT = DEMO_PROJECT_ROOT / "results"
+# The demo's second dataset, which compares two groups of cells.
+INTERFERON_DEMO_ID = "demo-interferon"
+INTERFERON_DEMO_ARCHIVE = PROJECT_ROOT / "data" / "demo_interferon.zip"
 
 BEELINE_ROOT_CANDIDATES = [
     Path(os.environ.get("BEELINE_ROOT", "")).expanduser() if os.environ.get("BEELINE_ROOT") else None,

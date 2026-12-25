@@ -16,6 +16,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from ..atomic_io import atomic_write_json
+from .group_comparison_service import group_expression_path
 from .matrix_transformation_service import read_expression_frame
 from .visualization_context_service import _analysis_expression_path, read_manifest_for_visualization
 
@@ -96,7 +97,7 @@ def project_elastic_net(project_dir: Path, pairs: list[tuple[str, str]], scope_i
         if not scope_id or Path(scope_id).name != scope_id or scope_id in {".", ".."}:
             raise ValueError("Invalid network scope.")
         scope_dir = project_dir / "scopes" / scope_id
-        expression_path = next((p for p in (
+        expression_path = group_expression_path(project_dir, manifest, scope_id) or next((p for p in (
             scope_dir / "preprocessed" / "ExpressionData.csv",
             scope_dir / "ExpressionData.raw.csv",
         ) if p.is_file()), None)

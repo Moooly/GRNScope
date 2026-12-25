@@ -41,10 +41,11 @@ type Report = {
   time_unavailable?: boolean;
 };
 const viridis = (v: number) => interpolateRamp(FIG_VIRIDIS, v);
-type Source = { projectId: string; scope: string };
+type Source = { projectId: string; scope: string; scopeLabel: string };
 export function Activity({
   projectId,
   scope,
+  scopeLabel,
   initialGene,
   edges,
   openGene,
@@ -96,7 +97,7 @@ export function Activity({
         score summarizes target expression regardless of predicted sign. It does not directly measure regulator
         activity.
       </p>
-      <ExpressionReport projectId={projectId} scope={scope} gene={gene} targets={targets} />
+      <ExpressionReport projectId={projectId} scope={scope} scopeLabel={scopeLabel} gene={gene} targets={targets} />
     </div>
   );
 }
@@ -104,6 +105,7 @@ export function Activity({
 export function ExpressionReport({
   projectId,
   scope,
+  scopeLabel,
   gene,
   targets,
 }: Source & { gene: string; targets: string[] }) {
@@ -159,7 +161,7 @@ export function ExpressionReport({
     if (!r.ok) throw new Error("Could not export the expression matrix summary.");
     downloadBlob(await r.blob(), targets.length ? "all-cell-activity.csv" : "all-cell-expression.csv");
   };
-  return <Plot key={key} data={result.data} gene={gene} scope={scope} exportCells={exportCells} />;
+  return <Plot key={key} data={result.data} gene={gene} scopeLabel={scopeLabel} exportCells={exportCells} />;
 }
 
 function domain(v: number[]) {
@@ -320,12 +322,12 @@ function Histogram({
 function Plot({
   data: d,
   gene,
-  scope,
+  scopeLabel,
   exportCells,
 }: {
   data: Report;
   gene: string;
-  scope: string;
+  scopeLabel: string;
   exportCells: () => Promise<void>;
 }) {
   const [index, setIndex] = useState(0);
@@ -382,7 +384,7 @@ function Plot({
               <span className={note}>No usable pseudotime for this scope.</span>
             )}
             <span className={note}>
-              {d.label} · {scope} · {n.toLocaleString()} cells plotted
+              {d.label} · {scopeLabel} · {n.toLocaleString()} cells plotted
             </span>
           </div>
         </div>
@@ -529,7 +531,7 @@ function Plot({
           )}
           <Scale x={137} y={304} color={viridis} left="Target score   0" right="1" width={142} />
           <text x={380} y={304} fill="#495866">
-            n = {n} displayed cells · {d.targets.length} targets · {short(gene)} · {short(scope)}
+            n = {n} displayed cells · {d.targets.length} targets · {short(gene)} · {short(scopeLabel)}
           </text>
           {lineage && (
             <>

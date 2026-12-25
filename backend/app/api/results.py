@@ -6,6 +6,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -16,6 +17,7 @@ from ..api_contracts import AlgorithmResultResponse, ProjectResultsResponse
 from ..config import PROJECTS_ROOT
 from .client_identity import get_or_create_client_id, require_project_reader
 from ..repositories.job_repository import read_jobs_manifest
+from ..services.group_comparison_service import dataset_folder
 from ..services.result_service import read_algorithm_result
 from ..services.bootstrap_benchmark_service import saved_bootstrap_benchmark
 from ..services.beeline_service import (
@@ -249,6 +251,7 @@ async def get_visualization_context(
     request: Request,
     response: Response,
     genes: str | None = None,
+    group: Literal["a", "b"] | None = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
@@ -265,7 +268,8 @@ async def get_visualization_context(
     try:
         context = await run_in_threadpool(
             build_visualization_context,
-            project_dir=project_dir,
+            project_dir=project_dir if is_demo_project(project_id)
+            else await run_in_threadpool(dataset_folder, project_dir, group),
             requested_genes=requested_genes,
         )
         if is_demo_project(project_id):
@@ -515,12 +519,19 @@ def compact_result_for_client(result: dict) -> dict:
         return compact_summary
 
     compact_scopes = {}
+    edges_per_target = int(
+        (result.get("confidence_summary") or {}).get("max_regulators_per_target") or 20
+    )
     scopes = result.get("scopes")
     if isinstance(scopes, dict):
         for scope_id, scope_payload in scopes.items():
             if not isinstance(scope_payload, dict):
                 continue
+            if scope_payload.get("scope_type") == "half":
+                continue  # Only a chance baseline; never a network to browse.
             scope_edges = scope_payload.get("top_edges") or []
+            if scope_payload.get("scope_type") == "group":
+                scope_edges = strongest_per_target(scope_edges, edges_per_target)
             compact_scopes[str(scope_id)] = {
                 "scope_id": scope_payload.get("scope_id") or scope_id,
                 "scope_label": scope_payload.get("scope_label") or scope_id,
@@ -562,11 +573,25 @@ def compact_result_for_client(result: dict) -> dict:
         "beeline_path_stats": result.get("beeline_path_stats"),
         "bootstrap_benchmark": result.get("bootstrap_benchmark"),
         "top_edges": compact_edges,
-        "scope_order": result.get("scope_order"),
+        "scope_order": [
+            scope_id for scope_id in result.get("scope_order") or []
+            if scope_id in compact_scopes
+        ] or None,
         "scopes": compact_scopes or None,
     }
 
     return {key: value for key, value in compact.items() if value is not None}
+
+
+def strongest_per_target(edges: list, limit: int) -> list:
+    """The usual edge list of a group network, which is stored longer."""
+    seen: dict = {}
+    kept = []
+    for edge in sorted(edges, key=lambda e: -(e.get("score") or 0)):
+        seen[edge.get("target")] = seen.get(edge.get("target"), 0) + 1
+        if seen[edge.get("target")] <= limit:
+            kept.append(edge)
+    return kept
 
 
 def limit_result_edges(result: dict, limit: int) -> dict:
@@ -617,6 +642,9 @@ def share_global_scope_edges(result: dict) -> dict:
     that can reach 10 MB. The client restores the missing list on arrival.
     """
     scopes = result.get("scopes") or {}
+    if "group_a" in scopes:
+        # Two datasets: the client reads each one from its own scope.
+        return {**result, "top_edges": []}
     scope = scopes.get("global")
     if not scope or not result.get("top_edges") or scope.get("top_edges") != result["top_edges"]:
         return result
@@ -1163,6 +1191,21 @@ class ExpressionReportRequest(BaseModel):
     gene: str = Field(min_length=1, max_length=512)
     targets: list[str] = Field(default_factory=list, max_length=50)
     export: bool = False
+
+
+@router.get("/api/projects/{project_id}/group-comparison")
+def get_group_comparison(project_id: str, request: Request, response: Response):
+    from ..services.group_comparison_service import group_comparison_report
+
+    owner_id = get_or_create_client_id(request, response)
+    if is_demo_project(project_id):
+        raise HTTPException(status_code=404, detail="This demo dataset has no differential network analysis.")
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_reader(project_dir, owner_id, request)
+    try:
+        return {"ok": True, **group_comparison_report(project_dir)}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.post("/api/projects/{project_id}/expression-report")

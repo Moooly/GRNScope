@@ -64,6 +64,10 @@ from ..services.beeline_service import (
     recalculate_confidence_result_payload,
     resolve_ranked_edges_per_target_limit,
 )
+from ..services.group_comparison_service import (
+    SUPPORTED_ALGORITHMS as GROUP_COMPARISON_ALGORITHMS,
+    parse_comparison_config,
+)
 from ..services.job_service import (
     finalize_project_stop,
     launch_independent_algorithm_tasks,
@@ -268,6 +272,8 @@ async def create_pending_project(
     cluster_labels_filename: str = Form(""),
     custom_tf_list_filename: str = Form(""),
     estimate_pseudotime: str = Form("false"),
+    group_comparison: str = Form(""),
+    cell_labels_filename: str = Form(""),
 ):
     owner_id = get_or_create_client_id(request, response)
     project_id = uuid.uuid4().hex[:12]
@@ -281,6 +287,14 @@ async def create_pending_project(
         resolved_algorithm_parameters = resolve_selected_algorithm_parameters(
             selected_algorithms_list, validated_algorithm_parameters
         )
+        comparison_config = parse_comparison_config(group_comparison)
+        if comparison_config and not set(selected_algorithms_list) & set(
+            GROUP_COMPARISON_ALGORITHMS
+        ):
+            raise ValueError(
+                "Differential network analysis needs at least one of these methods: Pearson, "
+                "PPCOR, PIDC, GENIE3 or GRNBoost2."
+            )
         preprocessing_config = build_preprocessing_config(
             matrix_state=matrix_state,
             matrix_state_source=matrix_state_source,
@@ -392,6 +406,8 @@ async def create_pending_project(
         },
         "latest_job_id": job_id,
     }
+    if comparison_config:
+        project_manifest["group_comparison"] = {**comparison_config, "status": "waiting"}
 
     metadata_manifest = {
         "project_id": project_id,
@@ -406,6 +422,7 @@ async def create_pending_project(
         "pseudotime_filename": pseudotime_filename or None,
         "ground_truth_filename": ground_truth_filename or None,
         "cluster_labels_filename": cluster_labels_filename or None,
+        "cell_labels_filename": cell_labels_filename or None,
         "gene_ordering_filename": (
             preprocessing_config["trajectory"]["gene_ordering_filename"]
             if preprocessing_config["trajectory"]["enabled"]
@@ -484,6 +501,8 @@ async def upload_project_dataset_and_start(
     cluster_labels: UploadFile | None = File(default=None),
     gene_ordering: UploadFile | None = File(default=None),
     custom_tf_list: UploadFile | None = File(default=None),
+    cell_labels: UploadFile | None = File(default=None),
+    second_expression_matrix: UploadFile | None = File(default=None),
 ):
     owner_id = get_or_create_client_id(request, response)
     project_dir = PROJECTS_ROOT / project_id
@@ -494,6 +513,7 @@ async def upload_project_dataset_and_start(
             return _store_project_dataset(
                 project_dir, project_id, background_tasks, expression_matrix,
                 pseudotime, ground_truth, cluster_labels, gene_ordering, custom_tf_list,
+                cell_labels, second_expression_matrix,
             )
 
     return await run_in_threadpool(receive)
@@ -504,6 +524,8 @@ def _store_project_dataset(
     expression_matrix: UploadFile, pseudotime: UploadFile | None,
     ground_truth: UploadFile | None, cluster_labels: UploadFile | None,
     gene_ordering: UploadFile | None, custom_tf_list: UploadFile | None,
+    cell_labels: UploadFile | None = None,
+    second_expression_matrix: UploadFile | None = None,
 ):
     try:
         project_manifest = read_project_manifest(project_dir)
@@ -546,6 +568,29 @@ def _store_project_dataset(
             cluster_ext_error = validate_csv_extension(cluster_labels.filename or "")
             if cluster_ext_error:
                 errors.append(f"Cluster labels: {cluster_ext_error}")
+        comparison = project_manifest.get("group_comparison")
+        if cell_labels:
+            labels_ext_error = validate_csv_extension(cell_labels.filename or "")
+            if labels_ext_error:
+                errors.append(f"Cell labels: {labels_ext_error}")
+        elif comparison and comparison["source"] == "csv":
+            errors.append("Cell labels: upload the CSV that names each cell's group.")
+        if comparison and comparison["source"] == "h5ad" and not expression_is_h5ad:
+            errors.append("Cell labels: only an AnnData matrix carries its own labels.")
+        second_filename = Path(second_expression_matrix.filename or "second.csv").name if (
+            second_expression_matrix
+        ) else None
+        if comparison and comparison["source"] == "files":
+            if not second_filename:
+                errors.append("Second group: upload its expression file too.")
+            elif validate_expression_extension(second_filename):
+                errors.append(f"Second group: {validate_expression_extension(second_filename)}")
+            elif is_h5ad_filename(second_filename) != expression_is_h5ad:
+                errors.append("Use the same file type for both groups.")
+            if comparison.get("labels") == "csv" and not cell_labels:
+                errors.append("Cell labels: upload the CSV that names each cell's donor.")
+            if comparison.get("labels") == "h5ad" and not expression_is_h5ad:
+                errors.append("Cell labels: only AnnData files carry their own labels.")
         if gene_ordering:
             ordering_ext_error = validate_csv_extension(gene_ordering.filename or "")
             if ordering_ext_error:
@@ -637,6 +682,19 @@ def _store_project_dataset(
                 )
             )
             save_upload_file(cluster_labels, cluster_labels_path)
+
+        if cell_labels and comparison:
+            cell_labels_path = project_dir / (
+                f"cell_labels__{Path(cell_labels.filename or 'cell_labels.csv').name}"
+            )
+            save_upload_file(cell_labels, cell_labels_path)
+            project_manifest["cell_labels_path"] = str(cell_labels_path)
+
+        if second_expression_matrix and comparison and comparison["source"] == "files":
+            second_path = project_dir / f"second_expression__{second_filename}"
+            save_upload_file(second_expression_matrix, second_path)
+            project_manifest["second_expression_path"] = str(second_path)
+            project_manifest["second_expression_filename"] = second_filename
 
         gene_ordering_path: Path | None = None
         if gene_ordering:

@@ -5,6 +5,7 @@ import type { KeyboardEvent } from "react";
 export const RESULTS_VIEW_LABELS = {
   network: "Network",
   agreement: "Comparison",
+  groups: "Differential",
   trajectory: "Trajectory",
   benchmark: "Benchmark",
   perturbation: "Perturbation",
@@ -12,10 +13,11 @@ export const RESULTS_VIEW_LABELS = {
 
 export type ResultsHubView = keyof typeof RESULTS_VIEW_LABELS;
 
-/** The view named in the address (`?view=comparison`), if it is one. */
+/** The view named in the address by its label (`?view=comparison`) or its id. */
 export function resultsViewFromParam(param: string | null): ResultsHubView | null {
+  const name = param?.toLowerCase();
   const match = Object.entries(RESULTS_VIEW_LABELS).find(
-    ([, label]) => label.toLowerCase() === param?.toLowerCase(),
+    ([id, label]) => label.toLowerCase() === name || id === name,
   );
   return match ? (match[0] as ResultsHubView) : null;
 }
@@ -28,6 +30,8 @@ type ResultsHubViewSelectorProps = {
   cellOracleStatus?: string | null;
   hasTrajectory?: boolean;
   hasGroundTruth?: boolean;
+  /** Views to leave out: in the demo, the ones its other dataset is there for. */
+  hiddenViews?: ResultsHubView[];
 };
 
 type PerturbationAvailability =
@@ -61,6 +65,7 @@ export default function ResultsHubViewSelector({
   cellOracleStatus,
   hasTrajectory = false,
   hasGroundTruth = false,
+  hiddenViews = [],
 }: ResultsHubViewSelectorProps) {
   const availability = getPerturbationAvailability(cellOracleReady, cellOracleStatus);
   const isPerturbationDisabled = availability.kind !== "ready";
@@ -121,14 +126,15 @@ export default function ResultsHubViewSelector({
   return (
     <div className="relative">
       <div
-        className="grn-result-tabs flex flex-wrap items-center gap-x-6 max-sm:justify-center max-sm:gap-x-1 max-sm:pb-2 max-[540px]:mx-auto max-[540px]:max-w-[20rem]"
+        className="grn-result-tabs flex flex-wrap items-center gap-x-6 max-sm:justify-center max-sm:gap-x-0.5 max-sm:pb-2 max-[540px]:-mx-3"
         role="tablist"
         aria-label="Result views"
         onKeyDown={handleKeyDown}
       >
-        {views.map((item) => {
+        {views.filter((item) => !hiddenViews.includes(item.id)).map((item) => {
           const hintId = `${item.id}-availability-hint`;
           const isActive = view === item.id;
+          const isDisabled = !item.available;
           return (
             <div
               key={item.id}
@@ -146,7 +152,7 @@ export default function ResultsHubViewSelector({
                 tabIndex={isActive ? 0 : -1}
                 aria-selected={isActive}
                 aria-controls="results-view"
-                aria-disabled={!item.available}
+                aria-disabled={isDisabled}
                 aria-describedby={!item.available ? hintId : undefined}
                 onClick={() => {
                   if (item.available) onChange(item.id);
@@ -160,13 +166,13 @@ export default function ResultsHubViewSelector({
                 className={`relative inline-flex items-center gap-1.5 pb-3 text-sm font-bold transition max-sm:min-h-11 max-sm:rounded-lg max-sm:px-1.5 max-sm:py-2 max-sm:text-dense max-sm:focus-visible:-outline-offset-2 ${
                   isActive
                     ? "text-brand after:absolute after:inset-x-0 after:-bottom-px after:h-[2.5px] after:rounded-full after:bg-brand max-sm:bg-brand-soft max-sm:after:hidden"
-                    : item.available
+                    : !isDisabled
                       ? "text-slate-600 hover:text-slate-900"
                       : "cursor-help text-slate-500"
                 }`}
               >
                 <span>{RESULTS_VIEW_LABELS[item.id]}</span>
-                {!item.available ? (
+                {isDisabled ? (
                   <span
                     aria-hidden="true"
                     className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-xs font-extrabold leading-none text-slate-500"

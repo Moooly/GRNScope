@@ -10,7 +10,8 @@ export default function ExpressionUpload({
   onFile,
   compact = false,
 }: {
-  onFile: (file: File) => void;
+  /** `second` is the other group's file, when two were chosen. */
+  onFile: (file: File, second?: File) => void;
   compact?: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
@@ -18,16 +19,25 @@ export default function ExpressionUpload({
 
   function select(files: FileList | null) {
     if (!files?.length) return;
-    if (files.length !== 1 || !/\.(csv|h5ad)$/i.test(files[0].name)) {
-      setError("Choose one expression matrix in CSV or H5AD format.");
+    const chosen = Array.from(files);
+    if (chosen.length > 2) {
+      setError("Choose one file, or two files to compare two groups.");
       return;
     }
-    if (files[0].size > MAX_FILE_SIZE_BYTES) {
-      setError("Choose a file of 500 MB or less.");
+    if (chosen.some(file => !/\.(csv|h5ad)$/i.test(file.name))) {
+      setError("Choose expression matrices in CSV or H5AD format.");
+      return;
+    }
+    if (chosen.length === 2 && /\.h5ad$/i.test(chosen[0].name) !== /\.h5ad$/i.test(chosen[1].name)) {
+      setError("Use the same file type for both groups.");
+      return;
+    }
+    if (chosen.some(file => file.size > MAX_FILE_SIZE_BYTES)) {
+      setError("Each file must be 500 MB or less.");
       return;
     }
     setError("");
-    onFile(files[0]);
+    onFile(chosen[0], chosen[1]);
   }
 
   return (
@@ -47,6 +57,7 @@ export default function ExpressionUpload({
       >
         <input
           type="file"
+          multiple
           accept=".csv,.h5ad,text/csv,application/x-h5ad"
           aria-label="Expression matrix file, CSV or H5AD"
           className="sr-only"
@@ -69,7 +80,6 @@ export default function ExpressionUpload({
         </span>
         <span className="pointer-events-none mt-2 text-xs leading-5 text-slate-500">
           CSV or H5AD · Up to 500 MB
-          {compact && <span className="block">CSV rows are genes and columns are cells.</span>}
         </span>
       </label>
       {error && <p role="alert" className="mt-3 text-center text-sm text-rose-700">{error}</p>}

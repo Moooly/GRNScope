@@ -45,3 +45,15 @@ backend/.venv/bin/python backend/scripts/precompute_demo_perturbations.py
 ```
 
 An isolated, ignored project stores the simulation model and runtime files. Only completed result JSON and CSV exports are copied into the demo. The viewer rejects examples whose input fingerprints no longer match after a demo replacement.
+
+## Second dataset: interferon response
+
+The demo's Differential view needs real donors in two conditions, which the simulation above does not have. It uses `backend/data/demo_interferon.zip`, a completed GRNScope project with 100 random CD14+ monocytes per person and condition from [Kang et al. (2018)](https://doi.org/10.1038/nbt.4042), GEO [GSE96583](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE96583): 8 people, cultured with and without interferon beta. The 120 genes are the 30 regulators and 90 other genes that vary most between these monocytes.
+
+The server unpacks it into `backend/projects/demo-interferon` when it starts, and again whenever the archive changes. The project has no owner, so everyone can read it and nobody can change it.
+
+To rebuild it, submit the files in `frontend/public/samples/grnscope-group-sample.zip` as a new project with Pearson, PPCOR, PIDC, GENIE3 and GRNBoost2, wait until it completes, and run:
+
+```sh
+backend/.venv/bin/python backend/scripts/build_interferon_demo.py backend/projects/PROJECT_ID
+```

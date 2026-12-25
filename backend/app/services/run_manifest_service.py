@@ -145,12 +145,12 @@ def _collect_inputs(
     specifications = (
         (
             "expression_matrix",
-            project.get("expression_source_path") or project.get("expression_path"),
+            project.get("expression_source_path") or project.get("expression_full_path") or project.get("expression_path"),
             metadata.get("expression_filename"),
         ),
         (
             "pseudotime",
-            project.get("pseudotime_source_path") or project.get("pseudotime_path"),
+            project.get("pseudotime_full_path") or project.get("pseudotime_source_path") or project.get("pseudotime_path"),
             metadata.get("pseudotime_filename"),
         ),
         (
@@ -234,7 +234,7 @@ def _collect_genes(
 ) -> dict[str, Any]:
     before = metadata.get("gene_names")
     if not isinstance(before, list) or not before:
-        source_path = project.get("expression_source_path") or project.get("expression_path")
+        source_path = project.get("expression_source_path") or project.get("expression_full_path") or project.get("expression_path")
         before = _read_gene_names(Path(str(source_path))) if source_path else []
     before = [str(gene) for gene in before]
 
@@ -1085,6 +1085,7 @@ def _project_bundle_files(
         category="original",
         role="expression",
         path_value=project.get("expression_source_path")
+        or project.get("expression_full_path")
         or project.get("expression_path"),
         filename=metadata.get("expression_filename"),
     )
@@ -1092,13 +1093,16 @@ def _project_bundle_files(
         add_file(
             category="original",
             role="pseudotime",
-            path_value=project.get("pseudotime_source_path")
+            path_value=project.get("pseudotime_full_path")
+            or project.get("pseudotime_source_path")
             or project.get("pseudotime_path"),
             filename=metadata.get("pseudotime_filename"),
         )
     for role, path_key, filename_key in (
         ("ground_truth", "ground_truth_path", "ground_truth_filename"),
         ("cluster_labels", "cluster_labels_path", "cluster_labels_filename"),
+        ("second_expression", "second_expression_path", "second_expression_filename"),
+        ("cell_labels", "cell_labels_path", "cell_labels_filename"),
         ("gene_ordering", "gene_ordering_path", "gene_ordering_filename"),
         ("tf_list", "custom_tf_list_path", "custom_tf_list_filename"),
     ):

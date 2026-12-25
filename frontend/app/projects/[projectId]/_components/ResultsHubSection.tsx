@@ -16,8 +16,8 @@ export default function ResultsHubSection({
   return (
     <div
       id="results-view"
-      role="tabpanel"
-      aria-labelledby={`results-tab-${view}`}
+      // The comparison of two groups opens from the title menu, not from a tab.
+      {...(view === "groups" ? {} : { role: "tabpanel", "aria-labelledby": `results-tab-${view}` })}
       className="grn-results mt-6 text-slate-900 max-sm:mt-4"
     >
       <h2 className="sr-only">{RESULTS_VIEW_LABELS[view]} results</h2>

@@ -1,20 +1,16 @@
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import DownloadMenu, { type DownloadMenuItem } from "./DownloadMenu";
 import { downloadSvg, downloadSvgPng, downloadCsv } from "../_lib/downloads";
-import { FIG_INK, FIG_FONT, FIG_BLUES, interpolateRamp, FIG_GRID, FIG_MUTED } from "./figureTheme";
+import { FIG_INK, FIG_FONT, FIG_BLUES, interpolateRamp, FIG_GRID, FIG_MUTED, field, link, note } from "./figureTheme";
+export { field, link, note, short } from "./figureTheme";
 import type { Job } from "./insights.worker";
 import type { architecture, robustness } from "../_lib/regulatoryInsights";
 import { InsightPanel } from "./InsightPrimitives";
 
-export const field =
-  "h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 font-medium min-w-0 max-w-full";
 export const action =
   "rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong disabled:opacity-50";
-export const link = "font-bold text-brand hover:underline underline-offset-4";
-export const note = "text-[13px] leading-5 text-slate-600";
 export const blue = (value: number) => interpolateRamp(FIG_BLUES, value);
 export const pct = (v: number) => Math.round(v * 100) + "%";
-export const short = (value: string, max = 16) => (value.length > max ? value.slice(0, max - 1) + "…" : value);
 export const round = (n: number) => Number(n.toPrecision(3));
 export type Rows = (string | number | null | undefined)[][];
 

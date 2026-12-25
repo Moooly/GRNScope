@@ -48,6 +48,8 @@ const PROPAGATION_OPTIONS = [
 
 type PerturbationAnalysisSectionProps = {
   projectId: string;
+  /** The open dataset, in a project that has two. */
+  group?: "a" | "b" | null;
   cellOracleStatus?: string | null;
   readOnly?: boolean;
   initialGene?: string | null;
@@ -992,12 +994,19 @@ function ActiveRunCard({ run }: { run: PerturbationRun }) {
   );
 }
 
+function perturbationUrl(projectId: string, group: "a" | "b" | null, path = "") {
+  return `${API_BASE}/projects/${projectId}/perturbations${path}${group ? `?group=${group}` : ""}`;
+}
+
 function PerturbationDownloadPopover({
   projectId,
+  group = null,
   result,
   onClose,
 }: {
   projectId: string;
+  /** The open dataset, in a project that has two. */
+  group?: "a" | "b" | null;
   result: PerturbationResult;
   onClose: () => void;
 }) {
@@ -1006,7 +1015,7 @@ function PerturbationDownloadPopover({
   const save = async (filename: string) => {
     setFailed(false);
     try {
-      const response = await apiFetch(`${API_BASE}/projects/${projectId}/perturbations/${result.run_id}/downloads/${filename}`);
+      const response = await apiFetch(perturbationUrl(projectId, group, `/${result.run_id}/downloads/${filename}`));
       if (!response.ok) throw new Error();
       downloadBlob(await response.blob(), filename);
       onClose();
@@ -2088,11 +2097,14 @@ type DevelopmentImpactLayout = "side-by-side" | "overlay";
 // available when the user wants to inspect both fields at the same coordinates.
 function DevelopmentImpactPanel({
   projectId,
+  group = null,
   readOnly = false,
   result,
   controlsHost,
 }: {
   projectId: string;
+  /** The open dataset, in a project that has two. */
+  group?: "a" | "b" | null;
   readOnly?: boolean;
   result: PerturbationResult;
   controlsHost: HTMLDivElement | null;
@@ -2173,7 +2185,7 @@ function DevelopmentImpactPanel({
     setIsEstimating(true);
     setEstimateMessage(null);
     try {
-      const response = await apiFetch(`${API_BASE}/projects/${projectId}/pseudotime/estimate`, {
+      const response = await apiFetch(`${API_BASE}/projects/${projectId}/pseudotime/estimate${group ? `?group=${group}` : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
@@ -2188,7 +2200,7 @@ function DevelopmentImpactPanel({
     } finally {
       setIsEstimating(false);
     }
-  }, [projectId]);
+  }, [projectId, group]);
 
   const handleDevelopmentExport = async (format: "svg" | "png", source: "main" | "expanded") => {
     const flowSvg = source === "expanded" ? expandedFlowSvgRef.current : mainFlowSvgRef.current;
@@ -2849,11 +2861,14 @@ function CellFateHelpModal({
 
 function ResultSummary({
   projectId,
+  group = null,
   readOnly = false,
   result,
   resultScope,
 }: {
   projectId: string;
+  /** The open dataset, in a project that has two. */
+  group?: "a" | "b" | null;
   readOnly?: boolean;
   result: PerturbationResult;
   resultScope: string;
@@ -3185,6 +3200,7 @@ function ResultSummary({
             {isDownloadDialogOpen && (
               <PerturbationDownloadPopover
                 projectId={projectId}
+                group={group}
                 result={result}
                 onClose={() => setIsDownloadDialogOpen(false)}
               />
@@ -3458,7 +3474,7 @@ function ResultSummary({
 
           </div>
         ) : (
-          <DevelopmentImpactPanel readOnly={readOnly} key={result.run_id} projectId={projectId} result={result} controlsHost={mapControlsHost} />
+          <DevelopmentImpactPanel readOnly={readOnly} key={result.run_id} projectId={projectId} group={group} result={result} controlsHost={mapControlsHost} />
         )}
       </section>
 
@@ -3585,6 +3601,7 @@ function ResultSummary({
 
 function PerturbationAnalysisSection({
   projectId,
+  group = null,
   cellOracleStatus,
   readOnly = false,
   initialGene,
@@ -3611,7 +3628,7 @@ function PerturbationAnalysisSection({
 
   const loadState = useCallback(async () => {
     try {
-      const response = await apiFetch(`${API_BASE}/projects/${projectId}/perturbations`);
+      const response = await apiFetch(perturbationUrl(projectId, group));
       if (!response.ok) return;
       const payload = await response.json();
       const nextState = payload.perturbations as PerturbationState;
@@ -3624,14 +3641,14 @@ function PerturbationAnalysisSection({
     } finally {
       setIsLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, group]);
 
   useEffect(() => {
     setSelectedResult(null);
     setLoadingHistoryRunId(null);
     runResultCacheRef.current.clear();
     expressionProfileCacheRef.current.clear();
-  }, [projectId]);
+  }, [projectId, group]);
 
   useEffect(() => {
     loadState();
@@ -3651,7 +3668,7 @@ function PerturbationAnalysisSection({
     }
     const controller = new AbortController();
     setLoadingHistoryRunId(example.run_id);
-    void apiFetch(`${API_BASE}/projects/${projectId}/perturbations/${example.run_id}`, {signal: controller.signal})
+    void apiFetch(perturbationUrl(projectId, group, `/${example.run_id}`), {signal: controller.signal})
       .then(async (response) => {
         if (!response.ok) throw new Error("The saved example could not be loaded.");
         return response.json();
@@ -3660,7 +3677,7 @@ function PerturbationAnalysisSection({
       .catch((loadError) => { if (!controller.signal.aborted) setError(loadError.message); })
       .finally(() => { if (!controller.signal.aborted) setLoadingHistoryRunId(null); });
     return () => controller.abort();
-  }, [initialGene, state, readOnly, projectId]);
+  }, [initialGene, state, readOnly, projectId, group]);
 
   useEffect(() => {
     if (!selectedGene || readOnly) {
@@ -3677,7 +3694,7 @@ function PerturbationAnalysisSection({
     setIsExpressionProfileLoading(true);
     setExpressionProfile(null);
     void apiFetch(
-      `${API_BASE}/projects/${projectId}/perturbations/expression-profile/${encodeURIComponent(selectedGene)}`,
+      perturbationUrl(projectId, group, `/expression-profile/${encodeURIComponent(selectedGene)}`),
       { signal: controller.signal }
     )
       .then(async (response) => {
@@ -3698,7 +3715,7 @@ function PerturbationAnalysisSection({
         if (!controller.signal.aborted) setIsExpressionProfileLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, selectedGene, readOnly]);
+  }, [projectId, group, selectedGene, readOnly]);
 
   const activeRun = useMemo(
     () => state?.runs.find((run) => ACTIVE_STATUSES.has(run.status)) ?? null,
@@ -3731,7 +3748,7 @@ function PerturbationAnalysisSection({
     setIsSubmitting(true);
     setError("");
     try {
-      const response = await apiFetch(`${API_BASE}/projects/${projectId}/perturbations`, {
+      const response = await apiFetch(perturbationUrl(projectId, group), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -3820,7 +3837,7 @@ function PerturbationAnalysisSection({
     setError("");
     try {
       const response = await apiFetch(
-        `${API_BASE}/projects/${projectId}/perturbations/${run.run_id}`
+        perturbationUrl(projectId, group, `/${run.run_id}`)
       );
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.result) {
@@ -4169,6 +4186,7 @@ function PerturbationAnalysisSection({
             readOnly={readOnly}
             key={displayedResult.run_id}
             projectId={projectId}
+            group={group}
             result={displayedResult}
             resultScope={resultScope}
           />

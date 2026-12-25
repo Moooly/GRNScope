@@ -8,6 +8,8 @@ import type { MetadataManifest, ProjectManifest } from "../_lib/types";
 
 export function useVisualizationContext(
   projectId: string | undefined,
+  /** The open dataset, in a project that has two. */
+  group: "a" | "b" | null,
   project: ProjectManifest | null,
   metadata: MetadataManifest | null,
   genes: string[],
@@ -18,7 +20,10 @@ export function useVisualizationContext(
   const source = useMemo(() => ({
     projectId, project, metadata, cache: new Map<string, VisualizationContext>(),
   }), [projectId, project, metadata]);
-  const query = genes.length ? `?genes=${encodeURIComponent(genes.join(","))}` : "";
+  const params = new URLSearchParams();
+  if (group) params.set("group", group);
+  if (genes.length) params.set("genes", genes.join(","));
+  const query = params.size ? `?${params}` : "";
   const [response, setResponse] = useState<{
     source: typeof source; query: string; failed: boolean;
   } | null>(null);

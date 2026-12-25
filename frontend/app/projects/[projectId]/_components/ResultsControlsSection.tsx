@@ -149,7 +149,10 @@ function ResultsControlsSection({
   const safeSignThreshold = Number.isFinite(signConfidenceThreshold)
     ? signConfidenceThreshold
     : 0;
-  const selectableResultScopes = resultScopes.filter((scope) => !scope.skipped);
+  // Compared groups are chosen beside the result tabs instead.
+  const selectableResultScopes = resultScopes.some((scope) => scope.type === "group")
+    ? []
+    : resultScopes.filter((scope) => !scope.skipped);
   const safeConsensusThreshold = Math.max(
     1,
     Math.min(consensusThreshold, effectiveMaxConsensusThreshold)

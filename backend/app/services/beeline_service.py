@@ -3189,6 +3189,13 @@ def recalculate_confidence_result_payload(
     scopes = result_payload.get("scopes")
     if isinstance(scopes, dict):
         for scope_payload in scopes.values():
+            # Group networks keep longer edge lists and one fixed cutoff, so
+            # that a change between groups never depends on a display setting.
+            if isinstance(scope_payload, dict) and scope_payload.get("scope_type") in {
+                "group",
+                "shuffle",
+            }:
+                continue
             if isinstance(scope_payload, dict) and recalculate_scope(scope_payload):
                 updated_count += 1
 
