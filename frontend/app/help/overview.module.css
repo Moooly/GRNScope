@@ -1,0 +1,96 @@
+.figure {
+  margin-top: 1.5rem;
+  border: 1px solid #d8e4ea;
+  border-radius: 1rem;
+  overflow: hidden;
+  scroll-margin-top: 4.5rem;
+  break-inside: avoid;
+}
+.bar, .controls, .legend {
+  display: flex;
+  align-items: center;
+  padding: .55rem 1rem;
+  gap: .45rem;
+}
+.bar { border-bottom: 1px solid #e3ebf1; background: var(--color-canvas); }
+.bar strong { margin-right: auto; font-size: 1rem; letter-spacing: -.02em; }
+.bar a, .bar button, .controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 2.15rem;
+  min-width: 2.15rem;
+  border-radius: .45rem;
+  color: var(--color-brand-strong);
+  font-size: .875rem;
+  padding: .35rem .55rem;
+  font-weight: 600;
+}
+.bar button, .controls [role=group] { border: 1px solid #d7e2ea; background: white; border-radius: .55rem; }
+.bar :is(button,a):hover, .controls button:enabled:hover { background: var(--color-brand-soft); }
+.preview { width: 100%; display: block; padding: .65rem; cursor: zoom-in; }
+.preview:focus-visible { outline-offset: -4px; }
+.preview img { width: 100%; height: auto; }
+.viewer {
+  background: white;
+  color: var(--color-ink);
+  margin: auto;
+  width: min(96vw, 96rem);
+  height: 94dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 1rem;
+}
+.viewer::backdrop { background: rgb(11 34 51 / 70%); }
+html:has(.viewer[open]) { overflow: hidden; }
+.frame {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "bar bar" "plot controls" "plot legend";
+}
+.viewer .bar { grid-area: bar; }
+.bar [role=group] { display: flex; margin-right: auto; }
+.bar [role=group] button { border: 0; background: transparent; }
+.bar [role=group] button:disabled { cursor: default; opacity: .4; }
+.controls, .legend { border-left: 1px solid #dfe8ef; padding: 1rem; }
+.controls { grid-area: controls; flex-direction: column; align-items: stretch; gap: .2rem; }
+.controls button { justify-content: flex-start; text-align: left; padding: .5rem; gap: .75rem; font-weight: 500; color: #3a5369; }
+.controls b { width: 1.75rem; font-size: .8125rem; text-align: center; }
+.controls button[aria-pressed=true], .controls button[aria-pressed=true]:hover { background: var(--color-brand-soft); color: var(--color-brand-strong); font-weight: 650; }
+.viewport { grid-area: plot; overflow: auto; display: flex; container-type: size; overscroll-behavior: contain; user-select: none; }
+.viewport svg { display: block; flex: none; margin: auto; max-width: none; }
+.viewport[data-zoomed=true] { cursor: grab; }
+.viewport[data-zoomed=true]:active { cursor: grabbing; }
+.legend { grid-area: legend; overflow: auto; background: var(--color-canvas); border-top: 1px solid #e3ebf1; font-size: .875rem; line-height: 1.55; flex-direction: column; align-items: start; gap: .8rem; }
+.legend strong { display: block; margin-bottom: .3rem; }
+.legend a { flex-shrink: 0; color: var(--color-brand-strong); font-weight: 600; }
+.legend a:hover { text-decoration: underline; }
+@media (max-width: 960px), (max-height: 610px) {
+  .frame {
+    grid-template-columns: 100%;
+    grid-template-rows: auto auto minmax(10rem, 1fr) auto;
+    grid-template-areas: "bar" "controls" "plot" "legend";
+  }
+  .controls, .legend { border-left: 0; padding: .5rem 1rem; }
+  .controls { flex-direction: row; justify-content: center; }
+  .controls button { justify-content: center; }
+  .controls span { display: none; }
+  .legend { gap: .4rem; max-height: 30dvh; }
+}
+@media (max-width: 560px) {
+  .bar, .controls { padding: .45rem .55rem; gap: .3rem; }
+  .bar a span, .viewer .bar strong { display: none; }
+  .bar strong { font-size: .9rem; }
+  .bar a, .bar button { padding-inline: .4rem; }
+  .preview { padding: .2rem; }
+  .viewer { width: 100vw; height: 100dvh; border-radius: 0; }
+  .controls { justify-content: space-between; }
+  .controls button { min-height: 2.5rem; flex: 1; padding: .3rem; }
+  .legend { padding: .85rem; font-size: .825rem; }
+}
+@media print {
+  .bar a, .bar button, .viewer { display: none; }
+}

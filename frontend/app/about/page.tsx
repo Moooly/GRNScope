@@ -41,6 +41,6 @@ export default function AboutPage() {
       <p>Choose a method name for its assumptions and parameters, or a title for the original publication. GRNScope also uses the <a className={link} href="https://doi.org/10.1038/s41592-019-0690-6">BEELINE</a> framework and supports pseudotime estimation with <a className={link} href="https://doi.org/10.1186/s12864-018-4772-0">Slingshot</a>.</p>
       <MethodReferences />
     </> },
-    { id: "license", title: "Source & license", content: <p>The <a className={link} href={sourceUrl}>GRNScope source code</a> is licensed under the <a href={licenseUrl} className={link}>MIT License</a> (© 2026 DeepOmics Lab). Integrated software and third-party datasets retain their own terms. This license does not apply to your uploads.</p> },
+    { id: "license", title: "Source & license", content: <p>The <a className={link} href={sourceUrl}>GRNScope source code</a> is licensed under the <a href={licenseUrl} className={link}>MIT License</a>. Copyright (c) 2023 DeepOmics Lab. Integrated software and third-party datasets retain their own terms. This license does not apply to your uploads.</p> },
   ]} />;
 }

@@ -619,22 +619,33 @@ test('homepage network uses the signed demo links and a single keyboard entry po
   let root;
   await act(async () => { root = create(React.createElement(Preview)); });
   try {
-    const edges = root.container.querySelectorAll('path[marker-end]');
-    assert.equal(edges.length, 33);
-    for (const edge of edges) {
-      const [source, action, target] = edge.querySelector('title').textContent.split(' ');
-      const positive = action === 'activates';
-      assert.ok(reference.has([source, target, positive ? '+' : '-'].join(',')), edge.textContent);
-      assert.equal(edge.getAttribute('marker-end'), positive ? 'url(#preview-arrow)' : 'url(#preview-bar)');
+    const toggle = root.container.querySelector('button[aria-expanded]');
+    function checkView(expanded) {
+      assert.equal(toggle.getAttribute('aria-expanded'), String(expanded));
+      const edges = root.container.querySelectorAll('path[marker-end]');
+      assert.equal(edges.length, expanded ? 33 : 21);
+      const genes = new Set([...root.container.querySelectorAll('g[tabindex] text')].map(label => label.textContent));
+      assert.equal(genes.size, expanded ? 15 : 10);
+      assert.equal(root.container.querySelectorAll('g[tabindex="0"]').length, 1);
+      for (const edge of edges) {
+        const [source, action, target] = edge.querySelector('title').textContent.split(' ');
+        const positive = action === 'activates';
+        assert.ok(genes.has(source) && genes.has(target));
+        assert.ok(reference.has([source, target, positive ? '+' : '-'].join(',')), edge.textContent);
+        assert.equal(edge.getAttribute('marker-end'), positive ? 'url(#preview-arrow)' : 'url(#preview-bar)');
+      }
     }
-    const nodes = root.container.querySelectorAll('g[tabindex]');
-    assert.equal(nodes.length, 15);
+    checkView(false);
+    await act(async () => toggle.click());
+    checkView(true);
     const start = root.container.querySelector('g[tabindex="0"]');
     await act(async () => start.focus());
     await act(async () => start.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' })));
     assert.notEqual(document.activeElement, start);
     assert.equal(root.container.querySelectorAll('g[tabindex="0"]').length, 1);
     assert.equal(root.container.querySelector('g[tabindex="0"]'), document.activeElement);
+    await act(async () => toggle.click());
+    checkView(false);
   } finally {
     await act(async () => root.unmount());
   }
