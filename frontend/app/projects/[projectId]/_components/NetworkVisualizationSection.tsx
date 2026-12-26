@@ -319,13 +319,11 @@ function NetworkVisualizationSection(props: Props) {
   // Filters renumber the communities, so a choice lasts only as long as its map.
   const [openCommunity, setOpenCommunity] = useState<{ of: ReadonlyMap<string, number>; group: number } | null>(null);
   const community = communities && openCommunity?.of === communities ? openCommunity.group : null;
-  // Largest first, each led by its best-connected genes.
   const communityGroups = useMemo(() => {
-    const groups = new Map<number, string[]>();
-    if (communities && structure.value) for (const n of [...structure.value.nodes].sort((a, b) => b.degree - a.degree || a.gene.localeCompare(b.gene)))
-      groups.set(n.group, [...(groups.get(n.group) ?? []), n.gene]);
-    return [...groups].sort(([a], [b]) => a - b).map(([group, genes]) => ({ group, genes }));
-  }, [communities, structure.value]);
+    const sizes = new Map<number, number>();
+    communities?.forEach(group => sizes.set(group, (sizes.get(group) ?? 0) + 1));
+    return [...sizes].sort(([a], [b]) => a - b).map(([group, size]) => ({ group, size }));
+  }, [communities]);
   const hoverCommunity = useCallback((group: number | null) => setHighlightedEdgeKeys(group === null || !communities ? null
     : visibleEdges.filter(e => communities.get(e.source) === group && communities.get(e.target) === group).map(e => e.key)), [communities, visibleEdges]);
   const selectCommunity = useCallback((group: number | null) => {

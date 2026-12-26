@@ -117,14 +117,13 @@
 .grn-communities { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity 160ms; }
 .grn-communities [data-community] { transition: opacity 160ms; }
 .grn-communities .is-faded { opacity: .22; }
-.tp-communities { display: grid; }
+.tp-communities { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
 .tp-communities button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 6px; border-radius: 8px; font-size: 13px; text-align: left; color: var(--tp-ink); cursor: pointer; }
 .tp-communities button:hover { background: #fff; }
 .tp-communities button:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
 .tp-communities i, .tp-community-head > i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
 .tp-communities b { flex: none; min-width: 24px; font-weight: 600; }
-.tp-communities em { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tp-communities span { flex: none; color: var(--tp-muted); font-variant-numeric: tabular-nums; }
+.tp-communities span { color: var(--tp-muted); font-variant-numeric: tabular-nums; }
 .tp-community-head > span { flex: 1; }
 @media (max-width: 720px) { .tp-communities button { min-height: 44px; } }
 .grn-communities text { font: 700 12px Arial, Helvetica, sans-serif; }
