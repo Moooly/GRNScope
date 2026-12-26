@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { downloadBlob, downloadCsv } from "../_lib/downloads";
-import { apiFetch } from "../../../_lib/clientIdentity";
-import { API_BASE } from "../../../_lib/apiConfig";
+import { useExpressionReport, type ExpressionLineage, type ExpressionReport as Report } from "../_hooks/useExpressionReport";
 import type { AggregatedEdge } from "../_lib/types";
 import { InsightEmptyState } from "./InsightPrimitives";
 import { hasDirection } from "./networkVisualEncoding";
@@ -22,24 +21,6 @@ import {
   StatLine,
 } from "./AnalysisPlate";
 
-type Bin = { bin: number; time: number; n: number; mean: number[]; quartiles: number[] };
-type Lineage = { name: string; time: (number | null)[]; bins: Bin[] };
-type Report = {
-  ids: string[];
-  cells: number;
-  genes: number;
-  label: string;
-  nonzero: number;
-  quantiles: number[];
-  expression: number[];
-  activity?: number[];
-  activity_quantiles?: number[];
-  targets: string[];
-  target_means: number[];
-  embedding?: { x: number[]; y: number[]; genes: number; variance: number[] };
-  lineages: Lineage[];
-  time_unavailable?: boolean;
-};
 const viridis = (v: number) => interpolateRamp(FIG_VIRIDIS, v);
 type Source = { projectId: string; scope: string; scopeLabel: string };
 export function Activity({
@@ -89,7 +70,7 @@ export function Activity({
           </select>
         </label>
         <button className={link + " text-sm"} onClick={() => openGene(gene)}>
-          Gene profile →
+          Show in network →
         </button>
       </div>
       <p className={note}>
@@ -97,71 +78,44 @@ export function Activity({
         score summarizes target expression regardless of predicted sign. It does not directly measure regulator
         activity.
       </p>
-      <ExpressionReport projectId={projectId} scope={scope} scopeLabel={scopeLabel} gene={gene} targets={targets} />
+      <ActivityReport projectId={projectId} scope={scope} scopeLabel={scopeLabel} gene={gene} targets={targets} />
     </div>
   );
 }
 
-export function ExpressionReport({
+function ActivityReport({
   projectId,
   scope,
   scopeLabel,
   gene,
   targets,
 }: Source & { gene: string; targets: string[] }) {
-  const body = JSON.stringify({ scope_id: scope, gene, targets });
-  const [attempt, retry] = useState(0);
-  const [result, setResult] = useState<{ key: string; error?: string; data?: Report }>();
-  const key = JSON.stringify([projectId, attempt, body]);
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const r = await apiFetch(API_BASE + "/projects/" + projectId + "/expression-report", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body,
-          signal: controller.signal,
-        });
-        const data = await r.json();
-        if (!r.ok)
-          throw new Error(typeof data.detail === "string" ? data.detail : "Expression summary is unavailable.");
-        if (!controller.signal.aborted) setResult({ key, data });
-      } catch (error) {
-        if (!controller.signal.aborted)
-          setResult({ key, error: error instanceof Error ? error.message : "Expression data unavailable." });
-      }
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [body, key, projectId]);
-  if (result?.key !== key)
+  const { key, data, error, retry, exportCells } = useExpressionReport(projectId, scope, gene, targets);
+  if (error)
+    return (
+      <p role="alert">
+        {error}{" "}
+        <button className={link} onClick={retry}>
+          Retry
+        </button>
+      </p>
+    );
+  if (!data?.activity)
     return (
       <p role="status" className={note}>
         Reading expression for {gene}…
       </p>
     );
-  if (!result.data)
-    return (
-      <p role="alert">
-        {result.error}{" "}
-        <button className={link} onClick={() => retry((a) => a + 1)}>
-          Retry
-        </button>
-      </p>
-    );
-  const exportCells = async () => {
-    const r = await apiFetch(API_BASE + "/projects/" + projectId + "/expression-report", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scope_id: scope, gene, targets, export: true }),
-    });
-    if (!r.ok) throw new Error("Could not export the expression matrix summary.");
-    downloadBlob(await r.blob(), targets.length ? "all-cell-activity.csv" : "all-cell-expression.csv");
-  };
-  return <Plot key={key} data={result.data} gene={gene} scopeLabel={scopeLabel} exportCells={exportCells} />;
+  return (
+    <Plot
+      key={key}
+      data={data}
+      scores={data.activity}
+      gene={gene}
+      scopeLabel={scopeLabel}
+      exportCells={async () => downloadBlob(await exportCells(), "all-cell-activity.csv")}
+    />
+  );
 }
 
 function domain(v: number[]) {
@@ -215,7 +169,7 @@ function Trend({
   min = 0,
   label,
 }: {
-  lineage: Lineage;
+  lineage: ExpressionLineage;
   x: number;
   y: number;
   w: number;
@@ -321,36 +275,28 @@ function Histogram({
 
 function Plot({
   data: d,
+  scores,
   gene,
   scopeLabel,
   exportCells,
 }: {
   data: Report;
+  scores: number[];
   gene: string;
   scopeLabel: string;
   exportCells: () => Promise<void>;
 }) {
   const [index, setIndex] = useState(0);
   const lineage = d.lineages[index];
-  const scores = d.activity,
-    pc = d.embedding;
-  const q = d.quantiles;
-  const vals = scores ?? d.expression;
-  const width = lineage ? 425 : 943;
-  const heat = !!(scores && lineage);
-  const height = heat ? 576 + 19 * d.targets.length : 315;
+  const pc = d.embedding;
+  const height = lineage ? 576 + 19 * d.targets.length : 315;
   const n = d.ids.length;
-  const ordered = Array.from({ length: n }, (_, i) => i).sort((i, j) => vals[i] - vals[j]);
-  const title = scores ? "Regulatory activity · " + gene : "Expression · " + gene;
+  const ordered = Array.from({ length: n }, (_, i) => i).sort((i, j) => scores[i] - scores[j]);
   return (
     <Plate
-      title={title}
-      description={
-        scores
-          ? "Relative expression of predicted targets within each cell."
-          : "Expression distribution and changes along available lineages."
-      }
-      name={scores ? "regulatory-activity" : "gene-expression"}
+      title={"Regulatory activity · " + gene}
+      description="Relative expression of predicted targets within each cell."
+      name="regulatory-activity"
       height={height}
       controls={
         <div className="w-full">
@@ -359,13 +305,9 @@ function Plot({
               ["Cells", d.cells.toLocaleString()],
               ["Matrix genes", d.genes.toLocaleString()],
               ["Nonzero " + gene, pct(d.nonzero / d.cells)],
-              ["Median expression", round(q[2])],
-              ...(scores
-                ? ([
-                    ["Matched targets", d.targets.length],
-                    ["Median target score", round(d.activity_quantiles![2])],
-                  ] as [string, number][])
-                : []),
+              ["Median expression", round(d.quantiles[2])],
+              ["Matched targets", d.targets.length],
+              ["Median target score", round(d.activity_quantiles![2])],
             ]}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -394,7 +336,8 @@ function Plot({
           "cell_id",
           "gene",
           "expression",
-          ...(scores ? ["target_rank_score", "target_genes"] : []),
+          "target_rank_score",
+          "target_genes",
           ...(pc ? ["PC1", "PC2"] : []),
           ...d.lineages.map((l) => l.name),
         ],
@@ -402,7 +345,8 @@ function Plot({
           id,
           gene,
           d.expression[i],
-          ...(scores ? [scores[i], d.targets.join(";")] : []),
+          scores[i],
+          d.targets.join(";"),
           ...(pc ? [pc.x[i], pc.y[i]] : []),
           ...d.lineages.map((l) => l.time[i]),
         ]),
@@ -425,7 +369,7 @@ function Plot({
                       "mean_pseudotime",
                       "q1",
                       "q3",
-                      ...(scores ? ["mean_target_score"] : []),
+                      "mean_target_score",
                       "mean_expression",
                       ...d.targets.map((t) => "mean_rank_" + t),
                     ],
@@ -445,17 +389,12 @@ function Plot({
       ]}
       caption={
         <>
-          {scores && (
+          Per cell, we average the ranks of {d.targets.length} predicted targets across {d.genes} genes. Lowest =
+          0, highest = 1. Ties share a midrank. This unsigned score ignores activation and repression.{" "}
+          {pc && (
             <>
-              Per cell, we average the ranks of {d.targets.length} predicted targets across {d.genes} genes.
-              Lowest = 0, highest = 1. Ties share a midrank. This unsigned score ignores activation and
-              repression.{" "}
-              {pc && (
-                <>
-                  PCA uses the {pc.genes} most variable nonconstant genes in the displayed cells, standardized
-                  per gene.{" "}
-                </>
-              )}
+              PCA uses the {pc.genes} most variable nonconstant genes in the displayed cells, standardized per
+              gene.{" "}
             </>
           )}
           {n < d.cells && (
@@ -469,185 +408,155 @@ function Plot({
               blank.{" "}
             </>
           )}
-          {scores && (
-            <details className="mt-2">
-              <summary className={"cursor-pointer " + link}>Target set and average ranks</summary>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {d.targets.map((t, i) => (
-                  <span key={t} className="rounded bg-slate-100 px-2 py-1">
-                    {t} · {round(d.target_means[i])}
-                  </span>
-                ))}
-              </div>
-            </details>
-          )}
+          <details className="mt-2">
+            <summary className={"cursor-pointer " + link}>Target set and average ranks</summary>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {d.targets.map((t, i) => (
+                <span key={t} className="rounded bg-slate-100 px-2 py-1">
+                  {t} · {round(d.target_means[i])}
+                </span>
+              ))}
+            </div>
+          </details>
         </>
       }
     >
-      {scores ? (
-        <>
-          <Label x={4} y={22} letter="A">
-            {pc ? "Cell projection" : "Activity distribution"}
-          </Label>
-          <Label x={361} y={22} letter="B">
-            {short(gene)} vs. targets
-          </Label>
-          <Label x={718} y={22} letter="C">
-            {lineage ? "Target score by pseudotime" : "Target score by cell"}
-          </Label>
-          {pc ? (
-            scatter(
-              pc.x,
-              pc.y,
-              scores,
-              d.ids,
-              62,
-              51,
-              250,
-              188,
-              "PC1 (" + pct(pc.variance[0]) + ")",
-              "PC2 (" + pct(pc.variance[1]) + ")",
-            )
-          ) : (
-            <Histogram v={scores} x={62} y={51} w={250} h={188} unit label="Target score" />
-          )}
-          {scatter(
-            d.expression,
-            scores,
-            scores,
-            d.ids,
-            415,
-            51,
-            250,
-            188,
-            short(gene) + " expression",
-            "Target score",
-            true,
-          )}
-          {lineage ? (
-            <Trend lineage={lineage} x={771} y={51} w={252} h={188} max={1} label="Target score" />
-          ) : (
-            <Histogram v={scores} x={771} y={51} w={252} h={188} label="Target score" unit />
-          )}
-          <Scale x={137} y={304} color={viridis} left="Target score   0" right="1" width={142} />
-          <text x={380} y={304} fill="#495866">
-            n = {n} displayed cells · {d.targets.length} targets · {short(gene)} · {short(scopeLabel)}
-          </text>
-          {lineage && (
-            <>
-              <Label x={5} y={354} letter="D">
-                Target expression ranks · {short(lineage.name, 28)}
-              </Label>
-              <Scale x={835} y={353} color={blue} left="Mean rank   0" right="1" width={147} />
-              {d.targets.map((g, i) => (
-                <g key={g} transform={"translate(0 " + (377 + i * 19) + ")"}>
-                  <text x={132} y={13} textAnchor="end">
-                    {short(g, 17)}
-                    <title>{g}</title>
-                  </text>
-                  {lineage.bins.map((b) => (
-                    <rect
-                      key={b.bin}
-                      x={143 + 33 * b.bin}
-                      y={0}
-                      width={32}
-                      height={18}
-                      fill={blue(b.mean[i + 2])}
-                    >
-                      <title>
-                        {g} · {round(b.mean[i + 2])} · n = {b.n}
-                      </title>
-                    </rect>
-                  ))}
-                  <rect x={951} y={3} width={60 * d.target_means[i]} height={12} fill="#295a86" />
-                  <text x={1054} y={13} textAnchor="end">
-                    {d.target_means[i].toFixed(2)}
-                  </text>
-                </g>
-              ))}
-              <text x={955} y={369} fontSize={10}>
-                All cells
-              </text>
-              <g transform={"translate(0 " + (386 + 19 * d.targets.length) + ")"}>
-                <text x={132} y={36} textAnchor="end">
-                  Cells per bin
-                </text>
-                {lineage.bins.map((b) => {
-                  const h = (37 * b.n) / Math.max(...lineage.bins.map((t) => t.n));
-                  return (
-                    <g key={b.bin}>
-                      <rect x={143 + 33 * b.bin} y={43 - h} height={h} width={32} fill="#68899d" />
-                      <text x={159 + 33 * b.bin} y={58} fontSize={10} textAnchor="middle">
-                        {b.n}
-                      </text>
-                    </g>
-                  );
-                })}
-                <text x={143} y={81}>
-                  {round(lineage.bins[0].time)}
-                </text>
-                <text x={935} y={81} textAnchor="end">
-                  {round(lineage.bins.at(-1)!.time)}
-                </text>
-                <text x={535} y={81} textAnchor="middle">
-                  Pseudotime · 24 equal-width bins →
-                </text>
-                <Label letter="E" x={5} y={118}>
-                  Target score distribution
-                </Label>
-                <g transform="translate(263 100)">
-                  {ordered.map((id, i) => (
-                    <rect
-                      key={id}
-                      x={(762 * i) / n}
-                      y={2}
-                      width={762 / n + 0.35}
-                      height={25}
-                      fill={viridis(scores[id])}
-                    >
-                      <title>
-                        {d.ids[id]} · {round(scores[id])}
-                      </title>
-                    </rect>
-                  ))}
-                  {["Min", "Q1", "Median", "Q3", "Max"].map((s, i) => (
-                    <text
-                      key={s}
-                      x={190.5 * i}
-                      y={47}
-                      textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"}
-                    >
-                      {s} {round(d.activity_quantiles![i])}
-                    </text>
-                  ))}
-                </g>
-              </g>
-            </>
-          )}
-        </>
+      <Label x={4} y={22} letter="A">
+        {pc ? "Cell projection" : "Activity distribution"}
+      </Label>
+      <Label x={361} y={22} letter="B">
+        {short(gene)} vs. targets
+      </Label>
+      <Label x={718} y={22} letter="C">
+        {lineage ? "Target score by pseudotime" : "Target score by cell"}
+      </Label>
+      {pc ? (
+        scatter(
+          pc.x,
+          pc.y,
+          scores,
+          d.ids,
+          62,
+          51,
+          250,
+          188,
+          "PC1 (" + pct(pc.variance[0]) + ")",
+          "PC2 (" + pct(pc.variance[1]) + ")",
+        )
       ) : (
+        <Histogram v={scores} x={62} y={51} w={250} h={188} unit label="Target score" />
+      )}
+      {scatter(
+        d.expression,
+        scores,
+        scores,
+        d.ids,
+        415,
+        51,
+        250,
+        188,
+        short(gene) + " expression",
+        "Target score",
+        true,
+      )}
+      {lineage ? (
+        <Trend lineage={lineage} x={771} y={51} w={252} h={188} max={1} label="Target score" />
+      ) : (
+        <Histogram v={scores} x={771} y={51} w={252} h={188} label="Target score" unit />
+      )}
+      <Scale x={137} y={304} color={viridis} left="Target score   0" right="1" width={142} />
+      <text x={380} y={304} fill="#495866">
+        n = {n} displayed cells · {d.targets.length} targets · {short(gene)} · {short(scopeLabel)}
+      </text>
+      {lineage && (
         <>
-          <Label x={5} y={22} letter="A">
-            {short(gene, 24)} · expression distribution
+          <Label x={5} y={354} letter="D">
+            Target expression ranks · {short(lineage.name, 28)}
           </Label>
-          <Histogram v={d.expression} x={70} y={54} w={width} h={200} label={d.label} />
-          {lineage && (
-            <>
-              <Label letter="B" x={549} y={22}>
-                Expression along {short(lineage.name, 28)}
-              </Label>
-              <Trend
-                lineage={lineage}
-                x={601}
-                y={54}
-                w={425}
-                h={200}
-                min={q[0]}
-                max={q[4] === q[0] ? q[0] + 1 : q[4]}
-                label="Expression"
-              />
-            </>
-          )}
+          <Scale x={835} y={353} color={blue} left="Mean rank   0" right="1" width={147} />
+          {d.targets.map((g, i) => (
+            <g key={g} transform={"translate(0 " + (377 + i * 19) + ")"}>
+              <text x={132} y={13} textAnchor="end">
+                {short(g, 17)}
+                <title>{g}</title>
+              </text>
+              {lineage.bins.map((b) => (
+                <rect
+                  key={b.bin}
+                  x={143 + 33 * b.bin}
+                  y={0}
+                  width={32}
+                  height={18}
+                  fill={blue(b.mean[i + 2])}
+                >
+                  <title>
+                    {g} · {round(b.mean[i + 2])} · n = {b.n}
+                  </title>
+                </rect>
+              ))}
+              <rect x={951} y={3} width={60 * d.target_means[i]} height={12} fill="#295a86" />
+              <text x={1054} y={13} textAnchor="end">
+                {d.target_means[i].toFixed(2)}
+              </text>
+            </g>
+          ))}
+          <text x={955} y={369} fontSize={10}>
+            All cells
+          </text>
+          <g transform={"translate(0 " + (386 + 19 * d.targets.length) + ")"}>
+            <text x={132} y={36} textAnchor="end">
+              Cells per bin
+            </text>
+            {lineage.bins.map((b) => {
+              const h = (37 * b.n) / Math.max(...lineage.bins.map((t) => t.n));
+              return (
+                <g key={b.bin}>
+                  <rect x={143 + 33 * b.bin} y={43 - h} height={h} width={32} fill="#68899d" />
+                  <text x={159 + 33 * b.bin} y={58} fontSize={10} textAnchor="middle">
+                    {b.n}
+                  </text>
+                </g>
+              );
+            })}
+            <text x={143} y={81}>
+              {round(lineage.bins[0].time)}
+            </text>
+            <text x={935} y={81} textAnchor="end">
+              {round(lineage.bins.at(-1)!.time)}
+            </text>
+            <text x={535} y={81} textAnchor="middle">
+              Pseudotime · 24 equal-width bins →
+            </text>
+            <Label letter="E" x={5} y={118}>
+              Target score distribution
+            </Label>
+            <g transform="translate(263 100)">
+              {ordered.map((id, i) => (
+                <rect
+                  key={id}
+                  x={(762 * i) / n}
+                  y={2}
+                  width={762 / n + 0.35}
+                  height={25}
+                  fill={viridis(scores[id])}
+                >
+                  <title>
+                    {d.ids[id]} · {round(scores[id])}
+                  </title>
+                </rect>
+              ))}
+              {["Min", "Q1", "Median", "Q3", "Max"].map((s, i) => (
+                <text
+                  key={s}
+                  x={190.5 * i}
+                  y={47}
+                  textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"}
+                >
+                  {s} {round(d.activity_quantiles![i])}
+                </text>
+              ))}
+            </g>
+          </g>
         </>
       )}
     </Plate>

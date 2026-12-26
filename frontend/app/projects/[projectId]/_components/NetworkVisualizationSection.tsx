@@ -25,8 +25,11 @@ import { nodeDegrees } from "./network/model";
 import { NetworkViewCountsProvider, type NetworkViewCounts } from "./networkViewCounts";
 import NetworkTablePanel from "./network/TablePanel";
 import LiteratureBar from "./network/LiteratureBar";
+import CommunityList, { CommunityHeader } from "./network/CommunityList";
+import { StructureSection, useNetworkStructure } from "./network/structure";
 import { LITERATURE_LABELS, summarizeLiterature, type LiteratureFilter, type LiteratureIndex, type LiteratureResult } from "./network/literature";
 import { hasDirection } from "./networkVisualEncoding";
+import { orient } from "../_lib/regulatoryInsights";
 import type { AggregatedEdge, NodeInfo, GenomeReference } from "../_lib/types";
 import type { NetworkFigureContext } from "./networkFigureExport";
 import { paperFileBase, type PaperContext } from "./network/paperData";
@@ -71,6 +74,8 @@ type Props = {
   filterSummary: string;
   projectName?: string;
   projectId?: string;
+  /** The cells the network was inferred from. */
+  scope?: string;
   /** Known links for this project, or a sentence saying why there are none. */
   literature?: LiteratureIndex | null;
   literatureNotice?: string | null;
@@ -305,6 +310,29 @@ function NetworkVisualizationSection(props: Props) {
   }, [edges, effectiveLiterature, literatureByKey]);
   const filterSummary = effectiveLiterature === "all" ? props.filterSummary
     : `${props.filterSummary}; literature: ${LITERATURE_LABELS[effectiveLiterature].toLowerCase()} only`;
+  const orientedEdges = useMemo(() => orient(visibleEdges), [visibleEdges]);
+  const structure = useNetworkStructure(orientedEdges);
+  const [showCommunities, setShowCommunities] = useState(true);
+  // Only the force layout keeps the genes of a community together.
+  const communities = useMemo(
+    () => showCommunities && networkLayout === "force" && structure.value ? new Map(structure.value.nodes.map(n => [n.gene, n.group])) : null, [showCommunities, networkLayout, structure.value]);
+  // Filters renumber the communities, so a choice lasts only as long as its map.
+  const [openCommunity, setOpenCommunity] = useState<{ of: ReadonlyMap<string, number>; group: number } | null>(null);
+  const community = communities && openCommunity?.of === communities ? openCommunity.group : null;
+  // Largest first, each led by its best-connected genes.
+  const communityGroups = useMemo(() => {
+    const groups = new Map<number, string[]>();
+    if (communities && structure.value) for (const n of [...structure.value.nodes].sort((a, b) => b.degree - a.degree || a.gene.localeCompare(b.gene)))
+      groups.set(n.group, [...(groups.get(n.group) ?? []), n.gene]);
+    return [...groups].sort(([a], [b]) => a - b).map(([group, genes]) => ({ group, genes }));
+  }, [communities, structure.value]);
+  const hoverCommunity = useCallback((group: number | null) => setHighlightedEdgeKeys(group === null || !communities ? null
+    : visibleEdges.filter(e => communities.get(e.source) === group && communities.get(e.target) === group).map(e => e.key)), [communities, visibleEdges]);
+  const selectCommunity = useCallback((group: number | null) => {
+    setOpenCommunity(group !== null && communities ? { of: communities, group } : null);
+    setSelectedGeneProp(null);
+    setSelectedEdgeKeyProp(null);
+  }, [communities, setSelectedGeneProp, setSelectedEdgeKeyProp]);
   const circosSummary = useMemo(() => networkLayout === "circos" && genomeReference
     ? buildCircosSummary(nodes, visibleEdges, genomeReference) : null,
   [networkLayout, genomeReference, nodes, visibleEdges]);
@@ -330,6 +358,11 @@ function NetworkVisualizationSection(props: Props) {
     selectedNode && nodes.some((n) => n.id === selectedNode.id)
       ? selectedNode
       : null;
+  // The panel lists one community; a gene or edge card still counts every edge.
+  const panelCommunity = useMemo(() => community === null || !communities || selectedVisibleNode || selectedEdge ? null : {
+    nodes: nodes.filter(n => communities.get(n.id) === community),
+    edges: visibleEdges.filter(e => communities.get(e.source) === community && communities.get(e.target) === community),
+  }, [community, communities, nodes, visibleEdges, selectedVisibleNode, selectedEdge]);
   const selectGene = useCallback((id: string | null) => {
     setSelectedGeneProp(id);
     setSelectedEdgeKeyProp(null);
@@ -338,11 +371,6 @@ function NetworkVisualizationSection(props: Props) {
     setSelectedEdgeKeyProp(id);
     setSelectedGeneProp(null);
   }, [setSelectedEdgeKeyProp, setSelectedGeneProp]);
-  const focus = useCallback((id: string) => {
-    setIsolatedGene(id);
-    setNetworkLayout("force");
-    selectGene(id);
-  }, [setIsolatedGene, setNetworkLayout, selectGene]);
   const clearSelection = useCallback(() => {
     setSelectedGeneProp(null);
     setSelectedEdgeKeyProp(null);
@@ -365,10 +393,6 @@ function NetworkVisualizationSection(props: Props) {
     setHoveredEdgeKey(null);
     setHighlightedEdgeKeys(null);
   }, []);
-  const handleTableFocus = useCallback((id: string) => {
-    focus(id);
-    clearSelection();
-  }, [focus, clearSelection]);
   const closeExportConfirm = () => {
     setIsExportConfirmOpen(false);
   };
@@ -378,7 +402,7 @@ function NetworkVisualizationSection(props: Props) {
   const [legendCopied, setLegendCopied] = useState(false);
   const paperContext = (): PaperContext => ({
     projectName: props.projectName ?? "network", projectId: props.projectId ?? "",
-    methods: selectedAlgorithmIds, filters: filterSummary, scope: scopeLabel, literature,
+    methods: selectedAlgorithmIds, filters: filterSummary, scope: scopeLabel, literature, communities: Boolean(communities),
     focus: isolatedGene, effect: effectiveEffect, palette: figurePalette, sizeBy,
     widthBy: selectedAlgorithmIds.length > 1 ? widthBy : "evidence",
   });
@@ -565,6 +589,17 @@ function NetworkVisualizationSection(props: Props) {
                 ?
               </button>
 
+              {community !== null && !tableOpen ? (
+                <button
+                  type="button"
+                  onClick={() => selectCommunity(null)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#168f98]/25 bg-[#e9f7f7] px-3 text-xs font-bold text-[#116f76] transition hover:bg-[#dff2f2]"
+                  title="Show all communities"
+                >
+                  Community C{community} <span aria-hidden="true">×</span>
+                </button>
+              ) : null}
+
               {isolatedGene ? (
                 <button
                   type="button"
@@ -749,6 +784,9 @@ function NetworkVisualizationSection(props: Props) {
                 onWidthByChange={setWidthBy}
                 effect={effectiveEffect}
                 visibleEdgeKeys={visibleEdgeKeys}
+                communities={communities}
+                community={community}
+                onSelectCommunity={selectCommunity}
                 spacing={100}
                 layoutNonce={layoutNonce}
                 palette={figurePalette}
@@ -837,8 +875,8 @@ function NetworkVisualizationSection(props: Props) {
                     }}
                     aria-expanded={isDisplayMenuOpen}
                     aria-haspopup="dialog"
-                    aria-label="Node size and line width settings"
-                    title="Node size and line width"
+                    aria-label="Display settings"
+                    title="Communities, node size and line width"
                     className={`inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-bold transition max-sm:h-11 ${
                       isDisplayMenuOpen
                         ? "bg-brand-soft text-brand"
@@ -868,6 +906,13 @@ function NetworkVisualizationSection(props: Props) {
                       aria-label="Network display settings"
                       className="absolute bottom-[calc(100%+0.6rem)] right-0 z-50 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 text-slate-900 shadow-2xl shadow-slate-900/15"
                     >
+                      {networkLayout === "force" && <label className="mb-3 flex cursor-pointer items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                        <span>
+                          <span className="block text-xs font-bold">Show communities</span>
+                          <span className="block text-xs text-slate-500">Shade groups of closely connected genes</span>
+                        </span>
+                        <input type="checkbox" className="size-4 shrink-0 accent-brand" checked={showCommunities} onChange={event => setShowCommunities(event.target.checked)} />
+                      </label>}
                       <div>
                         <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
                           Node size by
@@ -973,11 +1018,14 @@ function NetworkVisualizationSection(props: Props) {
                 }} />
               <NetworkTablePanel
                 projectId={props.projectId}
-                edges={circosView?.edges ?? visibleEdges}
-                nodes={circosView?.nodes ?? nodes}
+                scope={props.scope}
+                edges={circosView?.edges ?? panelCommunity?.edges ?? visibleEdges}
+                nodes={circosView?.nodes ?? panelCommunity?.nodes ?? nodes}
                 literature={literature}
                 literatureByKey={literatureByKey}
-                literatureBar={literatureBar}
+                literatureBar={panelCommunity ? undefined : literatureBar}
+                communities={communityGroups.length > 1 && !panelCommunity ? <CommunityList communities={communityGroups} onOpen={selectCommunity} onHover={hoverCommunity} /> : null}
+                structure={structure.value && !panelCommunity ? <StructureSection structure={structure.value} edgeCount={visibleEdges.length} fileName={props.projectId || "network"} /> : null}
                 methodCount={selectedAlgorithmIds.length}
                 selectedGene={selectedVisibleNode?.id ?? null}
                 selectedEdgeKey={selectedEdge?.key ?? null}
@@ -986,15 +1034,14 @@ function NetworkVisualizationSection(props: Props) {
                 onHoverEdge={setHoveredEdgeKey}
                 onHighlightEdges={setHighlightedEdgeKeys}
                 onHide={handleTableHide}
-                onFocus={handleTableFocus}
                 palette={figurePalette}
                 edgeHoverHint={networkLayout !== "circos"}
-                contextKey={circosView?.focus ? circosView.focus.kind === "chromosome" ? circosView.focus.chromosome : circosView.focus.bundleKey : undefined}
+                contextKey={circosView?.focus ? circosView.focus.kind === "chromosome" ? circosView.focus.chromosome : circosView.focus.bundleKey : community ? `community:${community}` : undefined}
                 onOverview={networkLayout === "circos" ? () => selectCircosFocus(null) : undefined}
                 contextHeader={circosSummary && circosView?.focus ? <div className="circos-panel-context">
                   <span>{circosFocusLabel(circosSummary, circosView.focus)}</span>
                   <button type="button" className="tp-x" aria-label="Clear chromosome or ribbon selection" onClick={() => selectCircosFocus(null)}>✕</button>
-                </div> : undefined}
+                </div> : panelCommunity && community ? <CommunityHeader communities={communityGroups} group={community} onOpen={selectCommunity} /> : undefined}
                 overviewContent={circosSummary && genomeReference ? <CircosOverview
                   summary={circosSummary}
                   reference={genomeReference}

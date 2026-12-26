@@ -6,6 +6,7 @@ import { hasDirection } from "../networkVisualEncoding";
 import { PALETTES, DEFAULT_PALETTE, type Palette, type PaletteName } from "./theme";
 import { nodeDegrees } from "./model";
 import EdgeDistributions from "./EdgeDistributions";
+import ExpressionSection from "./ExpressionSection";
 import PathwaysSection from "./PathwaysSection";
 import { DIRECTION_TIE, predictionStrength } from "./encoding";
 import { LITERATURE_HELP, LITERATURE_LABELS, literatureCells, literatureHead, literatureRank, pubmedLink, type LiteratureIndex, type LiteratureReport, type LiteratureResult } from "./literature";
@@ -19,6 +20,8 @@ import { LITERATURE_HELP, LITERATURE_LABELS, literatureCells, literatureHead, li
  */
 type Props = {
   projectId?: string;
+  /** The cells the network was inferred from. */
+  scope?: string;
   edges: NetworkEdge[];
   nodes: NetworkNode[];
   methodCount: number;
@@ -30,7 +33,6 @@ type Props = {
   /** A group of links to emphasise together on the canvas (a histogram segment). */
   onHighlightEdges?: (keys: string[] | null) => void;
   onHide: () => void;
-  onFocus?: (id: string) => void;
   /** The figure's link filter, shown at the top of the sheet. */
   filter?: ReactNode;
   palette?: PaletteName;
@@ -46,6 +48,10 @@ type Props = {
   literatureByKey?: Map<string, LiteratureResult> | null;
   /** The literature filter: in full on the Edges tab, never above a card. */
   literatureBar?: (full: boolean) => ReactNode;
+  /** The list that opens a community, at the top of the overview. */
+  communities?: ReactNode;
+  /** Communities, density and motifs, shown at the end of the overview. */
+  structure?: ReactNode;
 };
 
 type View = "overview" | "links" | "genes";
@@ -79,7 +85,7 @@ export function GeneGlyph({ tf, size = 14, T }: { tf: boolean; size?: number; T:
   return <svg width={size} height={size} aria-hidden="true"><circle cx={r} cy={r} r={r} fill={tf ? T.tf : T.node} /></svg>;
 }
 
-function NetworkTablePanel({ projectId, edges, nodes, methodCount, selectedGene, selectedEdgeKey, onSelectGene, onSelectEdge, onHoverEdge, onHighlightEdges, onHide, onFocus, filter, palette = DEFAULT_PALETTE, overviewContent, contextHeader, contextKey, onOverview, edgeHoverHint = true, onExportFigure, literature = null, literatureByKey = null, literatureBar }: Props) {
+function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, selectedGene, selectedEdgeKey, onSelectGene, onSelectEdge, onHoverEdge, onHighlightEdges, onHide, filter, palette = DEFAULT_PALETTE, overviewContent, contextHeader, contextKey, onOverview, edgeHoverHint = true, onExportFigure, literature = null, literatureByKey = null, literatureBar, communities, structure }: Props) {
   const T = PALETTES[palette];
   const [view, setView] = useState<View>("overview");
   const [linkSort, setLinkSort] = useState<{ key: LinkKey; desc: boolean }>({ key: "evidence", desc: true });
@@ -310,13 +316,13 @@ function NetworkTablePanel({ projectId, edges, nodes, methodCount, selectedGene,
         <div><span>{signGlyph(1, true, 16)} activation {act}</span><span>repression {rep} {signGlyph(-1, true, 16)}</span></div>
         <div className="tp-splitbar"><i style={{ flex: act }} /><i style={{ flex: rep }} /></div>
       </div>}
+      {projectId && scope && <ExpressionSection key={`expression:${id}`} projectId={projectId} scope={scope} gene={id} color={tf ? T.tf : T.node} />}
       {projectId && targets.length >= 5 && <PathwaysSection key={id} projectId={projectId} regulator={id} targets={targets}
         onHover={genes => { const wanted = new Set(genes); onHighlightEdges?.(genes && outgoing.filter(r => wanted.has(other(r))).map(r => r.edge.key)); }} />}
       {anyDirected && list("Regulates", regulates, r => r.target, `${id} regulates no displayed gene.`)}
       {anyDirected && list("Regulated by", regulatedBy, r => r.regulator, "No regulator among the displayed edges.")}
       {unknown.length > 0 && list(anyDirected ? "Direction unknown" : "Edges", unknown, other, "")}
       <div className="tp-card-actions">
-        {onFocus && <button type="button" className="tp-link" onClick={() => onFocus(id)}>◎ Show only this neighbourhood</button>}
         <button type="button" className="tp-link" onClick={() => download("links", mine, id)}>⤓ CSV</button>
       </div>
     </div>;
@@ -329,6 +335,7 @@ function NetworkTablePanel({ projectId, edges, nodes, methodCount, selectedGene,
     // No headline numbers here: the tabs already count links and genes, and
     // the filter chips count links by sign.
     return <div className="tp-card">
+      {communities}
       {edges.length > 0 && <EdgeDistributions edges={edges} onSelectEdge={onSelectEdge} onHoverEdge={onHoverEdge} onHighlightEdges={onHighlightEdges} onExportFigure={onExportFigure} />}
       {top.length > 0 && <section className="tp-section">
         <div className="tp-section-head"><h4>Top {top.length} {anyDirected ? "regulators" : "hubs"}</h4><button type="button" className="tp-more-link" onClick={() => setView("genes")}>All genes →</button></div>
@@ -346,6 +353,7 @@ function NetworkTablePanel({ projectId, edges, nodes, methodCount, selectedGene,
           <td>{gene(r.regulator)}</td><td className="tp-gl">{glyph(r)}</td><td>{gene(r.target)}</td><td className="n">{evidence(r.edge.score, 44)}</td>
         </tr>)}</tbody></table>
       </section>}
+      {structure}
     </div>;
   };
 

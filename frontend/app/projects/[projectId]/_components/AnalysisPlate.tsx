@@ -7,8 +7,6 @@ import type { Job } from "./insights.worker";
 import type { architecture, robustness } from "../_lib/regulatoryInsights";
 import { InsightPanel } from "./InsightPrimitives";
 
-export const action =
-  "rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-strong disabled:opacity-50";
 export const blue = (value: number) => interpolateRamp(FIG_BLUES, value);
 export const pct = (v: number) => Math.round(v * 100) + "%";
 export const round = (n: number) => Number(n.toPrecision(3));

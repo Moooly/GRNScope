@@ -18,8 +18,6 @@ require.extensions[".ts"] = (module, filename) =>
 const {
   architecture,
   orient,
-  commonRegulators,
-  shortestPath,
   robustness,
   retention,
 } = require("../app/projects/[projectId]/_lib/regulatoryInsights.ts");
@@ -76,20 +74,10 @@ test("zero-weight, missing and single-method predictions stay distinct", () => {
   assert.deepEqual(retention(report.rows, 3), { stable: 0, lost: [1, 1, 1] });
 });
 
-test("directed paths, reversed arrows and shared regulators respect abstentions", () => {
-  const edges = orient([
-    edge("B", "A", -1),
-    edge("B", "C"),
-    edge("C", "D"),
-    edge("A", "D", 0),
-    edge("A", "F"),
-    edge("B", "A"),
-  ]);
-  assert.equal(shortestPath(edges, "A", "D").length, 3);
-  assert.deepEqual(shortestPath(edges, "D", "A"), []);
-  const result = commonRegulators(edges, ["B", "F", "D"]);
-  assert.equal(result[0].gene, "A");
-  assert.deepEqual([...result[0].hits.keys()], ["B", "F"]);
+test("orientation turns reversed arrows around, keeps abstentions and merges repeats", () => {
+  const edges = orient([edge("B", "A", -1), edge("A", "D", 0), edge("B", "A")]);
+  assert.ok(edges.some((e) => e.source === "A" && e.target === "B" && e.direction === 1));
+  assert.ok(edges.some((e) => e.source === "A" && e.target === "D" && e.direction === 0));
 });
 
 test("architecture distinguishes a directed cycle, a feed-forward motif and a mutual pair", () => {

@@ -3,6 +3,7 @@ import { PALETTES, DEFAULT_PALETTE, type Palette, type PaletteName } from "./the
 import { widthEnds, type EdgeWidthBy, type NodeSizeBy } from "./encoding";
 import { LABEL_GAP, planLabels, type LabelCandidate } from "./labels";
 import { CONFIDENCE_OPACITY } from "./encoding";
+import { COMMUNITY_PAD, communityColor, communityMarkup, communityTint, graphCommunities } from "./communities";
 
 /**
  * The network as a journal figure: one double-column panel (183 mm wide) that
@@ -67,15 +68,19 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
   const nameMm = PAPER.namePt * PT, keyMm = PAPER.keyPt * PT;
   const netW = PAPER.widthMm - 2 * PAPER.marginMm;
   const PX = 96 / 25.4, gapMm = LABEL_GAP / PX;
+  // Community areas, when the network on screen shows them.
+  const shown = source.scratch("communities") as ReadonlyMap<string, number> | undefined;
+  const areas = shown ? graphCommunities(source, shown) : [];
+  const rim = areas.length ? COMMUNITY_PAD : 0;
   // Fit: circles and the names beside them stay inside the frame.
   const model = nodes.map(n => ({ n, id: n.id(), p: n.position(), r: Number(n.data("diameter")) / 2, name: String(n.data("fullLabel") ?? n.id()) }));
   let s = 1;
   for (let i = 0; i < 4; i += 1) {
     const halfX = (m: typeof model[number]) => {
       const name = textWidth(m.name, nameMm, true) + 0.4;
-      return name <= m.r * s * 1.9 ? m.r : m.r + (name + gapMm) / s;
+      return name <= m.r * s * 1.9 ? m.r + rim : m.r + Math.max(rim, (name + gapMm) / s);
     };
-    const halfY = (m: typeof model[number]) => m.r + (nameMm * 1.15 + gapMm) / s;
+    const halfY = (m: typeof model[number]) => m.r + rim + (nameMm * 1.15 + gapMm) / s;
     const x0 = Math.min(...model.map(m => m.p.x - halfX(m))), x1 = Math.max(...model.map(m => m.p.x + halfX(m)));
     const y0 = Math.min(...model.map(m => m.p.y - halfY(m))), y1 = Math.max(...model.map(m => m.p.y + halfY(m)));
     s = Math.min(netW / Math.max(1e-6, x1 - x0), PAPER.maxNetworkHeightMm / Math.max(1e-6, y1 - y0));
@@ -92,6 +97,14 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
     const rad = new Map(model.map(m => [m.id, m.r * scale]));
     const ink = T.activates;
     const parts: string[] = [];
+    if (areas.length) {
+      const origin = at({ x: 0, y: 0 });
+      parts.push(`<g transform="translate(${f(origin.x)} ${f(origin.y)}) scale(${Number(scale.toFixed(6))})">${communityMarkup(areas)}</g>`);
+      areas.forEach(a => {
+        const p = at({ x: a.label.x, y: a.label.y - rim });
+        parts.push(`<text x="${f(p.x)}" y="${f(p.y - 0.7)}" font-family="${font}" font-weight="bold" font-size="${f(keyMm)}" text-anchor="middle" fill="${communityColor(a.group)}">C${a.group}</text>`);
+      });
+    }
 
     // Links: weakest first. A reciprocal pair gets two parallel lanes.
     const pairKey = (a: string, b: string) => a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -172,6 +185,7 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
     const groups: Part[][] = [
       [text(`${nodes.length} genes  ·  ${edges.length} edges`)],
       [...(hasTF ? [dot(T.tf), text("TF")] : []), ...(hasGene ? [dot(T.node), text("Other gene")] : [])],
+      ...(areas.length ? [[...areas.slice(0, 3).map(a => dot(communityTint(a.group, 0.45))), text("Shaded areas: communities")]] : []),
       [sizes, text(`${sizeLabel} (larger = more)`)],
       [...(signs.has(1) ? [act, text("Activation")] : []), ...(signs.has(-1) ? [rep, text("Repression")] : []), ...(signs.has(0) ? [plain, text("Sign unknown")] : []), ...(undirected ? [dashed, text("Direction unknown")] : [])],
       [text(widthBy === "support" ? "Methods" : "Evidence", "#8a949e"), text(low), widths, text(high)],

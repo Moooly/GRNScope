@@ -55,6 +55,11 @@ export default function NetworkHelpModal({
         </section>
 
         <section className="mt-5 border-t border-slate-100 pt-5">
+          <h4 className="font-extrabold text-slate-900">Communities and network structure</h4>
+          <p className="mt-2">Communities are groups of closely connected genes. Shaded areas mark them in the Force layout. Select an area, or a row under Communities in Overview, to bring it into view and list only its genes and edges. Close it to return. Turn them off with Show communities in the display settings. Communities depend only on which genes are linked, not on their known functions. Network structure in the Overview panel gives the number of communities, the density and the regulatory patterns of the displayed edges. All of these change with the filters.</p>
+        </section>
+
+        <section className="mt-5 border-t border-slate-100 pt-5">
           <h4 className="font-extrabold text-slate-900">Strong, moderate and weak predictions</h4>
           <p className="mt-2">Click an edge to see how firm it is. The label uses bootstrap confidence, the share of repeat runs that find the edge again: <strong>strong</strong> is 80% or more, <strong>moderate</strong> is 50–80%, and <strong>weak</strong> is below 50%. These are the same steps as line opacity. An edge without repeat runs has no label. The direction is called almost a tie when its confidence is below 10%, and the effect is called unclear when fewer than half of the runs agree on it. A strong prediction is stable in your data, but it is not proof of regulation.</p>
         </section>

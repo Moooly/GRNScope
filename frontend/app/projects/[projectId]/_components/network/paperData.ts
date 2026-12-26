@@ -21,6 +21,8 @@ export type PaperContext = {
   palette: "soft" | "contrast";
   sizeBy: NodeSizeBy;
   widthBy: "evidence" | "support";
+  /** Community areas are drawn behind the genes. */
+  communities?: boolean;
   exportedAt?: Date;
   /** Known links, when this project can be checked. */
   literature?: LiteratureIndex | null;
@@ -85,6 +87,7 @@ export function figureLegend(nodes: NetworkNode[], edges: NetworkEdge[], ctx: Pa
     `${soft ? "Blue" : "Orange"} circles, transcription factors; ${soft ? "yellow" : "grey"} circles, other genes; circle size, ${ctx.sizeBy === "out" ? "number of target genes" : ctx.sizeBy === "in" ? "number of regulators" : "number of edges"}.`,
     [signs.has(1) ? "Arrowheads, activation" : "", signs.has(-1) ? "bars, repression" : "", signs.has(0) ? "no tip, sign unknown" : "", undirected ? "dashed lines, direction not resolved" : ""].filter(Boolean).join("; ").replace(/^./, c => c.toUpperCase()) + ".",
     `Line width, ${ctx.widthBy === "support" ? "number of methods reporting the edge" : "evidence (per-target rank, 0–1)"}${faded ? "; faded lines, bootstrap confidence below 0.8" : ""}.`,
+    ctx.communities ? "Shaded areas, communities found by local modularity optimization of the displayed edges." : ".",
   ].filter(s => s !== ".");
   return `Gene regulatory network inferred with GRNScope. ${sentences.join(" ")}`;
 }

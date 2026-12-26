@@ -446,10 +446,9 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
       ? "network"
       : requestedView;
 
-  const panels = availablePanels(resultsHubView, hasTrajectory);
+  const panels = availablePanels(resultsHubView);
   const panel = panels.find(item => item === searchParams.get("panel")) ?? panels[0];
-  const isAnalysis = panel === "explorer" || panel === "architecture" || panel === "robustness" || panel === "activity";
-  const [explorerGene, setExplorerGene] = useState("");
+  const isAnalysis = panel === "robustness" || panel === "activity";
   // Keep visited top-level tabs mounted (hidden when inactive) so switching
   // Network ↔ Comparison ↔ Trajectory ↔ Benchmark ↔ Perturbation is instant
   // without destroying Cytoscape, respawning its worker, or refetching state.
@@ -2944,10 +2943,10 @@ useEffect(() => {
                 </div>
               ) : (
                 <>
-                  {panels.length > 0 && (
+                  {(panels.length > 1 || isAnalysis) && (
                     <div className="relative mb-4 flex flex-wrap items-center justify-between gap-2">
-                      <AnalysisNavigation panels={panels} current={panel} open={name => setResultsHubView(resultsHubView, name === panels[0] ? undefined : name)} />
-                      {isAnalysis && resultControls(false, panel === "robustness" || panel === "activity")}
+                      {panels.length > 1 && <AnalysisNavigation panels={panels} current={panel} open={name => setResultsHubView(resultsHubView, name === panels[0] ? undefined : name)} />}
+                      {isAnalysis && <div className="ml-auto">{resultControls(false, true)}</div>}
                     </div>
                   )}
                   {isAnalysis && projectId && (
@@ -2960,18 +2959,10 @@ useEffect(() => {
                       methods={activeAlgorithmIds}
                       metadata={algorithmMetaMap}
                       results={algorithmResults}
-                      edges={activeEdges}
                       allEdges={activeAlgorithmIds.length > 1 ? consensusCandidateRows : standardizedAlgorithmEdgeRows[activeAlgorithmIds[0]] ?? []}
-                      initialGene={selectedGene || explorerGene}
-                      openGene={gene => {
-                        resultTabsRef.current?.scrollIntoView({ behavior: "instant" });
-                        setExplorerGene(gene);
-                        setSelectedGene(null);
-                        setResultsHubView("network", "explorer");
-                      }}
-                      showNetwork={showGeneInNetwork}
+                      initialGene={selectedGene ?? ""}
+                      openGene={showGeneInNetwork}
                       reference={visualizationContext?.ground_truth?.edges}
-                      filterSummary={filterChipsElement}
                     />
                   )}
                   {mountedViews.insights ? (
@@ -3003,6 +2994,7 @@ useEffect(() => {
                       <NetworkVisualizationSection
                         projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
                         projectId={projectId ?? ""}
+                        scope={selectedResultScopeId}
                         selectedAlgorithmIds={activeAlgorithmIds}
                         scopeLabel={selectedScopeLabel}
                         filterSummary={`Evidence ≥ ${Math.round(evidenceThreshold * 100)}%; confidence ≥ ${Math.round(confidenceThreshold * 100)}%; direction confidence ≥ ${Math.round(directionConfidenceThreshold * 100)}%; sign confidence ≥ ${Math.round(signConfidenceThreshold * 100)}%; support ≥ ${consensusThreshold}`}

@@ -48,16 +48,14 @@ const calculations = {
       "Select a chromosome sector or ribbon. The source chromosome determines color. Evidence bands break at 0.75 and 0.90. Dense networks use lighter ribbons. Diamonds identify TFs and track height represents outgoing connections. Sector width reflects activity rather than chromosome length. Unknown contains unmatched genes. Select Overview to return."],
   ],
   exploration: [
-    ["gene-panels", "Connect the three Gene explorer panels", [tex`\text{Coverage} = \frac{\text{matched targets}}{\text{distinct requests}}`],
-      "Read A for the neighborhood or route, B for method-specific evidence and C for evidence and verified recovery on 0–1 scales. A dash for recovery means unavailable. For target coverage, count each requested target name once. In Common regulators, three hits among four names give 75% coverage. Ties are ordered by mean evidence across hits. For Shortest directed path, the search follows directed edges breadth first and minimizes the number of hops. A stronger route can be longer."],
     ["degree", "Calculate degree and density", [tex`\text{Density} = \frac{2E}{N(N-1)}`],
       tex`Treat each connected pair once, ignoring direction and self-links. E is the number of these pairs and N the gene count. Three connections among four genes give $3/6=0.5$. Degree counts distinct neighbors. In-degree and out-degree use resolved incoming and outgoing links. A mutual pair contributes one neighbor and one link in each direction.`],
     ["centrality", "Distinguish a bridge from a hub", [tex`C_B(v) = \frac{1}{(N-1)(N-2)} \sum_{s\ne t;\ s,t\ne v}\frac{\sigma_{st}(v)}{\sigma_{st}}`],
       tex`For betweenness at gene v, $\sigma_{st}$ counts shortest paths from s to t and $\sigma_{st}(v)$ counts those through v. Skip unreachable pairs. Sum over ordered pairs of other genes in the undirected graph. Equal shortest routes split credit. Above 256 genes the calculation uses 256 seeded source genes and rescales the sum by $N/256$. A bridge between two groups can have high betweenness with only two neighbors.`],
     ["pagerank", "Read PageRank and community labels", [tex`p'_i = \frac{0.15 + 0.85\,D}{N} + 0.85\sum_{j\to i}\frac{p_j}{d_j}`],
       tex`For PageRank, D is the total score of genes without exits. Start each node at $1/N$. Each predecessor j divides its previous score $p_j$ among its $d_j$ outgoing neighbors. Unresolved links permit travel both ways. Scores of genes without exits are redistributed equally. Iteration ends when total absolute change falls below $10^{-10}$ or after 100 steps. Separately, community detection moves genes among neighboring groups to increase modularity on the undirected graph for up to 40 passes. Group numbers follow size.`],
-    ["motifs", "Trace directed motifs in the matrix", [tex`\text{Mutual}\quad A \leftrightarrow B`, tex`\text{Feed-forward}\quad A \to B \to C,\; A \to C`, tex`\text{Feedback}\quad A \to B \to C \to A`],
-      "Follow each directed link before counting a pattern. A mutual pair counts once and rotating the start of a three-cycle does not add another cycle. Motif count for a gene records its participation in the detected patterns. Community selection changes which rows you see."],
+    ["motifs", "Trace directed motifs", [tex`\text{Mutual}\quad A \leftrightarrow B`, tex`\text{Feed-forward}\quad A \to B \to C,\; A \to C`, tex`\text{Feedback}\quad A \to B \to C \to A`],
+      "Follow each directed link before counting a pattern. A mutual pair counts once and rotating the start of a three-cycle does not add another cycle. In the exported CSV, motif participation counts the patterns that include a gene."],
   ],
   comparison: [
     ["matrix", "Read a pairwise agreement matrix", [tex`J(A,B) = \frac{|A\cap B|}{|A\cup B|}`],
@@ -142,7 +140,7 @@ const index = [
   ["Prevalence", "universe"], ["Pseudotime", "trajectory-path"], ["Raw score", "intervals"],
   ["Regulator ranks", "regulator-rank"], ["Retention", "omission"], ["Runtime", "runtime"], ["Sign confidence & coverage", "direction"],
   ["Spearman ρ", "rho"], ["Stability", "repeat"], ["Support", "results"],
-  ["Target coverage", "gene-panels"], ["Timeline scaling", "trend"], ["Top-rank (RBO)", "rbo"],
+  ["Timeline scaling", "trend"], ["Top-rank (RBO)", "rbo"],
   ["UpSet & Venn", "intersection"], ["Variance", "gene-stats"], ["Wilcoxon test", "shift-test"], ["Z-score", "intervals"],
 ];
 

@@ -79,51 +79,6 @@ export function orient(edges: AggregatedEdge[]) {
   );
 }
 
-export function commonRegulators(edges: AggregatedEdge[], targets: string[]) {
-  const genes = new Set(targets);
-  const groups = new Map<string, Map<string, AggregatedEdge>>();
-  for (const edge of edges) {
-    if (!hasDirection(edge) || !genes.has(edge.target) || edge.source === edge.target) continue;
-    const hits = groups.get(edge.source) ?? new Map<string, AggregatedEdge>();
-    if (!hits.has(edge.target) || hits.get(edge.target)!.score < edge.score) hits.set(edge.target, edge);
-    groups.set(edge.source, hits);
-  }
-  return [...groups]
-    .map(([gene, hits]) => ({
-      gene,
-      hits,
-      mean: [...hits.values()].reduce((s, e) => s + e.score, 0) / hits.size,
-    }))
-    .sort((a, b) => b.hits.size - a.hits.size || b.mean - a.mean || a.gene.localeCompare(b.gene));
-}
-
-export function shortestPath(edges: AggregatedEdge[], start: string, end: string) {
-  const next = new Map<string, AggregatedEdge[]>();
-  for (const e of edges)
-    if (hasDirection(e)) {
-      if (!next.has(e.source)) next.set(e.source, []);
-      next.get(e.source)!.push(e);
-    }
-  const queue = [start],
-    seen = new Set(queue),
-    parent = new Map<string, AggregatedEdge>();
-  for (let i = 0; i < queue.length && !seen.has(end); i++) {
-    for (const e of next.get(queue[i]) ?? [])
-      if (!seen.has(e.target)) {
-        parent.set(e.target, e);
-        seen.add(e.target);
-        queue.push(e.target);
-      }
-  }
-  const path: AggregatedEdge[] = [];
-  for (let node = end; parent.has(node); ) {
-    const e = parent.get(node)!;
-    path.push(e);
-    node = e.source;
-  }
-  return path.reverse();
-}
-
 export type Link = { source: string; target: string; directed: boolean };
 // Deterministic local modularity maximization on the simple undirected projection.
 function communities(adj: Set<number>[]) {

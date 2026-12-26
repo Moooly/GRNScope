@@ -67,7 +67,7 @@ export default function HelpPage() {
       <p>Open the public demo alongside this guide. You can explore the completed analysis without an account or upload. Leave the default filters in place as you follow these steps.</p>
       <ol className={styles.steps}>
         <li><h3>Find a gene</h3>
-          <p>In <strong>Network → Graph</strong>, open <strong>Genes</strong> and search for <strong>SOX9</strong>. Select its row to see the genes it may regulate and those that may regulate it.</p>
+          <p>In <strong>Network</strong>, open <strong>Genes</strong> and search for <strong>SOX9</strong>. Select its row to see the genes it may regulate and those that may regulate it.</p>
         </li>
         <li><h3>Inspect a prediction</h3>
           <p>Under <strong>Edges</strong>, select the SOX9 and DMRT1 pair. Record the direction, evidence, confidence and supporting methods. Open <strong>Filters</strong> and raise Evidence just above the pair’s score. The pair disappears even though its score stays the same. Restore the original threshold.</p>
@@ -87,8 +87,9 @@ export default function HelpPage() {
           <li>Check <strong>Dataset &amp; methods</strong> for progress. Explore completed results and <a className={link} href="#downloads">export your files</a>.</li>
         </ol>, "create submit upload workflow"],
         ["which-view", "Navigate the result views", <Definitions key="views" rows={[
-          ["Upstream genes", <Demo key="panel=explorer" query="panel=explorer">Network → Gene explorer</Demo>],
-          ["Network hubs", <Demo key="panel=architecture" query="panel=architecture">Network → Architecture</Demo>],
+          ["Regulators and expression of a gene", <Demo key="gene" query="view=network">Network → select a gene</Demo>],
+          ["Network hubs", <Demo key="view=network" query="view=network">Network → Genes</Demo>],
+          ["Communities and motifs", <Demo key="communities" query="view=network">Network → Force</Demo>],
           ["Method overlap", <Demo key="view=comparison" query="view=comparison">Comparison → Agreement</Demo>],
           ["Method sensitivity", <Demo key="view=comparison&panel=robustness" query="view=comparison&panel=robustness">Comparison → Robustness</Demo>],
           ["Two conditions", <Demo key="view=differential" data="demo-interferon" query="view=differential">Differential</Demo>],
@@ -247,26 +248,25 @@ SOX9,0.02,1.25`}</Example>
       ]}/>
     </> },
     { id: "network", title: "Read the network", content: <>
-      <p>In <Demo query="view=network">Network → Graph</Demo>, select a gene or edge to see its details. Use the plus and minus controls to zoom and Fit view to recenter. Select a sign count in the legend to isolate that effect, then choose <strong>all</strong> to restore both signs.</p>
+      <p>In <Demo query="view=network">Network</Demo>, select a gene or edge to see its details. Use the plus and minus controls to zoom and Fit view to recenter. Select a sign count in the legend to isolate that effect, then choose <strong>all</strong> to restore both signs.</p>
       <NetworkKey/>
       <Lessons rows={[
         ["layouts", "Switch between graph layouts", "Force shows branches and neighborhoods. Hierarchical arranges directional layers. Hubs brings well-connected genes toward the center. Circular places genes around a ring. Circos groups regulatory flow by chromosome and needs matching human GRCh38 or mouse GRCm39 coordinates. Select a chromosome or ribbon to inspect its links. Position alone does not measure strength."],
         ["appearance", "Decode node size, line width and opacity", "Use the display controls to size nodes by target count, regulator count or total connections. Line width can show evidence or method support. Confidence below 0.5 appears lightest, 0.5 to below 0.8 is intermediate and at least 0.8 appears solid. A link without a verified confidence value can also appear solid, so check its details for the exact score."],
         ["regulator-pathways", "See the pathways of a regulator", <>Select a regulator with at least 5 displayed targets. <strong>Pathways of its targets</strong> lists the pathways that hold more of these targets than expected among your analyzed genes. Open one to see its genes, or point at it to show those edges. The result follows your filters. It needs a human or mouse project with at least 50 known genes, and works best with 500 or more. See <a className={link} href="#group-pathways">how pathways are tested</a>.</>, "pathway enrichment regulon function Reactome Gene Ontology"],
-        ["tables", "Inspect a gene and isolate its neighbors", "In Overview, select a top gene or a distribution bar to inspect its edges. Open Genes or Edges, filter by gene name and select a column heading to sort. Select a gene and choose Show only this neighbourhood to focus. Use the return control to restore the network. Reopen a hidden panel with the side arrow. CSV saves table data."],
+        ["tables", "Inspect a gene or a community", "In Overview, select a top gene or a distribution bar to inspect its edges. Open Genes or Edges, filter by gene name and select a column heading to sort. Select a gene to highlight its neighbors. In the Force layout, select a community in the graph or in Overview to see only its genes and edges. Close it to return. Reopen a hidden panel with the side arrow. CSV saves table data."],
       ]}/>
       <p><strong>Check your graph.</strong> In the demo, choose Hubs, select SOX9 and compare the number of targets with its total degree. Use the sign counts to isolate activation and repression in turn. The nodes keep their positions while you compare. Drag the divider to give the table more space on a large screen.</p>
       <Calculations chapter="network"/>
     </> },
     { id: "exploration", title: "Explore predictions", content: <>
-      <p>Start with a gene in <Demo query="panel=explorer">Gene explorer</Demo> or look for patterns across the network in <Demo query="panel=architecture">Architecture</Demo>. Check the selected methods and scope whenever you switch panels.</p>
+      <p>Start with a gene in <Demo query="view=network">Network</Demo>, then look for patterns across the whole graph. Check the selected methods and scope first.</p>
       <Lessons rows={[
-        ["profile", "Read a gene profile", "Select a gene and open Gene explorer. Compare incoming regulators with outgoing targets. Inspect the evidence by method, then check expression across cells. A missing prediction may have been filtered or omitted from a method’s retained candidates."],
-        ["paths", "Find shared regulators and directed paths", "In Common regulators, paste up to 24 exact target names. In Shortest directed path, choose different From and To genes. The search follows resolved directions and returns one shortest route. Reverse the endpoints to ask the opposite question. No path means none was found in this selection."],
-        ["communities", "Trace communities, hubs and motifs", "A community groups connected genes. Choose one to focus the matrix and table. Degree counts connections. Betweenness highlights genes on shortest paths and is approximate above 256 nodes. PageRank reflects connections from other well-connected genes. Mutual pairs link both ways. A feed-forward loop connects a source to a target directly and through a third gene. Three-cycles return to the starting gene."],
-        ["scope", "Change the displayed community", "Rankings and motif counts use the whole filtered graph, including connections outside the chosen community. Architecture uses up to 5,000 edges in network rank order. Tighten the filters to focus this set. Select a gene in the table to open its profile."],
+        ["profile", "Read a gene card", "In Network, select a gene in the graph or in the Genes tab. The panel lists the genes it regulates and those that regulate it, with the evidence for each edge. Expression across cells shows how strongly the cells express the gene. The dashed line marks the median. Select an edge to see which methods support it. A missing prediction may have been filtered or omitted from a method’s retained candidates."],
+        ["communities", "Trace communities, hubs and motifs", "A community groups connected genes. Shaded areas mark the communities in the Force layout, and Network structure in the Overview panel counts the communities. Download its CSV for the measurements of each gene. Degree counts connections. Betweenness highlights genes on shortest paths and is approximate above 256 nodes. PageRank reflects connections from other well-connected genes. Mutual pairs link both ways. A feed-forward loop connects a source to a target directly and through a third gene. Three-cycles return to the starting gene."],
+        ["scope", "Check what the counts cover", "Communities and motif counts use the displayed edges, up to 5,000 in network rank order, so they change with the filters. Tighten the filters to focus this set."],
       ]}/>
-      <p><strong>Try it in the demo.</strong> In Gene explorer, choose Common regulators and enter DMRT1 and CTNNB1. Read the coverage column before comparing evidence. Then open Architecture, change the ranking from Degree to Betweenness and select a gene from the table to return to its profile.</p>
+      <p><strong>Try it in the demo.</strong> Select SOX9 in Network. Compare its targets with its regulators, then check how many cells express it. Close the card and find the community that contains SOX9.</p>
       <Calculations chapter="exploration"/>
     </> },
     { id: "comparison", title: "Comparison", content: <>
@@ -324,7 +324,7 @@ SOX9,0.02,1.25`}</Example>
         ["heatmap", "Read the gene expression timeline", "Find a gene to bring it into the timeline of up to 40 genes. Each row shows a fitted expression trend scaled from 0 to 1 across all lineages for that gene. Compare timing within a row. The CSV preserves fitted values before this display scaling. A constant trend has a scaled value of zero."],
         ["lag", "Trace an upstream gene and measure lag", "Choose a target and inspect its incoming regulators. Each circle marks the first point up to the peak where the fitted trend reaches half its range. Lag is target onset minus regulator onset. A positive lag places the target later. Flat trends lack a measurable onset. Timing alone cannot establish a causal relationship."],
 
-        ["activity", "Measure relative target expression", <>Open <Demo query="view=trajectory&panel=activity">Regulatory activity</Demo> in Trajectory, or Network if pseudotime is unavailable. Choose a regulator with at least two directed targets. Within each cell, expression ranks run from 0 to 1 with ties averaged. The score averages target ranks regardless of sign. It uses the same data as inference, so it provides no independent validation. Expression and activity plots show up to 1,200 sampled cells. Trends use all matched lineage cells. Select <strong>All cells</strong> when offered for the full CSV.</>],
+        ["activity", "Measure relative target expression", <>Open <Demo query="view=trajectory&panel=activity">Regulatory activity</Demo> in Trajectory. It needs pseudotime. Choose a regulator with at least two directed targets. Within each cell, expression ranks run from 0 to 1 with ties averaged. The score averages target ranks regardless of sign. It uses the same data as inference, so it provides no independent validation. Expression and activity plots show up to 1,200 sampled cells. Trends use all matched lineage cells. Select <strong>All cells</strong> when offered for the full CSV.</>],
       ]}/>
       <p><strong>Try it in the demo.</strong> Find SOX9 in Gene expression timeline. Compare its peak in both lineages with the same row scale. Then switch to Regulatory activity and inspect the selected targets. Compare the time of the regulator’s own expression peak with the target score. They summarize different quantities.</p>
       <Calculations chapter="trajectory"/>

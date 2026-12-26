@@ -14,24 +14,40 @@ import type { GalaxyResult, Point } from "./galaxyGeometry";
 import { hasPlayed, markPlayed } from "../scrollReveal";
 import { passesEffect, type EdgeWidthBy, type EffectFilter, type NodeSizeBy } from "./encoding";
 import { hasDirection } from "../networkVisualEncoding";
+import { COMMUNITY_PAD, communityColor, communityMarkup, graphCommunities } from "./communities";
 
 export function fitNetwork(cy: Core) {
   if (cy.destroyed() || cy.nodes().empty()) return;
-  const box=cy.nodes().boundingBox({ includeLabels: false, includeOverlays: false });
+  const community = cy.scratch("community") as number | undefined;
+  const groups = cy.scratch("communities") as ReadonlyMap<string, number> | undefined;
+  const members = community === undefined ? cy.nodes() : cy.nodes().filter(n => groups?.get(n.id()) === community);
+  const box=(members.empty() ? cy.nodes() : members).boundingBox({ includeLabels: false, includeOverlays: false });
+  // Community areas reach past the genes; keep them clear of the legend too.
+  if (cy.scratch("communities")) {
+    box.x1-=COMMUNITY_PAD; box.y1-=COMMUNITY_PAD; box.w+=2*COMMUNITY_PAD; box.h+=2*COMMUNITY_PAD;
+  }
   const padding=Math.min(NETWORK_SCALE.fitPadding, cy.width()*0.13);
-  const zoom=Math.max(cy.minZoom(), Math.min(cy.nodes().length <= 40 ? 2.5 : NETWORK_SCALE.maxFitZoom,(cy.width()-2*padding)/Math.max(1,box.w),(cy.height()-2*NETWORK_SCALE.fitPadding)/Math.max(1,box.h)));
-  cy.viewport({zoom,pan:{x:cy.width()/2-(box.x1+box.w/2)*zoom,y:cy.height()/2-(box.y1+box.h/2)*zoom}});
+  // Room for the label above the highest community.
+  const head=groups ? 24 : 0;
+  const closest=community !== undefined ? 1.5 : cy.nodes().length <= 40 ? 2.5 : NETWORK_SCALE.maxFitZoom;
+  const zoom=Math.max(cy.minZoom(), Math.min(closest,(cy.width()-2*padding)/Math.max(1,box.w),(cy.height()-head-2*NETWORK_SCALE.fitPadding)/Math.max(1,box.h)));
+  cy.viewport({zoom,pan:{x:cy.width()/2-(box.x1+box.w/2)*zoom,y:(cy.height()+head)/2-(box.y1+box.h/2)*zoom}});
   cy.scratch("galaxyFitZoom", cy.zoom());
   cy.scratch("galaxyCameraTouched", false);
   applyPresentation(cy, true);
 }
 
 function select(cy: Core, props: NetworkGraphProps) {
-  const { selectedGene, selectedEdgeKey } = props;
+  const { selectedGene, selectedEdgeKey, community, communities } = props;
   cy.batch(() => {
     cy.elements().removeClass("traced traced-neighbour muted");
     const focus = selectedEdgeKey ? cy.$id(selectedEdgeKey) : selectedGene ? cy.$id(selectedGene) : cy.collection();
-    if (focus.empty()) return;
+    if (focus.empty()) {
+      if (!community) return;
+      const outside = cy.nodes().filter(n => communities?.get(n.id()) !== community);
+      outside.union(outside.connectedEdges()).addClass("muted");
+      return;
+    }
     const neighborhood = selectedEdgeKey ? focus.union(focus.connectedNodes()) : focus.closedNeighborhood();
     focus.addClass("traced");
     neighborhood.difference(focus).addClass("traced-neighbour");
@@ -184,6 +200,7 @@ function glide(cy: Core, previous: Map<string, Point>, done: () => void) {
 /** Worker-owned geometry; the visible graph owns camera and interaction. */
 function NetworkCanvas(props: NetworkGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const communityRef = useRef<SVGSVGElement | null>(null);
   const coreRef = useRef<Core | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -255,7 +272,27 @@ function NetworkCanvas(props: NetworkGraphProps) {
     latest.current.onGraphReady?.(cy);
     cy.on("tap", "node", e => { latest.current.onSelectEdge(null); latest.current.onSelectGene(e.target.id()); });
     cy.on("tap", "edge", e => { latest.current.onSelectGene(null); latest.current.onSelectEdge(e.target.id()); });
-    cy.on("tap", e => { if (e.target === cy) { latest.current.onSelectGene(null); latest.current.onSelectEdge(null); } });
+    // A tap on a community's area opens it, and a tap outside every area closes it.
+    const communityAt = (point: Point) => {
+      for (const area of communityRef.current?.querySelectorAll<SVGGElement>("g[data-community]") ?? []) {
+        const inside = [...area.querySelectorAll<SVGGeometryElement>("path, circle")].some(shape => {
+          const at = new DOMPoint(point.x, point.y);
+          return shape.isPointInFill(at) && shape.getAttribute("fill") !== "none" || shape.isPointInStroke(at);
+        });
+        if (inside) return Number(area.dataset.community);
+      }
+      return null;
+    };
+    cy.on("tap", e => {
+      if (e.target !== cy) return;
+      const { selectedGene, selectedEdgeKey, community, onSelectGene, onSelectEdge, onSelectCommunity } = latest.current;
+      if (selectedGene || selectedEdgeKey) { onSelectGene(null); onSelectEdge(null); return; }
+      const group = communityAt(e.position);
+      onSelectCommunity?.(group === community ? null : group);
+    });
+    cy.on("mousemove", e => {
+      if (containerRef.current) containerRef.current.style.cursor = e.target === cy && communityAt(e.position) !== null ? "pointer" : "";
+    });
     let hoverFrame = 0;
     let nextHover: cytoscape.SingularElementReturnValue | null = null;
     scheduleHover.current = target => {
@@ -432,11 +469,83 @@ function NetworkCanvas(props: NetworkGraphProps) {
     select(cy, latest.current);
   }, [props.selectedGene, props.selectedEdgeKey]);
 
+  // Opening a community brings it into view; closing it shows the whole network.
+  const { community = null } = props;
+  useEffect(() => {
+    const cy = coreRef.current;
+    if (!cy || cy.destroyed() || (cy.scratch("community") ?? null) === community) return;
+    if (community === null) cy.removeScratch("community"); else cy.scratch("community", community);
+    if (busy.current) return;
+    select(cy, latest.current);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = () => {
+      if (cy.destroyed()) return;
+      // Genes still gliding into place would be measured halfway.
+      if (cy.scratch("galaxyAnimating")) { timer = setTimeout(show, 60); return; }
+      const from = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+      fitNetwork(cy);
+      if (prefersReducedMotion() || document.hidden) return;
+      const to = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+      cy.stop();
+      cy.viewport(from);
+      cy.animate(to, { duration: 260, easing: "ease-out-cubic", complete: () => { if (!cy.destroyed()) applyPresentation(cy, true); } });
+    };
+    show();
+    return () => clearTimeout(timer);
+  }, [community]);
+
   useEffect(() => {
     const cy = coreRef.current;
     if (!cy || cy.destroyed() || busy.current) return;
     applyEffect(cy, props.effect ?? "all", props.visibleEdgeKeys);
   }, [props.effect, props.visibleEdgeKeys, elements]);
+
+  // Community areas sit behind the canvas and follow the genes and the camera.
+  const { communities } = props;
+  useEffect(() => {
+    communityRef.current?.querySelectorAll<SVGElement>("[data-community]").forEach(el => el.classList.toggle("is-faded", community !== null && el.dataset.community !== String(community)));
+  }, [community]);
+  useEffect(() => {
+    const cy = coreRef.current, svg = communityRef.current;
+    if (!cy || cy.destroyed() || !svg) return;
+    if (!communities) { cy.removeScratch("communities"); svg.replaceChildren(); return; }
+    const first = !cy.scratch("communities");
+    cy.scratch("communities", communities);
+    // Areas that arrive after the genes need a little more room. A running
+    // arrangement or glide is left to finish first.
+    const refit = setTimeout(() => {
+      if (first && !cy.destroyed() && !busy.current && !cy.scratch("galaxyAnimating") && !cy.scratch("galaxyCameraTouched")) fitNetwork(cy);
+    }, cy.scratch("galaxyAnimating") ? 450 : 0);
+    let frame = 0, stale = true;
+    let areas: ReturnType<typeof graphCommunities> = [];
+    const draw = () => {
+      frame = 0;
+      if (cy.destroyed()) return;
+      const zoom = cy.zoom(), pan = cy.pan();
+      if (stale) {
+        stale = false;
+        areas = graphCommunities(cy, communities);
+        svg.innerHTML = `<g>${communityMarkup(areas)}</g>${areas.map(a => `<text data-community="${a.group}" text-anchor="middle" fill="${communityColor(a.group)}">C${a.group}</text>`).join("")}`;
+        const open = latest.current.community;
+        if (open) svg.querySelectorAll<SVGElement>("[data-community]").forEach(el => el.classList.toggle("is-faded", el.dataset.community !== String(open)));
+      }
+      svg.firstElementChild?.setAttribute("transform", `translate(${pan.x} ${pan.y}) scale(${zoom})`);
+      svg.querySelectorAll("text").forEach((text, i) => {
+        text.setAttribute("x", String(areas[i].label.x * zoom + pan.x));
+        text.setAttribute("y", String((areas[i].label.y - COMMUNITY_PAD) * zoom + pan.y - 5));
+      });
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
+    const move = () => { stale = true; schedule(); };
+    cy.on("position add remove", move);
+    cy.on("viewport resize", schedule);
+    schedule();
+    return () => {
+      clearTimeout(refit);
+      cancelAnimationFrame(frame);
+      if (!cy.destroyed()) { cy.off("position add remove", move); cy.off("viewport resize", schedule); }
+    };
+  }, [communities]);
 
   // Palette comparison: restyle in place, nothing moves.
   useEffect(() => {
@@ -487,10 +596,11 @@ function NetworkCanvas(props: NetworkGraphProps) {
   const visiblePins = pins.filter(id => props.nodes.some(n => n.id === id));
   const selected = props.selectedGene;
   return <>
+    <svg ref={communityRef} className="grn-communities" aria-hidden="true" style={{ opacity: arranging ? 0 : 1 }} />
     <div ref={containerRef} className="grn-canvas" role="group" tabIndex={0} aria-busy={arranging} aria-label={`Regulatory network: ${rendered.nodes} genes and ${rendered.edges} relationships. Arrow keys browse genes; Escape clears selection.`}
       onKeyDown={event=>{
         if (arranging) return;
-        if(event.key === "Escape") { props.onSelectGene(null); props.onSelectEdge(null); return; }
+        if(event.key === "Escape") { if (props.selectedGene || props.selectedEdgeKey) { props.onSelectGene(null); props.onSelectEdge(null); } else props.onSelectCommunity?.(null); return; }
         if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key)) return;
         const ids=[...props.nodes].sort((a,b)=>b.degree-a.degree||a.id.localeCompare(b.id)).map(n=>n.id);
         if(!ids.length) return;

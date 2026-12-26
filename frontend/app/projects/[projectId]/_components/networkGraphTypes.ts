@@ -64,6 +64,11 @@ export type NetworkGraphProps = {
   effect?: import("./network/encoding").EffectFilter;
   /** When set, only these links are shown (the literature filter). */
   visibleEdgeKeys?: ReadonlySet<string> | null;
+  /** Gene → community number; coloured areas appear only when set. */
+  communities?: ReadonlyMap<string, number> | null;
+  /** The community in view; the others fade. */
+  community?: number | null;
+  onSelectCommunity?: (group: number | null) => void;
   /** Display menu: spacing (100–250 %) and a counter that re-solves the layout. */
   spacing?: number;
   layoutNonce?: number;
