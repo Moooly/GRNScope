@@ -87,7 +87,6 @@ const AlgorithmErrorPopover = dynamic(() => import("./_components/AlgorithmError
 const DEFAULT_EVIDENCE_THRESHOLD = 0.55;
 
 const CONFIDENCE_STABILITY_TOP_K = 10;
-// Number of strongest edges to reveal when a project detail page first opens.
 /** Results Settings a reader chose for a project, kept in this browser so the
  * next visit opens where they left it instead of at the automatic cut. */
 type StoredResultSettings = { evidence: number; confidence: number; direction: number; sign: number; consensus: number };
@@ -413,7 +412,7 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
       return;
     }
     const controller = new AbortController();
-    void apiFetch(`${API_BASE}/projects/${projectId}/perturbations${group ? `?group=${group}` : ""}`, { signal: controller.signal })
+    void apiFetch(`${API_BASE}/projects/${projectId}/perturbations?genes_only=true${group ? `&group=${group}` : ""}`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return [];
         const payload = await response.json();

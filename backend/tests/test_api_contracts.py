@@ -31,10 +31,10 @@ def request() -> Request:
 
 async def capture_demo_responses() -> dict:
     with patch("app.api.project_reads.list_project_directories", return_value=[]):
-        project_list = await project_reads.list_projects(request(), Response())
-    project_detail = await project_reads.get_project("demo", request(), Response())
-    project_metadata = await project_reads.get_project_metadata("demo", request(), Response())
-    result_list = await results.get_project_results("demo", request(), Response())
+        project_list = project_reads.list_projects(request(), Response())
+    project_detail = project_reads.get_project("demo", request(), Response())
+    project_metadata = project_reads.get_project_metadata("demo", request(), Response())
+    result_list = results.get_project_results("demo", request(), Response())
 
     responses = {
         "algorithm": algorithm.read_algorithm("PIDC", Response()),

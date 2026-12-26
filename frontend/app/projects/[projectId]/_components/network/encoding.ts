@@ -85,21 +85,3 @@ export function passesEffect(sign: number, effect: EffectFilter) {
   return effect === "all" || (effect === "activation" ? sign === 1 : effect === "repression" ? sign === -1 : sign === 0);
 }
 export const EFFECT_NOTE: Record<EffectFilter, string> = { all: "", activation: "activation only", repression: "repression only", unknown: "sign unknown only" };
-
-/** Evidence and bootstrap confidence as two distributions on one 0–1 axis:
- * the links in each 0.05-wide bin, once by evidence and once by confidence.
- * A link with no verified confidence is left out of the confidence side
- * rather than counted as low. */
-export const SCORE_BIN_STEP = 0.05, SCORE_BIN_COUNT = 20;
-export const scoreBin = (value: number) => Math.min(SCORE_BIN_COUNT - 1, Math.max(0, Math.floor(value / SCORE_BIN_STEP + 1e-9)));
-export type ScoreBins<E> = { evidence: E[][]; confidence: E[][]; verified: number };
-export function scoreDistributions<E extends { score: number; confidence: number; bootstrapVerified?: boolean }>(edges: E[]): ScoreBins<E> {
-  const evidence: E[][] = Array.from({ length: SCORE_BIN_COUNT }, () => []);
-  const confidence: E[][] = Array.from({ length: SCORE_BIN_COUNT }, () => []);
-  let verified = 0;
-  for (const e of edges) {
-    if (Number.isFinite(e.score)) evidence[scoreBin(e.score)].push(e);
-    if (e.bootstrapVerified === true && Number.isFinite(e.confidence)) { confidence[scoreBin(e.confidence)].push(e); verified++; }
-  }
-  return { evidence, confidence, verified };
-}

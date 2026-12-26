@@ -12,7 +12,7 @@ Atlas now compares label-aware CoSE and WebCola arrangements for networks up to 
 
 ## Reproducible comparison
 
-Run `npm run compare:network` from `frontend`. Fixtures are in `scripts/network-layout-fixtures.cjs`. Each engine gets the same ordered topology, initial positions, reserved footprints and component placement. CoSE is the corrected baseline, without the old compression. The headless comparison uses conservative text-width estimates; the application measures Arial text in the browser.
+The comparison script and its fixtures are no longer in the repository. Each engine got the same ordered topology, initial positions, reserved footprints and component placement. CoSE is the corrected baseline, without the old compression. The headless comparison uses conservative text-width estimates; the application measures Arial text in the browser.
 
 Viewport: 1200 × 450 pixels, 40-pixel fitting margin, 13-pixel model-space labels. Values below are projected label sizes after fitting. The fixtures are synthetic, including a sparse 17-gene/20-edge example; they do **not** reconstruct the user's screenshot's exact relationships.
 

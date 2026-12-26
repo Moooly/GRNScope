@@ -59,7 +59,7 @@ def get_demo_perturbation_result(run_id: str, *, package: dict | None = None) ->
     return result
 
 
-def get_demo_perturbation_state() -> dict:
+def get_demo_perturbation_state(*, include_result: bool = True) -> dict:
     package = load_examples()
     runs = package['runs']
     return {
@@ -67,7 +67,7 @@ def get_demo_perturbation_state() -> dict:
         'reason': None if runs else 'Precomputed CellOracle examples have not been bundled yet.',
         'eligible_genes': list(dict.fromkeys(run['gene'] for run in runs)),
         'runs': runs,
-        'latest_result': get_demo_perturbation_result(runs[0]['run_id'], package=package) if runs else None,
+        'latest_result': get_demo_perturbation_result(runs[0]['run_id'], package=package) if runs and include_result else None,
     }
 
 

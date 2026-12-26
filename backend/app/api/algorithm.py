@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response
 
 from app.algorithm_registry import get_algorithm_by_id, get_algorithms, get_recommended_algorithms
 from app.api_contracts import AlgorithmResponse
@@ -39,4 +39,7 @@ def list_recommended_algorithms(response: Response):
 )
 def read_algorithm(algorithm_id: str, response: Response):
     response.headers["Cache-Control"] = _CATALOG_CACHE_HEADER
-    return get_algorithm_by_id(algorithm_id)
+    try:
+        return get_algorithm_by_id(algorithm_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Algorithm not found.") from exc

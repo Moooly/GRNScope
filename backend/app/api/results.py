@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from collections import OrderedDict
 import csv
+import gzip
+import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -10,12 +12,11 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
 
 from ..api_contracts import AlgorithmResultResponse, ProjectResultsResponse
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_reader
+from .client_identity import cache_publicly, get_or_create_client_id, require_project_reader
 from ..repositories.job_repository import read_jobs_manifest
 from ..services.group_comparison_service import dataset_folder
 from ..services.result_service import read_algorithm_result
@@ -124,7 +125,8 @@ def cached_repeat_run_stability(
 
 _RESULT_PAYLOAD_CACHE_LIMIT = 96
 _result_payload_cache: OrderedDict[tuple, dict] = OrderedDict()
-_batch_json_cache: OrderedDict[tuple, bytes] = OrderedDict()
+# Compressed bodies: a full batch can be 20 MB of JSON but is 1 MB gzipped.
+_batch_cache: OrderedDict[tuple, tuple[bytes, str]] = OrderedDict()
 _path_stats_cache: OrderedDict[tuple, dict] = OrderedDict()
 _result_cache_lock = Lock()
 
@@ -147,12 +149,46 @@ def _cache_get(cache: OrderedDict, key: tuple):
         return value
 
 
-def _cache_put(cache: OrderedDict, key: tuple, value: dict, limit: int) -> None:
+def _cache_put(cache: OrderedDict, key: tuple, value, limit: int) -> None:
     with _result_cache_lock:
         cache[key] = value
         cache.move_to_end(key)
         while len(cache) > limit:
             cache.popitem(last=False)
+
+
+def _batch_response(request: Request, response: Response, key: tuple, build) -> Response:
+    """Send a batch that is serialized and compressed once, then reused.
+
+    ``response`` already holds the cookie and cache headers.
+    """
+    entry = _cache_get(_batch_cache, key)
+    if entry is None:
+        body = json.dumps(build(), separators=(",", ":")).encode("utf-8")
+        entry = (gzip.compress(body, 6, mtime=0), f'W/"{hashlib.sha256(body).hexdigest()[:32]}"')
+        _cache_put(_batch_cache, key, entry, 24)
+    packed, etag = entry
+    response.headers["ETag"] = etag
+    response.headers["Vary"] = "Accept-Encoding"
+    if etag in request.headers.get("if-none-match", ""):
+        reply = Response(status_code=304)
+    elif "gzip" in request.headers.get("accept-encoding", ""):
+        response.headers["Content-Encoding"] = "gzip"
+        reply = Response(content=packed, media_type="application/json")
+    else:
+        reply = Response(content=gzip.decompress(packed), media_type="application/json")
+    reply.raw_headers.extend(response.raw_headers)
+    return reply
+
+
+def _load_batch(algorithm_ids: list[str], load) -> dict[str, dict]:
+    batch = {}
+    for algorithm_id in algorithm_ids:
+        try:
+            batch[algorithm_id] = load(algorithm_id)
+        except FileNotFoundError:
+            continue
+    return batch
 
 
 def _cached_beeline_path_stats(
@@ -246,7 +282,7 @@ def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
 
 
 @router.get("/api/projects/{project_id}/visualization-context")
-async def get_visualization_context(
+def get_visualization_context(
     project_id: str,
     request: Request,
     response: Response,
@@ -266,14 +302,13 @@ async def get_visualization_context(
         if value.strip()
     ]
     try:
-        context = await run_in_threadpool(
-            build_visualization_context,
+        context = build_visualization_context(
             project_dir=project_dir if is_demo_project(project_id)
-            else await run_in_threadpool(dataset_folder, project_dir, group),
+            else dataset_folder(project_dir, group),
             requested_genes=requested_genes,
         )
         if is_demo_project(project_id):
-            response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
+            cache_publicly(response)
         return {
             "ok": True,
             "project_id": project_id,
@@ -286,16 +321,16 @@ async def get_visualization_context(
 
 
 @router.get("/api/projects/{project_id}/literature-links")
-async def get_literature_links(project_id: str, request: Request, response: Response):
+def get_literature_links(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         project_dir = get_demo_project_root()
-        response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
+        cache_publicly(response)
     else:
         project_dir = PROJECTS_ROOT / project_id
         require_project_reader(project_dir, owner_id, request)
     try:
-        context = await run_in_threadpool(build_literature_links, project_dir=project_dir)
+        context = build_literature_links(project_dir=project_dir)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"ok": True, "project_id": project_id, **context}
@@ -832,7 +867,7 @@ def read_demo_algorithm_result_from_csv(algorithm_id: str) -> dict:
     response_model=ProjectResultsResponse,
     response_model_exclude_unset=True,
 )
-async def get_project_results(project_id: str, request: Request, response: Response):
+def get_project_results(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         results = []
@@ -910,7 +945,6 @@ async def get_project_results(project_id: str, request: Request, response: Respo
                     "estimated_remaining_max_seconds": task.get(
                         "estimated_remaining_max_seconds"
                     ),
-                    "run_metadata": task.get("run_metadata"),
                     "latest_attempt_status": task.get("latest_attempt_status"),
                     "latest_attempt_error_message": task.get(
                         "latest_attempt_error_message"
@@ -1092,31 +1126,17 @@ def get_algorithm_results_batch(
 
     if is_demo_project(project_id):
         target_ids = requested_ids or get_demo_algorithm_ids()
-        batch_key = ("demo-batch", tuple(target_ids), limit)
-        cached_bytes = _cache_get(_batch_json_cache, batch_key)
-        if cached_bytes is None:
-            batch: dict[str, dict] = {}
-            for algorithm_id in target_ids:
-                try:
-                    batch[algorithm_id] = _load_demo_algorithm_result(algorithm_id, limit)
-                except FileNotFoundError:
-                    continue
-            cached_bytes = json.dumps(
-                {
-                    "ok": True,
-                    "project_id": project_id,
-                    "results": batch,
-                    "is_demo": True,
-                    "read_only": True,
-                },
-                separators=(",", ":"),
-            ).encode("utf-8")
-            _cache_put(_batch_json_cache, batch_key, cached_bytes, 16)
-        raw_response = Response(content=cached_bytes, media_type="application/json")
-        raw_response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
-        for header_name, header_val in response.raw_headers:
-            raw_response.raw_headers.append((header_name, header_val))
-        return raw_response
+        cache_publicly(response)
+        return _batch_response(
+            request, response, ("demo-batch", tuple(target_ids), limit),
+            lambda: {
+                "ok": True,
+                "project_id": project_id,
+                "results": _load_batch(target_ids, lambda item: _load_demo_algorithm_result(item, limit)),
+                "is_demo": True,
+                "read_only": True,
+            },
+        )
 
     project_dir = PROJECTS_ROOT / project_id
     require_project_reader(project_dir, owner_id, request)
@@ -1134,28 +1154,17 @@ def get_algorithm_results_batch(
     manifest_sig = _stat_signature(project_dir / "project.json")
     metadata_sig = _stat_signature(project_dir / "metadata.json")
     batch_key = ("project-batch", str(project_dir), tuple(requested_ids), stat_sigs, manifest_sig, metadata_sig, limit)
-    cached_bytes = _cache_get(_batch_json_cache, batch_key)
-    if cached_bytes is None:
-        batch = {}
-        for algorithm_id in requested_ids:
-            try:
-                batch[algorithm_id] = _load_project_algorithm_result(project_dir, algorithm_id, limit)
-            except FileNotFoundError:
-                continue
-        cached_bytes = json.dumps(
-            {
-                "ok": True,
-                "project_id": project_id,
-                "results": batch,
-            },
-            separators=(",", ":"),
-        ).encode("utf-8")
-        _cache_put(_batch_json_cache, batch_key, cached_bytes, 24)
-    raw_response = Response(content=cached_bytes, media_type="application/json")
-    raw_response.headers["Cache-Control"] = "private, max-age=30"
-    for header_name, header_val in response.raw_headers:
-        raw_response.raw_headers.append((header_name, header_val))
-    return raw_response
+    response.headers["Cache-Control"] = "private, max-age=30"
+    return _batch_response(
+        request, response, batch_key,
+        lambda: {
+            "ok": True,
+            "project_id": project_id,
+            "results": _load_batch(
+                requested_ids, lambda item: _load_project_algorithm_result(project_dir, item, limit)
+            ),
+        },
+    )
 
 
 @router.get(
@@ -1174,7 +1183,7 @@ def get_algorithm_result(
     if is_demo_project(project_id):
         try:
             result = _load_demo_algorithm_result(algorithm_id, limit)
-            response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
+            cache_publicly(response)
             return {
                 "ok": True,
                 "project_id": project_id,

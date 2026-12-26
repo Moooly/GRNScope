@@ -1,5 +1,4 @@
 """Literature evidence: bundled data, gene matching and species boundaries."""
-import asyncio
 import hashlib
 import json
 
@@ -108,7 +107,7 @@ def test_changing_the_species_is_not_served_from_the_cache(tmp_path):
 
 def call_endpoint(project_id):
     request = Request({"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b""})
-    return asyncio.run(results.get_literature_links(project_id, request, Response()))
+    return results.get_literature_links(project_id, request, Response())
 
 
 def test_demo_endpoint_and_missing_project():

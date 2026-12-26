@@ -61,9 +61,19 @@ def read_project_owner_id(project_dir: Path) -> str | None:
     except Exception:
         return None
 
+    return manifest_owner_id(manifest)
+
+
+def manifest_owner_id(manifest: dict) -> str | None:
     return normalize_client_id(
         manifest.get("owner_id") or manifest.get("client_id")
     )
+
+
+def cache_publicly(response: Response) -> None:
+    """Let shared caches keep a demo response, which must not carry a visitor's id."""
+    response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
+    del response.headers["set-cookie"]
 
 
 def project_belongs_to_client(project_dir: Path, client_id: str) -> bool:

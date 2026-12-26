@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 import csv
+import hashlib
 import json
 from pathlib import Path
 from threading import Lock
@@ -9,8 +10,10 @@ from threading import Lock
 import numpy as np
 import pandas as pd
 from scipy.interpolate import make_lsq_spline, make_smoothing_spline
+from sklearn import __version__ as sklearn_version
 from sklearn.manifold import TSNE
 
+from ..atomic_io import atomic_write_json
 from .gene_ordering_service import (
     GeneOrderingGenerationError,
     _read_pseudotime_frame,
@@ -33,6 +36,8 @@ MAX_TRAJECTORY_EMBEDDING_GENES = 500
 TRAJECTORY_PATH_BIN_COUNT = 24
 MAX_SLINGSHOT_CURVE_POINTS = 300
 TRAJECTORY_EMBEDDING_CACHE_LIMIT = 8
+# Raise when the layout calculation changes, to drop saved layouts.
+EMBEDDING_VERSION = 1
 GROUND_TRUTH_CACHE_LIMIT = 64
 VISUALIZATION_CONTEXT_CACHE_LIMIT = 32
 
@@ -630,6 +635,7 @@ def _cached_trajectory_embedding(
     slingshot_embedding_path: Path | None = None,
     slingshot_curves_path: Path | None = None,
     slingshot_embedding_method: str = "PCA",
+    cache_dir: Path | None = None,
 ) -> dict | None:
     expression_stat = expression_path.stat()
     pseudotime_stat = pseudotime_path.stat()
@@ -660,6 +666,17 @@ def _cached_trajectory_embedding(
     if cache_key in _trajectory_embedding_cache:
         return _trajectory_embedding_cache[cache_key]
 
+    # The layout takes seconds and is deterministic, so keep it across restarts.
+    saved = None
+    if cache_dir is not None:
+        mark = json.dumps([sklearn_version, EMBEDDING_VERSION, cache_key])
+        saved = cache_dir / f"{hashlib.sha256(mark.encode()).hexdigest()[:32]}.json"
+        try:
+            embedding = json.loads(saved.read_text(encoding="utf-8"))
+            return _remember_embedding(cache_key, embedding)
+        except (OSError, ValueError):
+            pass
+
     embedding = None
     if slingshot_embedding_path and slingshot_curves_path:
         embedding = _build_slingshot_trajectory_embedding(
@@ -671,6 +688,15 @@ def _cached_trajectory_embedding(
         )
     if embedding is None:
         embedding = _build_trajectory_embedding(expression, pseudotime)
+    if saved is not None:
+        try:
+            atomic_write_json(saved, embedding)
+        except OSError:
+            pass  # Read-only storage only costs a recalculation.
+    return _remember_embedding(cache_key, embedding)
+
+
+def _remember_embedding(cache_key: tuple, embedding: dict | None) -> dict | None:
     if len(_trajectory_embedding_cache) >= TRAJECTORY_EMBEDDING_CACHE_LIMIT:
         oldest_key = next(iter(_trajectory_embedding_cache))
         _trajectory_embedding_cache.pop(oldest_key, None)
@@ -793,6 +819,7 @@ def build_trajectory_context(
         slingshot_embedding_method=str(
             manifest.get("pseudotime_embedding_method") or "PCA"
         ),
+        cache_dir=project_dir / "derived" / "trajectory_embedding",
     )
 
     return {

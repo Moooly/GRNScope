@@ -15,6 +15,8 @@ from ..repositories.project_repository import read_project_manifest
 from .beeline_service import remove_project_runtime_mirror
 from .email_service import send_completion_email
 from .interferon_demo_service import install_interferon_demo_safely
+from .interrupted_work_service import close_work_from_dead_server
+from .worker_queue import queue_enabled
 
 RETENTION_SECONDS = 30 * 86400
 NOTICE = ".completion.json"
@@ -158,9 +160,14 @@ async def _maintenance_loop():
 @asynccontextmanager
 async def lifespan(_app):
     await asyncio.to_thread(install_interferon_demo_safely)
+    presence = None
+    if not queue_enabled():
+        presence = await asyncio.to_thread(close_work_from_dead_server, PROJECTS_ROOT)
     task = asyncio.create_task(_maintenance_loop())
     try:
         yield
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+        if presence:
+            presence.close()

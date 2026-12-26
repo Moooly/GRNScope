@@ -36,11 +36,13 @@ from ..preprocessing_contract import build_preprocessing_config
 from .client_identity import (
     create_share_token,
     get_or_create_client_id,
+    public_manifest,
     read_share_token,
     require_project_owner,
     revoke_share_token,
 )
 from ..repositories.job_repository import (
+    latest_job_for_client,
     read_jobs_manifest,
 )
 from ..repositories.project_repository import (
@@ -911,7 +913,7 @@ def update_project_name(
             "ok": True,
             "project_id": project_id,
             "project_name": new_name,
-            "project": project_manifest,
+            "project": public_manifest(project_manifest),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -994,7 +996,7 @@ def update_confidence_recovery_rank(
             "recovery_top_fraction": 1.0 - evidence_threshold,
             "updated_algorithms": updated_algorithms,
             "updated_scopes": updated_scopes,
-            "project": project_manifest,
+            "project": public_manifest(project_manifest),
         }
     except HTTPException:
         raise
@@ -1096,14 +1098,12 @@ def stop_project(
                 project_id,
                 stopping_targets,
             )
-        jobs_manifest = read_jobs_manifest(project_dir)
-        latest_job = jobs_manifest[-1] if jobs_manifest else None
         return {
             "ok": True,
             "project_id": project_id,
             "stopping_count": len(stopping_targets),
             "cancelled_queue_jobs": summary.get("cancelled_queue_jobs", 0),
-            "latest_job": latest_job,
+            "latest_job": latest_job_for_client(read_jobs_manifest(project_dir)),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

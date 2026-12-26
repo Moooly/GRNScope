@@ -232,7 +232,8 @@ async def download_run_manifest(
 
     resolved_job_id = _latest_manifest_job_id(project_dir, job_id)
     try:
-        backfill_terminal_run_manifests(
+        await asyncio.to_thread(
+            backfill_terminal_run_manifests,
             project_dir,
             job_id=resolved_job_id,
             algorithm_id=algorithm_id,
@@ -286,7 +287,8 @@ async def download_all_run_manifests(
 
     resolved_job_id = _latest_manifest_job_id(project_dir, job_id)
     try:
-        backfill_terminal_run_manifests(
+        await asyncio.to_thread(
+            backfill_terminal_run_manifests,
             project_dir,
             job_id=resolved_job_id,
         )
@@ -364,6 +366,31 @@ def download_pseudotime_file(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+def _ranked_edges_csv(file_path: Path, filename: str) -> Response:
+    """The stored edge table with a rank column and readable gene headers."""
+    text = file_path.read_text(encoding="utf-8")
+    sample = text[:4096]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",\t;")
+    except csv.Error:
+        tabbed = "\t" in sample and sample.count("\t") >= sample.count(",")
+        dialect = csv.excel_tab if tabbed else csv.excel
+    rows = csv.reader(StringIO(text), dialect=dialect)
+    header = next(rows, None)
+    if header is None:
+        raise HTTPException(status_code=404, detail="Ranked edges CSV is empty.")
+    names = ["Source Gene", "Target Gene"][: len(header)]
+    output = StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["Rank", *names, *header[len(names):]])
+    writer.writerows([rank, *row] for rank, row in enumerate(rows, start=1))
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/api/projects/{project_id}/download/result/{algorithm_id}")
 def download_algorithm_result_file(
     project_id: str,
@@ -376,52 +403,7 @@ def download_algorithm_result_file(
         try:
             file_path = get_demo_ranked_edges_path(algorithm_id)
             download_filename = f"{algorithm_id}-ranked-edge-evidence.csv"
-
-            csv_text = file_path.read_text(encoding="utf-8")
-            input_buffer = StringIO(csv_text)
-
-            sample = csv_text[:4096]
-            try:
-                dialect = csv.Sniffer().sniff(sample, delimiters=",\t;")
-            except csv.Error:
-                if "\t" in sample and sample.count("\t") >= sample.count(","):
-                    dialect = csv.excel_tab
-                else:
-                    dialect = csv.excel
-
-            reader = csv.reader(input_buffer, dialect=dialect)
-            rows = list(reader)
-
-            if not rows:
-                raise HTTPException(status_code=404, detail="Ranked edges CSV is empty.")
-
-            original_header = rows[0]
-            normalized_header = list(original_header)
-            if len(normalized_header) >= 1:
-                normalized_header[0] = "Source Gene"
-            if len(normalized_header) >= 2:
-                normalized_header[1] = "Target Gene"
-            data_rows = rows[1:]
-
-            output_buffer = StringIO()
-            writer = csv.writer(
-                output_buffer,
-                delimiter=",",
-                quotechar='"',
-                lineterminator="\n",
-            )
-            writer.writerow(["Rank", *normalized_header])
-
-            for rank, row in enumerate(data_rows, start=1):
-                writer.writerow([rank, *row])
-
-            return Response(
-                content=output_buffer.getvalue(),
-                media_type="text/csv",
-                headers={
-                    "Content-Disposition": f'attachment; filename="{download_filename}"'
-                },
-            )
+            return _ranked_edges_csv(file_path, download_filename)
         except HTTPException:
             raise
         except FileNotFoundError as exc:
@@ -504,52 +486,7 @@ def download_algorithm_result_file(
             raise HTTPException(status_code=404, detail="Ranked edges file not found.")
 
         download_filename = f"{algorithm_id}-ranked-edge-evidence.csv"
-
-        csv_text = file_path.read_text(encoding="utf-8")
-        input_buffer = StringIO(csv_text)
-
-        sample = csv_text[:4096]
-        try:
-            dialect = csv.Sniffer().sniff(sample, delimiters=",\t;")
-        except csv.Error:
-            if "\t" in sample and sample.count("\t") >= sample.count(","):
-                dialect = csv.excel_tab
-            else:
-                dialect = csv.excel
-
-        reader = csv.reader(input_buffer, dialect=dialect)
-        rows = list(reader)
-
-        if not rows:
-            raise HTTPException(status_code=404, detail="Ranked edges CSV is empty.")
-
-        original_header = rows[0]
-        normalized_header = list(original_header)
-        if len(normalized_header) >= 1:
-            normalized_header[0] = "Source Gene"
-        if len(normalized_header) >= 2:
-            normalized_header[1] = "Target Gene"
-        data_rows = rows[1:]
-
-        output_buffer = StringIO()
-        writer = csv.writer(
-            output_buffer,
-            delimiter=",",
-            quotechar='"',
-            lineterminator="\n",
-        )
-        writer.writerow(["Rank", *normalized_header])
-
-        for rank, row in enumerate(data_rows, start=1):
-            writer.writerow([rank, *row])
-
-        return Response(
-            content=output_buffer.getvalue(),
-            media_type="text/csv",
-            headers={
-                "Content-Disposition": f'attachment; filename="{download_filename}"'
-            },
-        )
+        return _ranked_edges_csv(file_path, download_filename)
     except HTTPException:
         raise
     except Exception as exc:

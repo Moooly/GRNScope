@@ -43,12 +43,14 @@ def get_project_perturbations(
     request: Request,
     response: Response,
     group: DatasetGroup = None,
+    genes_only: bool = False,
 ):
+    """Pages that only list the genes skip the latest result, which is large."""
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         return {
             "ok": True, "project_id": project_id,
-            "perturbations": get_demo_perturbation_state(),
+            "perturbations": get_demo_perturbation_state(include_result=not genes_only),
         }
 
     project_dir = PROJECTS_ROOT / project_id
@@ -57,7 +59,9 @@ def get_project_perturbations(
         return {
             "ok": True,
             "project_id": project_id,
-            "perturbations": get_perturbation_state(dataset_folder(project_dir, group)),
+            "perturbations": get_perturbation_state(
+                dataset_folder(project_dir, group), include_result=not genes_only,
+            ),
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc

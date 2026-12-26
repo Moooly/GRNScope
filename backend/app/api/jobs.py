@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from ..api_contracts import ProjectJobsResponse
 from ..config import PROJECTS_ROOT
 from .client_identity import get_or_create_client_id, require_project_owner, require_project_reader
-from ..repositories.job_repository import read_jobs_manifest
+from ..repositories.job_repository import latest_job_for_client, read_jobs_manifest
 from ..services.job_service import (
     finalize_algorithm_task_stop,
     prepare_algorithm_task_for_rerun,
@@ -62,15 +62,13 @@ def stop_project_algorithm(
                 algorithm_id,
                 fallback_pid,
             )
-        jobs_manifest = read_jobs_manifest(project_dir)
-        latest_job = jobs_manifest[-1] if jobs_manifest else None
         return {
             "ok": True,
             "project_id": project_id,
             "job_id": job_id,
             "algorithm_id": algorithm_id,
             "task": task,
-            "latest_job": latest_job,
+            "latest_job": latest_job_for_client(read_jobs_manifest(project_dir)),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -97,15 +95,13 @@ def rerun_project_algorithm(
             enqueue_algorithm_rerun(project_id, job_id, algorithm_id)
         else:
             task = rerun_algorithm_task(project_id, job_id, algorithm_id)
-        jobs_manifest = read_jobs_manifest(project_dir)
-        latest_job = jobs_manifest[-1] if jobs_manifest else None
         return {
             "ok": True,
             "project_id": project_id,
             "job_id": job_id,
             "algorithm_id": algorithm_id,
             "task": task,
-            "latest_job": latest_job,
+            "latest_job": latest_job_for_client(read_jobs_manifest(project_dir)),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

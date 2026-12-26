@@ -46,7 +46,6 @@ from .gene_ordering_service import (
 # with the ranked-edge format it owns.
 from .ranked_edges import (
     EmptyRankedEdgesError,
-    compute_beeline_path_stats,
     detect_csv_dialect,
     detect_csv_dialect_from_file,
     parse_ranked_edges_csv,
@@ -1561,9 +1560,7 @@ def iter_expression_data_rows(
 ):
     with source_expression.open("r", encoding="utf-8", newline="") as source_file:
         reader = csv.reader(source_file, dialect=dialect)
-        try:
-            header = next(reader)
-        except StopIteration:
+        if next(reader, None) is None:
             return
 
         try:
@@ -1963,7 +1960,7 @@ def read_delimited_header(
     try:
         header = next(csv.reader(io.StringIO(first_line), dialect=dialect))
     except StopIteration as exc:
-        raise ValueError(f"{source_path.name} has no header row.")
+        raise ValueError(f"{source_path.name} has no header row.") from exc
 
     return header, dialect
 

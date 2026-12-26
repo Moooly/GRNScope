@@ -378,7 +378,7 @@ label:has(> input[type="file"]:focus-visible) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-pulse, .animate-bounce { animation: none; }
+  .animate-pulse { animation: none; }
   :is(button, a, input, select, textarea, [role="dialog"]), :is(button, a) * {
     transition-duration: 0s;
   }

@@ -78,8 +78,3 @@ export type NetworkGraphProps = {
 
 
 export type PositionMap = Record<string, { x: number; y: number }>;
-
-export type GraphCounts = {
-  nodeCount: number;
-  edgeCount: number;
-};

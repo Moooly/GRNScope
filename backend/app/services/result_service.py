@@ -16,7 +16,14 @@ def ensure_results_dir(project_dir: Path) -> Path:
 
 
 def algorithm_result_dir(project_dir: Path, algorithm_id: str) -> Path:
+    _require_plain_name(algorithm_id)
     return ensure_results_dir(project_dir) / algorithm_id.upper()
+
+
+def _require_plain_name(algorithm_id: str) -> None:
+    # The id comes from the URL and must never walk into another project.
+    if algorithm_id in {"", ".", ".."} or any(mark in algorithm_id for mark in "/\\\0"):
+        raise FileNotFoundError(f"Result for {algorithm_id!r} not found.")
 
 
 def algorithm_result_path(project_dir: Path, algorithm_id: str) -> Path:
@@ -24,6 +31,7 @@ def algorithm_result_path(project_dir: Path, algorithm_id: str) -> Path:
 
 
 def legacy_algorithm_result_path(project_dir: Path, algorithm_id: str) -> Path:
+    _require_plain_name(algorithm_id)
     return ensure_results_dir(project_dir) / f"{algorithm_id}.json"
 
 

@@ -20,7 +20,8 @@ from .services.project_lifecycle import lifespan
 
 app = FastAPI(lifespan=lifespan)
 
-app.add_middleware(GZipMiddleware, minimum_size=1024)
+# Level 9, the default, costs several times more CPU for about 1% less data.
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
 app.add_middleware(
     CORSMiddleware,

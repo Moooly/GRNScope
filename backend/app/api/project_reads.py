@@ -14,8 +14,7 @@ from ..api_contracts import (
     ProjectMetadataResponse,
 )
 from ..config import PROJECTS_ROOT
-from ..preprocessing_contract import PREPROCESSING_SCHEMA_VERSION
-from ..repositories.job_repository import read_jobs_manifest
+from ..repositories.job_repository import latest_job_for_client, read_jobs_manifest
 from ..repositories.project_repository import (
     list_project_directories,
     read_project_manifest,
@@ -29,7 +28,7 @@ from ..services.project_read_support import (
 from ..services.pseudotime_service import STATUS_FILENAME, get_pseudotime_estimation_state
 from .client_identity import (
     get_or_create_client_id,
-    project_belongs_to_client,
+    manifest_owner_id,
     public_manifest,
     require_project_reader,
 )
@@ -42,7 +41,7 @@ router = APIRouter()
     response_model=ProjectListResponse,
     response_model_exclude_unset=True,
 )
-async def list_projects(request: Request, response: Response):
+def list_projects(request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     try:
         project_items = []
@@ -73,13 +72,13 @@ async def list_projects(request: Request, response: Response):
         for project_dir in list_project_directories():
             try:
                 project_manifest = read_project_manifest(project_dir)
-                if not project_belongs_to_client(project_dir, owner_id):
+                if manifest_owner_id(project_manifest) != owner_id:
                     continue
                 jobs_manifest = migrate_legacy_matrix_validation_failure(
                     project_dir,
                     read_jobs_manifest(project_dir),
                 )
-                latest_job = jobs_manifest[-1] if jobs_manifest else None
+                latest_job = latest_job_for_client(jobs_manifest)
                 metadata_manifest = {}
                 metadata_path = project_dir / "metadata.json"
                 if metadata_path.exists():
@@ -154,7 +153,7 @@ def get_project_status(project_id: str, request: Request, response: Response):
     jobs = read_jobs_manifest(project_dir)
     return {
         "project": {key: manifest.get(key) for key in ("gene_count", "cell_count")},
-        "latest_job": jobs[-1] if jobs else None,
+        "latest_job": latest_job_for_client(jobs),
         "detail_revision": revision,
     }
 
@@ -164,7 +163,7 @@ def get_project_status(project_id: str, request: Request, response: Response):
     response_model=ProjectDetailResponse,
     response_model_exclude_unset=True,
 )
-async def get_project(project_id: str, request: Request, response: Response):
+def get_project(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         demo_project = get_demo_project()
@@ -214,9 +213,9 @@ async def get_project(project_id: str, request: Request, response: Response):
             read_jobs_manifest(project_dir),
         )
 
-        latest_job = jobs_manifest[-1] if jobs_manifest else None
+        latest_job = latest_job_for_client(jobs_manifest)
         project = public_manifest(project_manifest)
-        if not project_belongs_to_client(project_dir, owner_id):
+        if manifest_owner_id(project_manifest) != owner_id:
             project["read_only"] = True
 
         return {
@@ -233,7 +232,7 @@ async def get_project(project_id: str, request: Request, response: Response):
 
 
 @router.get("/api/projects/{project_id}/validation-report")
-async def download_project_validation_report(
+def download_project_validation_report(
     project_id: str,
     request: Request,
     response: Response,
@@ -255,7 +254,7 @@ async def download_project_validation_report(
     response_model=ProjectMetadataResponse,
     response_model_exclude_unset=True,
 )
-async def get_project_metadata(project_id: str, request: Request, response: Response):
+def get_project_metadata(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         manifest = load_demo_manifest()

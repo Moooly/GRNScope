@@ -15,11 +15,8 @@ export type Rgb = [number, number, number];
 export const FIG_FONT = "Arial, Helvetica, sans-serif";
 export const FIG_INK = "#1a1a1a";
 export const FIG_MUTED = "#6b7580";
-export const FIG_FAINT = "#9aa3ab";
 export const FIG_GRID = "#e5e7eb";
 export const FIG_RULE = "#cbd5e1";
-export const FIG_ACCENT = "#1b75a6";
-
 export const FIG_BLUES: Rgb[] = [
   [239, 245, 250],
   [198, 219, 239],
@@ -38,10 +35,6 @@ export const FIG_RDBU: Rgb[] = [
   [239, 138, 98],
   [178, 24, 43],
 ];
-
-export const FIG_RDBU_NEG = "#2166ac";
-export const FIG_RDBU_POS = "#b2182b";
-export const FIG_RDBU_NEUTRAL = "#e2e8f0";
 
 export const FIG_VIRIDIS: Rgb[] = [
   [68, 1, 84],
@@ -107,9 +100,6 @@ export const HELP_TRIGGER_CLASS =
 
 export const PANEL_INDEX_CLASS =
   "inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-lg bg-slate-100 px-1.5 font-sans text-xs font-bold tracking-tight text-slate-600";
-
-export const FIGURE_CAPTION_CLASS =
-  "mt-3 border-t border-slate-100 pt-2.5 text-xs leading-5 text-slate-500";
 
 export const field =
   "h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 font-medium min-w-0 max-w-full";

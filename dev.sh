@@ -72,7 +72,7 @@ trap cleanup INT TERM EXIT
 
 (
   cd "$ROOT/backend"
-  exec "$BACKEND_PYTHON" -m uvicorn app.main:app --reload --host 127.0.0.1 --port "$BACKEND_PORT"
+  exec "$BACKEND_PYTHON" -m uvicorn app.main:app --reload --reload-dir app --host 127.0.0.1 --port "$BACKEND_PORT"
 ) &
 BACKEND_PID=$!
 

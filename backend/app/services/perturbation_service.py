@@ -494,11 +494,11 @@ def enrich_cluster_summary(project_dir: Path, run_id: str, result: dict) -> dict
     return result
 
 
-def get_perturbation_state(project_dir: Path) -> dict:
+def get_perturbation_state(project_dir: Path, *, include_result: bool = True) -> dict:
     available, reason = celloracle_availability(project_dir)
     runs = list_run_statuses(project_dir)
     latest_result = None
-    for status in runs:
+    for status in runs if include_result else []:
         if status.get("status") != "Completed":
             continue
         result_path = run_directory(project_dir, str(status["run_id"])) / "result.json"
