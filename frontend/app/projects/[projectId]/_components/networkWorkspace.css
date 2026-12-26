@@ -388,8 +388,22 @@
 .tp-show { position: absolute; top: 10px; right: 10px; z-index: 6; margin: 0; }
 .tp-filter { padding: 0 14px 10px; }
 .tp-lit { display: grid; gap: 6px; padding: 0 12px 8px; }
-.tp-lit select { width: 100%; padding: 4px 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font-size: 13px; color: var(--tp-ink); }
 .tp-lit p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--tp-muted); }
+.tp-lit-summary { gap: 10px; margin: 0 12px 10px; padding: 12px; border: 1px solid #eef0f3; border-radius: 11px; background: #fff; }
+.tp-lit-head { display: grid; gap: 1px; }
+.tp-lit-head p:first-child { font-size: 13px; color: var(--tp-ink); }
+.tp-lit-head b { font-size: 20px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tp-lit-meter { display: flex; gap: 2px; height: 6px; border-radius: 6px; overflow: hidden; }
+.tp-lit-meter i { flex: 0 1 0; min-width: 4px; }
+.tp-lit-summary i.is-stronger { background: #3b9168; }
+.tp-lit-summary i.is-limited { background: #d2a640; }
+.tp-lit-summary i.is-absent { background: #b9c0c7; }
+.tp-lit-summary i.is-unchecked { background: #e2e6eb; }
+.tp-lit-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-lit-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; border: 1px solid #e3e7ec; border-radius: 999px; background: #fff; font: inherit; font-size: 12px; font-weight: 500; color: var(--tp-ink); cursor: pointer; }
+.tp-lit-chip:hover { border-color: #b9c0c7; }
+.tp-lit-chip[aria-pressed="true"] { border-color: #56606a; background: #f1f3f6; }
+.tp-lit-chip i { width: 8px; height: 8px; border-radius: 50%; }
 .tp-lit-active { justify-self: start; padding: 3px 10px; border: 1px solid #e3e7ec; border-radius: 999px; background: #fff; font: inherit; font-size: 12px; color: var(--tp-ink); }
 .tp-lit-note { margin: 0; padding: 0 14px 8px; font-size: 12px; line-height: 1.45; color: var(--tp-muted); }
 .tp-lit-tag { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 500; color: #5b6672; }
