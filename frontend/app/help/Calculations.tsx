@@ -70,8 +70,6 @@ const calculations = {
       "The median runs across methods m. Count outgoing links in each method’s top list. For undirected methods count both endpoints. Equal counts share rank, for example 1, 1, 3. A missing gene gets one more than that method’s worst assigned rank for the median. Select a row to compare individual ranks, target counts, best rank and number of methods reporting the gene."],
     ["repeat", "Separate stability from automatic stopping", [tex`\text{Maximum pairs} = \binom{B}{2} = \frac{B(B-1)}{2}`],
       "With B runs, compute one correlation per run pair. Use the union of directed edges, giving missing scores zero before ranking. Exclude undefined correlations. Each dot represents a pair. The box spans quartiles 1 and 3, its line marks the median and whiskers reach the furthest observations within 1.5 IQR of the box. Automatic stopping instead compares successive cumulative confidence rankings. A failed check resets the streak."],
-    ["omission", "Calculate leave-one-method-out retention", [tex`\text{Retention at } K = \frac{|T_K\cap T'_K|}{K}`],
-      tex`Compare the original top K set $T_K$ to the top K set $T'_K$ after omitting one method. Rank distinct non-self directed pairs by absolute raw score. Across N observed genes there are $P=N(N-1)$ potential pairs. A method reporting m nonzero scores assigns unreported pairs the midpoint $(m+1+P)/2$. Average the ranks, omit one method and rank again. Pairs unique to the omitted method drop out. The heatmap tracks up to 200 baseline edges. A stable edge stays within the cutoff for every omission. If 4 of 20 drop out, retention is 80%.`],
   ],
   trajectory: [
     ["trajectory-path", "Distinguish estimated and uploaded paths", [tex`\tilde{x}_i = \frac{x_{i-1}+2x_i+x_{i+1}}{4}`],
@@ -138,7 +136,7 @@ const index = [
   ["OOD", "shift-test"], ["PageRank", "pagerank"], ["Path length", "path-bars"],
   ["PCA", "activity-figure"], ["Perturbation score", "alignment"], ["Precision & recall", "pr-roc"],
   ["Prevalence", "universe"], ["Pseudotime", "trajectory-path"], ["Raw score", "intervals"],
-  ["Regulator ranks", "regulator-rank"], ["Retention", "omission"], ["Runtime", "runtime"], ["Sign confidence & coverage", "direction"],
+  ["Regulator ranks", "regulator-rank"], ["Runtime", "runtime"], ["Sign confidence & coverage", "direction"],
   ["Spearman ρ", "rho"], ["Stability", "repeat"], ["Support", "results"],
   ["Timeline scaling", "trend"], ["Top-rank (RBO)", "rbo"],
   ["UpSet & Venn", "intersection"], ["Variance", "gene-stats"], ["Wilcoxon test", "shift-test"], ["Z-score", "intervals"],

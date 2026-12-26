@@ -90,8 +90,7 @@ export default function HelpPage() {
           ["Regulators and expression of a gene", <Demo key="gene" query="view=network">Network → select a gene</Demo>],
           ["Network hubs", <Demo key="view=network" query="view=network">Network → Genes</Demo>],
           ["Communities and motifs", <Demo key="communities" query="view=network">Network → Force</Demo>],
-          ["Method overlap", <Demo key="view=comparison" query="view=comparison">Comparison → Agreement</Demo>],
-          ["Method sensitivity", <Demo key="view=comparison&panel=robustness" query="view=comparison&panel=robustness">Comparison → Robustness</Demo>],
+          ["Method overlap", <Demo key="view=comparison" query="view=comparison">Comparison</Demo>],
           ["Two conditions", <Demo key="view=differential" data="demo-interferon" query="view=differential">Differential</Demo>],
           ["Gene timing", <Demo key="view=trajectory" query="view=trajectory">Trajectory → Expression</Demo>],
           ["Target activity", <Demo key="view=trajectory&panel=activity" query="view=trajectory&panel=activity">Trajectory → Regulatory activity</Demo>],
@@ -270,7 +269,7 @@ SOX9,0.02,1.25`}</Example>
       <Calculations chapter="exploration"/>
     </> },
     { id: "comparison", title: "Comparison", content: <>
-      <p>Open <Demo query="view=comparison">Comparison → Agreement</Demo> with at least two eligible methods. Set the top list size and matching rule. Select a matrix square to inspect methods A and B, their shared edges and the edges unique to each.</p>
+      <p>Open <Demo query="view=comparison">Comparison</Demo> with at least two eligible methods. Set the top list size and matching rule. Select a matrix square to inspect methods A and B, their shared edges and the edges unique to each.</p>
       <Lessons rows={[
         ["matching", "Define an edge match", "Adjacency treats A → B and B → A as the same pair. Direction keeps them separate. Direction + sign also separates activation, repression and unknown sign. Methods without the required outputs are omitted. Check the method count when changing modes."],
         ["metrics", "Compare lists by membership and rank", "Jaccard divides shared edges by distinct edges. If two lists of ten share four, their union contains sixteen and Jaccard is 0.25. Top-rank gives more weight to early matches. Spearman compares rank order, assigning missing edges the next rank after the longer list. Values near +1 indicate similar ordering. Agreement alone cannot establish accuracy."],
@@ -279,7 +278,6 @@ SOX9,0.02,1.25`}</Example>
       <Calculations chapter="comparison"/>
       <Lessons rows={[
         ["output-table", "Check Method output against the graph", "Open Method output and choose an algorithm. Search by gene name, then sort by a column such as rank, evidence or confidence. Inspect the source, target, direction and sign together. Export the method CSV. Compare the SOX9 row against the consensus using the same cluster. A method can report the pair even when consensus filters hide it."],
-        ["robustness", "Test sensitivity to one method", <>Open <Demo query="view=comparison&panel=robustness">Robustness</Demo> and select at least three directed methods other than CellOracle. Choose a top list size. Each column omits one method. Blue indicates an improved rank and red a worse rank. Check displaced edges and the fraction retained at different cutoffs. This tests dependence on the method selection.</>],
       ]}/>
     </> },
     { id: "groups", title: "Differential network analysis", content: <>
@@ -373,7 +371,7 @@ SOX9,0.02,1.25`}</Example>
         ["interrupted", "Recover an interrupted upload", "Check Projects in the same browser before submitting again. If a project exists, open it to see whether the upload completed. A project name alone does not confirm receipt of the files. If the transfer failed, check the connection and file size, then submit a fresh project from your local copy.", "stuck interrupted network timeout"],
         ["failed", "Distinguish a queue from a method failure", <>Open <strong>Dataset &amp; methods</strong>. A queued method is waiting. For a failure, read the method error and check input requirements, retained genes and matched cell counts. Retry a temporary interruption. If the inputs need correction, start a new project. Other completed methods can still have usable outputs. See <a href="#retry" className={link}>stop and retry options</a>.</>, "slow pending running stuck"],
         ["empty", "Restore an empty graph or missing gene", "Check that at least one method finished. Return to the full graph, clear table search and select all signs. Check the cluster and selected algorithms. Lower evidence, confidence, direction and sign thresholds, then reduce minimum support. Check Filtering details for discarded genes. Genes without visible edges can disappear from the graph.", "blank no results no edges missing nodes"],
-        ["unavailable", "Restore unavailable result views", "Comparison needs multiple eligible outputs for pairwise agreement. Robustness needs three directed methods excluding CellOracle. Differential needs two groups set up with the project. Trajectory needs pseudotime, Benchmark needs matching ground truth and Perturbation needs a successful CellOracle run. For missing inputs, create a project with the required files.", "unavailable view greyed out"],
+        ["unavailable", "Restore unavailable result views", "Comparison needs multiple eligible outputs for pairwise agreement. Differential needs two groups set up with the project. Trajectory needs pseudotime, Benchmark needs matching ground truth and Perturbation needs a successful CellOracle run. For missing inputs, create a project with the required files.", "unavailable view greyed out"],
         ["lost", "Recover a project or private link", "Use the original browser profile and clear project search and status filters. A private window, another device or cleared cookies can lose owner access. Try the full saved private link. If it was revoked, the owner can create another before deletion. A project ID alone cannot restore access after both session and link are lost.", "lost expired invalid link access denied not found 404"],
         ["readonly", "Recognize read-only sessions", "The public demo and shared links are read-only. Return to the browser session that created the project. If that session is gone, use the saved link to download available files before the deletion date.", "read only permissions"],
         ["zip", "Recover a failed export", "Select Inputs or at least one available output. Wait for visualization data and keep the page open during preparation. Use Try again or Refresh available files if shown. Check browser download permissions and available disk space. Try a smaller set or a single panel’s Export menu.", "png svg csv failed download"],

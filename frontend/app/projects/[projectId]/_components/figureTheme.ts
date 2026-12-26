@@ -87,13 +87,6 @@ export function rampText(stops: readonly Rgb[], t: number) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
 }
 
-/** Map a signed value in [-limit, +limit] onto the ColorBrewer RdBu ramp. */
-export function divergingRdBu(value: number, limit: number): string {
-  const safeLimit = limit > 0 ? limit : 1;
-  const normalized = 0.5 + 0.5 * Math.max(-1, Math.min(1, value / safeLimit));
-  return interpolateRamp(FIG_RDBU, normalized);
-}
-
 /** Shared button & panel-anatomy classes for all five result tabs. */
 export const HELP_TRIGGER_CLASS =
   "tap-target inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-extrabold leading-none text-slate-500 transition hover:border-brand/45 hover:bg-brand-soft hover:text-brand";

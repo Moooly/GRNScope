@@ -448,7 +448,7 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
 
   const panels = availablePanels(resultsHubView);
   const panel = panels.find(item => item === searchParams.get("panel")) ?? panels[0];
-  const isAnalysis = panel === "robustness" || panel === "activity";
+  const isAnalysis = panel === "activity";
   // Keep visited top-level tabs mounted (hidden when inactive) so switching
   // Network ↔ Comparison ↔ Trajectory ↔ Benchmark ↔ Perturbation is instant
   // without destroying Cytoscape, respawning its worker, or refetching state.
@@ -2952,17 +2952,12 @@ useEffect(() => {
                   {isAnalysis && projectId && (
                     <RegulatoryInsights
                       key={projectId + ":" + selectedResultScopeId + ":" + panel}
-                      panel={panel}
                       projectId={projectId}
                       scope={selectedResultScopeId}
                       scopeLabel={selectedScopeLabel}
-                      methods={activeAlgorithmIds}
-                      metadata={algorithmMetaMap}
-                      results={algorithmResults}
                       allEdges={activeAlgorithmIds.length > 1 ? consensusCandidateRows : standardizedAlgorithmEdgeRows[activeAlgorithmIds[0]] ?? []}
                       initialGene={selectedGene ?? ""}
                       openGene={showGeneInNetwork}
-                      reference={visualizationContext?.ground_truth?.edges}
                     />
                   )}
                   {mountedViews.insights ? (

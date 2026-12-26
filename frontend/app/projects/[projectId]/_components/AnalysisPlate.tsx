@@ -4,7 +4,7 @@ import { downloadSvg, downloadSvgPng, downloadCsv } from "../_lib/downloads";
 import { FIG_INK, FIG_FONT, FIG_BLUES, interpolateRamp, FIG_GRID, FIG_MUTED, field, link, note } from "./figureTheme";
 export { field, link, note, short } from "./figureTheme";
 import type { Job } from "./insights.worker";
-import type { architecture, robustness } from "../_lib/regulatoryInsights";
+import type { architecture } from "../_lib/regulatoryInsights";
 import { InsightPanel } from "./InsightPrimitives";
 
 export const blue = (value: number) => interpolateRamp(FIG_BLUES, value);
@@ -12,8 +12,8 @@ export const pct = (v: number) => Math.round(v * 100) + "%";
 export const round = (n: number) => Number(n.toPrecision(3));
 export type Rows = (string | number | null | undefined)[][];
 
-export function useCalculation<T extends Job>(job: T) {
-  type Result = ReturnType<T["kind"] extends "architecture" ? typeof architecture : typeof robustness>;
+export function useCalculation(job: Job) {
+  type Result = ReturnType<typeof architecture>;
   const [state, set] = useState<{ job: Job; error?: string; value?: Result }>();
   useEffect(() => {
     const worker = new Worker(new URL("./insights.worker.ts", import.meta.url), { type: "module" });

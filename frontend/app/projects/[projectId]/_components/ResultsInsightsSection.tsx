@@ -26,7 +26,6 @@ import TrajectoryInsights, {
 } from "./TrajectoryInsights";
 import DownloadMenu, { FIGURE_DOWNLOAD_BUTTON_CLASS, DownloadIcon } from "./DownloadMenu";
 import ScrollX from "./ScrollX";
-import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
 import { HELP_TRIGGER_CLASS } from "./figureTheme";
 import {
   HelpDialog,
@@ -1092,13 +1091,11 @@ function MethodOutputPanel({
   algorithmMetaMap,
   activeAlgorithmIds,
   selectedResultScopeId,
-  panelIndex,
 }: {
   algorithmResults: Record<string, AlgorithmStoredResult>;
   algorithmMetaMap: Map<string, AlgorithmCatalogItem>;
   activeAlgorithmIds: string[];
   selectedResultScopeId: string;
-  panelIndex?: string;
 }) {
   const [methodId, setMethodId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -1188,7 +1185,6 @@ function MethodOutputPanel({
   return (
     <Panel
       id="comparison-output"
-      panelIndex={panelIndex}
       title="Method output"
       description="One method's ranked edges, with all of its confidence runs combined. Evidence is the mean 0–1 rank score across bootstrap runs; confidence and sign confidence summarize recovery and sign consistency; direction confidence compares an edge with its reverse."
       aside={
@@ -1307,12 +1303,10 @@ function RepeatRunStabilityPanel({
   algorithmResults,
   activeAlgorithmIds,
   selectedResultScopeId,
-  panelIndex,
 }: {
   algorithmResults: Record<string, AlgorithmStoredResult>;
   activeAlgorithmIds: string[];
   selectedResultScopeId: string;
-  panelIndex?: string;
 }) {
   const { downloadCsv, downloadSvg: downloadSvgFile, downloadSvgPng } = useFileDownloads();
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -1402,7 +1396,6 @@ function RepeatRunStabilityPanel({
     <>
       <Panel
         id="comparison-stability"
-        panelIndex={panelIndex}
         title="Repeat-run stability"
         titleAction={
           <button
@@ -1811,49 +1804,11 @@ function AgreementView({
 
   const hasAgreement = comparisonAlgorithmIds.length >= 2;
   const hasRegulators = hasAgreement && orderedAlgorithmIds.length >= 2 && regulatorRows.length > 0;
-  const panelLetters = (() => {
-    const letters = ["A", "B", "C", "D"];
-    let cursor = 0;
-    const agreement = hasAgreement ? letters[cursor++] : undefined;
-    const regulators = hasRegulators ? letters[cursor++] : undefined;
-    const stability = letters[cursor++];
-    const output = letters[cursor++];
-    return { agreement, regulators, stability, output };
-  })();
-
-  const jumpItems: ViewJumpItem[] = [
-    ...(hasAgreement
-      ? [{ id: "comparison-agreement", label: "Method agreement", badge: panelLetters.agreement }]
-      : []),
-    ...(hasRegulators
-      ? [{ id: "comparison-regulators", label: "Key regulators", badge: panelLetters.regulators }]
-      : []),
-    { id: "comparison-stability", label: "Stability", badge: panelLetters.stability },
-    { id: "comparison-output", label: "Method output", badge: panelLetters.output },
-  ];
-
   return (
     <div className="space-y-5">
-      <ViewJumpBar
-        items={jumpItems}
-        controls={
-          hasAgreement ? (
-            <ComparisonSettingsMenu
-              topK={topK}
-              metric={metric}
-              mode={mode}
-              showMetric={agreementDisplay === "matrix"}
-              onTopKChange={setTopK}
-              onMetricChange={setMetric}
-              onModeChange={setMode}
-            />
-          ) : undefined
-        }
-      />
       {hasAgreement ? (
       <Panel
         id="comparison-agreement"
-        panelIndex={panelLetters.agreement}
         title="Method agreement"
         titleAction={
           <button
@@ -1868,6 +1823,17 @@ function AgreementView({
           </button>
         }
         description="Compare pairwise agreement and exact overlap among top-ranked networks."
+        controls={
+          <ComparisonSettingsMenu
+            topK={topK}
+            metric={metric}
+            mode={mode}
+            showMetric={agreementDisplay === "matrix"}
+            onTopKChange={setTopK}
+            onMetricChange={setMetric}
+            onModeChange={setMode}
+          />
+        }
         aside={
           <div className="flex flex-wrap items-center gap-2">
             <DownloadMenu
@@ -2284,7 +2250,6 @@ function AgreementView({
       {hasRegulators ? (
         <Panel
           id="comparison-regulators"
-          panelIndex={panelLetters.regulators}
           title="Key regulators across methods"
           description={`Each cell is a gene's rank as a regulator in one method's top ${topK.toLocaleString()} edges (1 = most targets). Methods often agree more on which regulators matter than on single edges.`}
           aside={
@@ -2378,13 +2343,11 @@ function AgreementView({
         />
       ) : null}
       <RepeatRunStabilityPanel
-        panelIndex={panelLetters.stability}
         algorithmResults={algorithmResults}
         activeAlgorithmIds={activeAlgorithmIds}
         selectedResultScopeId={selectedResultScopeId}
       />
       <MethodOutputPanel
-        panelIndex={panelLetters.output}
         algorithmResults={algorithmResults}
         algorithmMetaMap={algorithmMetaMap}
         activeAlgorithmIds={activeAlgorithmIds}

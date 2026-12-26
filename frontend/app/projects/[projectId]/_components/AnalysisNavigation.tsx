@@ -3,14 +3,13 @@ import type { ResultsHubView } from "./ResultsHubViewSelector";
 const labels = {
   map: "Graph",
   agreement: "Agreement",
-  robustness: "Robustness",
   expression: "Expression",
   activity: "Regulatory activity",
 };
 export type PanelName = keyof typeof labels;
 export function availablePanels(view: ResultsHubView): PanelName[] {
   if (view === "network") return ["map"];
-  if (view === "agreement") return ["agreement", "robustness"];
+  if (view === "agreement") return [view];
   if (view === "trajectory") return ["expression", "activity"];
   return [];
 }

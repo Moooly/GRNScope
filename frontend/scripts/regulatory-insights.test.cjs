@@ -18,10 +18,7 @@ require.extensions[".ts"] = (module, filename) =>
 const {
   architecture,
   orient,
-  robustness,
-  retention,
 } = require("../app/projects/[projectId]/_lib/regulatoryInsights.ts");
-const path = require("node:path");
 
 const edge = (source, target, direction = 1) => ({
   source,
@@ -31,47 +28,6 @@ const edge = (source, target, direction = 1) => ({
   directionConfidence: 1,
   directionCoverage: 1,
   directed: !!direction,
-});
-
-test("demo predictions reproduce independently checked omission ranks", () => {
-  const root = path.resolve(__dirname, "../../backend/data/demo_project/results");
-  const input = [
-    "GENIE3",
-    "GRISLI",
-    "GRNBOOST2",
-    "GRNVBEM",
-    "LEAP",
-    "SCODE",
-    "SCRIBE",
-    "SINCERITIES",
-    "SINGE",
-  ].map((id) => ({ id, edges: JSON.parse(fs.readFileSync(path.join(root, id + ".json"), "utf8")).top_edges }));
-  const report = robustness(input);
-  assert.equal(report.total, 342);
-  assert.equal(retention(report.rows, 20).stable, 12);
-  assert.equal(retention(report.rows, 50).stable, 34);
-  assert.deepEqual(report.rows[18], {
-    source: "FOXL2",
-    target: "CTNNB1",
-    rank: 19,
-    ranks: [24, 25, 25, 26, 10, 30, 25, 2, 33],
-  });
-});
-
-test("zero-weight, missing and single-method predictions stay distinct", () => {
-  const report = robustness([
-    { id: "a", edges: [edge("A", "B"), edge("A", "A")] },
-    { id: "b", edges: [edge("B", "C"), edge("B", "C")] },
-    { id: "c", edges: [edge("C", "A")] },
-    { id: "d", edges: [{ ...edge("D", "E"), score: 0 }] },
-  ]);
-  assert.equal(report.methods.length, 3);
-  assert.equal(report.rows.length, 3);
-  assert.deepEqual(
-    report.rows.map((e) => e.ranks[e.rank - 1]),
-    [null, null, null],
-  );
-  assert.deepEqual(retention(report.rows, 3), { stable: 0, lost: [1, 1, 1] });
 });
 
 test("orientation turns reversed arrows around, keeps abstentions and merges repeats", () => {
