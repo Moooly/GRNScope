@@ -38,7 +38,7 @@ import AnalysisSetupSection from "./_components/AnalysisSetupSection";
 import StopProjectModal from "../_components/StopProjectModal";
 import useProjectDetailData from "./_hooks/useProjectDetailData";
 import { coordinateMatchesReference, referenceForProject } from "./_lib/genomeCoordinates";
-import { DEMO_DATASETS, demoDatasetFor, demoHiddenViews, demoHref, isDemoId } from "./_lib/demo";
+import { DEMO_DATASETS, demoDatasetFor, demoHref, isDemoId } from "./_lib/demo";
 import { clearCachedResults } from "./_lib/resultsCache";
 import { API_BASE } from "../../_lib/apiConfig";
 import { apiFetch } from "../../_lib/clientIdentity";
@@ -2844,7 +2844,7 @@ useEffect(() => {
               cellOracleStatus={cellOracleTask?.status}
               hasTrajectory={hasTrajectory}
               hasGroundTruth={hasGroundTruth}
-              hiddenViews={demoHiddenViews(projectId)}
+              unavailableNote={isDemoProject && hasGroups ? "Not part of this demo. Open the Sex determination demo to see it." : undefined}
             />
           </div>
 

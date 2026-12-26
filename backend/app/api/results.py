@@ -301,6 +301,27 @@ async def get_literature_links(project_id: str, request: Request, response: Resp
     return {"ok": True, "project_id": project_id, **context}
 
 
+class PathwayRequest(BaseModel):
+    genes: list[str] = Field(max_length=20_000)
+    regulator: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/api/projects/{project_id}/pathways")
+def get_pathways(project_id: str, payload: PathwayRequest, request: Request, response: Response):
+    from ..services.pathway_service import project_pathways
+
+    owner_id = get_or_create_client_id(request, response)
+    if is_demo_project(project_id):
+        project_dir = get_demo_project_root()
+    else:
+        project_dir = PROJECTS_ROOT / project_id
+        require_project_reader(project_dir, owner_id, request)
+    try:
+        return {"ok": True, **project_pathways(project_dir=project_dir, genes=payload.genes, without=payload.regulator)}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 def compact_result_for_client(result: dict) -> dict:
     """Return only fields needed by the project-detail UI.
 

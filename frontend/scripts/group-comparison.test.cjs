@@ -5,9 +5,9 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require.extensions[".ts"] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, filename);
 const { parseCellLabels, readExpressionCellIds, suggestSelection, summarizeSelection, comparisonPayload } = require("../app/projects/_lib/cellLabels.ts");
-const { agreedEdges, defaultAgreement, noiseShare, edgeTable, geneTable, headlineRegulators, formatP, regulatorTable, donorsAgreeing } = require("../app/projects/[projectId]/_lib/groupComparison.ts");
+const { agreedEdges, defaultAgreement, noiseShare, edgeTable, geneTable, headlineRegulators, formatP, regulatorTable, donorsAgreeing, groupPathways, pathwayTable } = require("../app/projects/[projectId]/_lib/groupComparison.ts");
 
-const { DEMO_DATASETS, demoDatasetFor, demoHiddenViews, demoHref, isDemoId } = require("../app/projects/[projectId]/_lib/demo.ts");
+const { DEMO_DATASETS, demoDatasetFor, demoHref, isDemoId } = require("../app/projects/[projectId]/_lib/demo.ts");
 
 /** 2 groups × 4 donors × 2 cell types, 30 cells each. */
 function labelsCsv({ donors = 4, cells = 30 } = {}) {
@@ -116,9 +116,6 @@ test("every demo view opens, in whichever dataset has it", () => {
   assert.equal(demoDatasetFor("645edf6370e3", "groups"), null, "a user's own project never leads to the demo");
   assert.equal(demoHref(interferon, "groups"), "/projects/demo-interferon?view=differential");
   assert.equal(demoHref(simulated, "benchmark"), "/projects/demo?view=benchmark");
-  assert.deepEqual(demoHiddenViews("demo"), ["groups"]);
-  assert.deepEqual(demoHiddenViews("demo-interferon"), ["trajectory", "benchmark", "perturbation"]);
-  assert.deepEqual(demoHiddenViews("645edf6370e3"), [], "a user's own project keeps every tab");
 });
 
 test("the two-group sample fills in the whole comparison", () => {
@@ -135,6 +132,18 @@ const files = require("../app/projects/_lib/groupFiles.ts");
 const { suggestDetails } = require("../app/projects/_lib/cellLabels.ts");
 const RAW = { detectedState: "raw", confidence: "high", reasons: [] };
 const groupFile = (over = {}) => ({ file: { name: "x.csv" }, format: "csv", geneCount: 4, cellCount: 60, geneNames: ["A", "B", "C", "D"], detection: RAW, labels: null, ...over });
+
+test("pathways of both groups keep their side, share and table", () => {
+  const one = (name, genes, others) => ({ id: name, source: "reactome", name, size: genes.length + others.length, genes, others, p_value: 0.001, q_value: 0.01, similar: ["Other"] });
+  const side = (listed, pathways) => ({ available: true, background: 10, listed, tested: 4, pathways });
+  const report = {
+    comparison: { group_a: "Control", group_b: "Treated" },
+    pathways: { available: true, sources: {}, a: side(2, [one("Translation", ["C", "D"], [])]), b: side(6, [one("Interferon", ["A", "B", "E"], ["F"])]) },
+  };
+  assert.deepEqual(groupPathways(report.pathways).map(row => [row.name, row.side, row.share, row.expected]), [["Interferon", "b", 0.75, 0.6], ["Translation", "a", 1, 0.2]]);
+  assert.deepEqual(pathwayTable(report)[1], ["Interferon", "Reactome", "Interferon", "Treated", 3, 4, 0.001, 0.01, "A B E", "F", "Other"]);
+  assert.deepEqual(groupPathways({ available: false, reason: "species_missing" }), []);
+});
 
 test("group names come from what differs between the two file names", () => {
   assert.deepEqual(files.suggestGroupNames("lung_healthy_counts.csv", "lung_disease_counts.csv"), ["healthy", "disease"]);

@@ -29,7 +29,7 @@ from scipy import stats
 from ..atomic_io import atomic_write_json, exclusive_file_lock
 from .matrix_transformation_service import detect_delimiter, read_expression_frame
 
-ENGINE_VERSION = 3
+ENGINE_VERSION = 4
 SUPPORTED_ALGORITHMS = ("PEARSON", "PPCOR", "PIDC", "GENIE3", "GRNBOOST2")
 UNDIRECTED_ALGORITHMS = {"PEARSON", "PPCOR", "PIDC"}
 GROUP_SCOPES = ("group_a", "group_b")
@@ -1054,6 +1054,26 @@ def compare_genes(
     return {"tested": design["testable"], "rows": rows}
 
 
+def compare_pathways(genes: dict, spread: dict[str, float], species: str | None) -> dict:
+    """Pathways among the genes that are higher in each group."""
+    from .pathway_service import find_pathways, pathway_sources, prepare_background
+
+    background = prepare_background([row["gene"] for row in genes["rows"]], species)
+    if not background["available"]:
+        return background
+    # Without donors nothing is tested, so the size of the difference decides.
+    changed = [
+        row for row in genes["rows"]
+        if (row["changed"] if genes["tested"] else abs(row["difference"]) >= MIN_EFFECT * spread[row["gene"]])
+        and row["difference"]
+    ]
+    return {
+        "available": True, "sources": pathway_sources(),
+        "a": find_pathways(background, [row["gene"] for row in changed if row["difference"] < 0]),
+        "b": find_pathways(background, [row["gene"] for row in changed if row["difference"] > 0]),
+    }
+
+
 def group_comparison_report(project_dir: Path) -> dict:
     manifest = json.loads((project_dir / "project.json").read_text(encoding="utf-8"))
     config = manifest.get("group_comparison")
@@ -1076,8 +1096,10 @@ def group_comparison_report(project_dir: Path) -> dict:
     paths = {m: p for m, p in paths.items() if p.is_file()}
     if not paths:
         return base
+    from .pathway_service import manifest_species
+
     expression = Path(str(manifest["preprocessed_expression_path"]))
-    marks = [ENGINE_VERSION, public, sorted(manifest.get("known_tf_gene_names") or [])]
+    marks = [ENGINE_VERSION, public, sorted(manifest.get("known_tf_gene_names") or []), manifest_species(manifest)]
     marks += [[str(p), p.stat().st_mtime_ns, p.stat().st_size] for p in [expression, *paths.values()]]
     key = hashlib.sha256(json.dumps(marks, sort_keys=True).encode()).hexdigest()[:32]
     cache = project_dir / "derived" / "group_comparison" / f"{key}.json"
@@ -1101,6 +1123,7 @@ def group_comparison_report(project_dir: Path) -> dict:
         edges = compare_edges(usable, gene_count, tf_names)
         if edges:
             add_correlations(edges, frame, cells, config["design"])
+        genes = compare_genes(frame, cells, config["design"], tf_names)
         report = {
             **base,
             "completed_methods": sorted(results),
@@ -1111,7 +1134,11 @@ def group_comparison_report(project_dir: Path) -> dict:
                 frame, cells, config["design"], regulator_targets(usable, tf_names),
             ) if usable else None,
             "edges": edges,
-            "genes": compare_genes(frame, cells, config["design"], tf_names),
+            "genes": genes,
+            "pathways": compare_pathways(
+                genes, dict(zip(frame.index, frame.to_numpy(dtype=float).std(axis=1))),
+                manifest_species(manifest),
+            ),
         }
         cache.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_json(cache, report)

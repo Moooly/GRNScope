@@ -31,12 +31,6 @@ export function demoDatasetFor(currentId: string, view: ResultsHubView): DemoDat
   return DEMO_DATASETS.find(dataset => dataset.id !== currentId && dataset.only.includes(view)) ?? null;
 }
 
-/** Views the other dataset is there for, which this one leaves out. */
-export function demoHiddenViews(currentId: string): ResultsHubView[] {
-  if (!isDemoId(currentId)) return [];
-  return DEMO_DATASETS.filter(dataset => dataset.id !== currentId).flatMap(dataset => dataset.only);
-}
-
 /** The address of a view that only this dataset has. */
 export function demoHref(dataset: DemoDataset, view: ResultsHubView): string {
   return `/projects/${dataset.id}?view=${view === "groups" ? "differential" : view}`;

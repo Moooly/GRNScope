@@ -3,10 +3,11 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { GROUP_COLORS } from "../../_lib/groupColors";
 import {
-  agreedEdges, defaultAgreement, donorsAgreeing, edgeTable, formatP, geneTable, headlineRegulators, noiseShare, regulatorTable,
-  type GroupEdge, type GroupGene, type GroupRegulator, type GroupReport, type GroupSide, type ReportEdges,
+  agreedEdges, defaultAgreement, donorsAgreeing, edgeTable, formatP, geneTable, groupPathways, headlineRegulators, noiseShare, pathwayTable, regulatorTable,
+  type GroupEdge, type GroupGene, type GroupPathway, type GroupRegulator, type GroupReport, type GroupSide, type ReportEdges,
 } from "../_lib/groupComparison";
 import { layoutEdges, type Point } from "../_lib/edgeLayout";
+import { PATHWAY_SOURCE_NAMES, pathwayUnavailable, pathwayUrl } from "../_lib/pathways";
 import DifferentialScatter from "./DifferentialScatter";
 import DownloadMenu from "./DownloadMenu";
 import { FIG_FONT, FIG_GRID, FIG_INK, FIG_MUTED, FIG_RULE, HELP_TRIGGER_CLASS, field, link, note, short } from "./figureTheme";
@@ -15,13 +16,14 @@ import { useFileDownloads } from "./OutputExportContext";
 
 const FIRST_REGULATORS = 15;
 const FIRST_TARGETS = 8;
+const FIRST_PATHWAYS = 12;
 const MAX_DRAWN_EDGES = 80;
 /** Standard deviations below which a regulator’s own level counts as unchanged. */
 const SAME_EXPRESSION = 0.2;
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const UNCHANGED = "#8a949e";
-const SECTIONS = { regulators: "differential-regulators", edges: "differential-edges", genes: "differential-genes" };
+const SECTIONS = { regulators: "differential-regulators", edges: "differential-edges", genes: "differential-genes", pathways: "differential-pathways" };
 
 const signed = (value: number) => `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(2)}`;
 const correlationText = (value: number) => (Math.abs(value) < 0.005 ? "0.00" : value.toFixed(2).replace("-", "−"));
@@ -505,7 +507,8 @@ function EdgesPanel({ report, methodName }: { report: GroupReport; methodName: (
                 return (
                   <li key={key} className="border-b border-slate-100 last:border-0">
                     <button type="button" aria-expanded={open} onClick={() => setSelected(open ? null : key)} className={`grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_4.75rem_4.75rem_3.5rem] items-center gap-2 px-3 py-2 text-left text-sm max-sm:min-h-11 ${open ? "bg-brand-tint/60" : "hover:bg-slate-50"} focus-visible:-outline-offset-2`}>
-                      <span className="font-semibold text-slate-900 wrap-anywhere"><span className="sr-only">Stronger in {names[edge.side]}: </span>{edge.source} <span className="text-slate-400">{edge.directed ? "→" : "–"}</span> {edge.target}</span>
+                      <span className="font-semibold text-slate-900 wrap-anywhere max-sm:col-span-full"><span className="sr-only">Stronger in {names[edge.side]}: </span>{edge.source} <span className="text-slate-400">{edge.directed ? "→" : "–"}</span> {edge.target}</span>
+                      <span className="sm:hidden" />
                       {(["a", "b"] as const).map((side, i) => (
                         <span key={side} className={`flex items-center justify-end gap-1.5 tabular-nums ${side === edge.side ? "font-bold text-slate-950" : "text-slate-500"}`}>
                           {side === edge.side ? <Dot side={side} /> : null}{correlationText(edge.correlation[i])}
@@ -532,11 +535,10 @@ function EdgesPanel({ report, methodName }: { report: GroupReport; methodName: (
 
 /* --------------------------------- genes -------------------------------- */
 
-function GenesPanel({ report, onPickRegulator }: { report: GroupReport; onPickRegulator: (regulator: string) => void }) {
+function GenesPanel({ report, picked, setPicked, onPickRegulator }: { report: GroupReport; picked: string | null; setPicked: (gene: string) => void; onPickRegulator: (regulator: string) => void }) {
   const genes = report.genes!;
   const { group_a: a, group_b: b, design } = report.comparison;
   const names = { a, b };
-  const [picked, setPicked] = useState<string | null>(null);
   const figure = useRef<SVGSVGElement>(null);
   const donors = useRef<SVGSVGElement>(null);
   const { downloadSvg, downloadSvgPng, downloadCsv } = useFileDownloads();
@@ -617,6 +619,134 @@ function GenesPanel({ report, onPickRegulator }: { report: GroupReport; onPickRe
   );
 }
 
+/* -------------------------------- pathways ------------------------------- */
+
+const pathwayKey = (row: GroupPathway) => `${row.side}${row.id}`;
+
+function PathwayPlot({ rows, names, selected, onSelect, svgRef }: {
+  rows: GroupPathway[];
+  names: { a: string; b: string };
+  selected: string;
+  onSelect: (key: string) => void;
+  svgRef: React.RefObject<SVGSVGElement | null>;
+}) {
+  const [width, measure] = useContainerWidth();
+  const w = Math.max(300, width || 640);
+  const [rowHeight, headHeight, right] = [44, 34, 60];
+  const sides = (["b", "a"] as const).map(side => ({ side, rows: rows.filter(row => row.side === side) })).filter(group => group.rows.length);
+  const tops = sides.map((_, i) => sides.slice(0, i).reduce((sum, group) => sum + headHeight + group.rows.length * rowHeight + 10, 0));
+  const height = sides.reduce((sum, group) => sum + headHeight + group.rows.length * rowHeight + 10, 0) + 18;
+  const x = (share: number) => 8 + share * (w - 8 - right);
+  return (
+    <div ref={measure}>
+      <svg ref={svgRef} viewBox={`0 0 ${w} ${height}`} className="block w-full" role="group" aria-label={`Pathways that change between ${names.a} and ${names.b}`} fontSize={12} fill={FIG_INK} style={{ fontFamily: FIG_FONT, fontVariantNumeric: "tabular-nums" }}>
+        {sides.map(({ side, rows: listed }, i) => (
+          <g key={side} transform={`translate(0 ${tops[i]})`}>
+            <circle cx={13} cy={14} r={5} fill={GROUP_COLORS[side]} />
+            <text x={23} y={18} fontWeight="bold">Higher in {short(names[side], Math.floor(w / 9) - 12)}</text>
+            {listed.map((row, index) => {
+              const y = headHeight + index * rowHeight;
+              const active = pathwayKey(row) === selected;
+              const count = `${row.genes.length} of ${row.size}`;
+              return (
+                <g
+                  key={row.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={active}
+                  aria-label={`${row.name}, ${count} genes higher in ${names[side]}`}
+                  onClick={() => onSelect(pathwayKey(row))}
+                  onKeyDown={event => onEnter(event, () => onSelect(pathwayKey(row)))}
+                  className="group cursor-pointer outline-none"
+                >
+                  <title>{`${row.name}: ${count} genes`}</title>
+                  <rect data-ui x={1} y={y - 3} width={w - 2} height={rowHeight - 2} rx={7} className={active ? "fill-brand-soft" : "fill-transparent group-hover:fill-slate-50 group-focus-visible:fill-slate-100"} />
+                  <text x={8} y={y + 13} fontWeight={active ? "bold" : "normal"} data-export-weight="normal">{short(row.name, Math.floor((w - 16) / 7.2))}</text>
+                  <rect x={8} y={y + 21} width={x(1) - 8} height={10} rx={2} fill={FIG_GRID} />
+                  <rect x={8} y={y + 21} width={x(row.share) - 8} height={10} rx={2} fill={GROUP_COLORS[side]} />
+                  <path d={`M${x(row.expected)} ${y + 18}v16`} stroke="white" strokeWidth={4} /><path d={`M${x(row.expected)} ${y + 18}v16`} stroke={FIG_INK} strokeWidth={1.5} />
+                  <text x={x(1) + 8} y={y + 30} fontWeight="bold">{count}</text>
+                </g>
+              );
+            })}
+          </g>
+        ))}
+        <path d={`M10 ${height - 17}v14`} stroke={FIG_INK} strokeWidth={1.5} />
+        <text x={18} y={height - 5} fill={FIG_MUTED}>Share among all analyzed genes</text>
+      </svg>
+    </div>
+  );
+}
+
+function GeneChips({ genes, onPick }: { genes: string[]; onPick: (gene: string) => void }) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {genes.map(gene => (
+        <button key={gene} type="button" title={`Show ${gene} under Genes that change`} onClick={() => onPick(gene)} className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-sm font-medium text-slate-800 hover:border-brand hover:text-brand max-sm:min-h-11">{gene}</button>
+      ))}
+    </div>
+  );
+}
+
+function PathwaysPanel({ report, onPickGene }: { report: GroupReport; onPickGene: (gene: string) => void }) {
+  const { group_a: a, group_b: b } = report.comparison;
+  const names = { a, b };
+  const pathways = report.pathways!;
+  const [picked, setPicked] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const figure = useRef<SVGSVGElement>(null);
+  const { downloadSvg, downloadSvgPng, downloadCsv } = useFileDownloads();
+  const found = groupPathways(pathways);
+  // Keep the clearest of both groups when the list is cut.
+  const strongest = new Set([...found].sort((x, y) => x.p_value - y.p_value).slice(0, FIRST_PATHWAYS).map(pathwayKey));
+  const rows = all ? found : found.filter(row => strongest.has(pathwayKey(row)));
+  const row = rows.find(item => pathwayKey(item) === picked) ?? rows[0];
+  return (
+    <InsightPanel
+      title="Pathways that change"
+      description="What the genes that change have in common. Select a pathway to see its genes."
+      aside={row ? (
+        <DownloadMenu ariaLabel="Download pathways that change" items={[
+          { label: "Figure", format: "SVG", onSelect: () => downloadSvg(figure.current!, "differential-pathways.svg") },
+          { label: "Figure", format: "PNG", onSelect: () => downloadSvgPng(figure.current!, "differential-pathways.png", 4) },
+          { label: "All pathways", format: "CSV", onSelect: () => downloadCsv("differential-pathways.csv", pathwayTable(report)) },
+        ]} />
+      ) : undefined}
+    >
+      {!pathways.available ? <InsightEmptyState title="Pathways are not available here" detail={pathwayUnavailable(pathways)} />
+      : !row ? <InsightEmptyState title="No pathway stands out" detail={`The genes that change are spread over many pathways.${pathways.a.background < 500 ? ` With only ${pathways.a.background} known genes, this is common.` : ""}`} />
+      : (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <PathwayPlot rows={rows} names={names} selected={pathwayKey(row)} onSelect={setPicked} svgRef={figure} />
+            {found.length > FIRST_PATHWAYS ? (
+              <button type="button" className={`${link} mt-2 text-sm max-sm:min-h-11`} aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show the top ${FIRST_PATHWAYS}` : `Show all ${found.length}`}</button>
+            ) : null}
+          </div>
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5" aria-live="polite">
+            <h4 className="text-lg font-extrabold leading-6 text-slate-950 wrap-anywhere">{row.name}</h4>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              {row.genes.length} of its {row.size} analyzed genes {row.genes.length === 1 ? "is" : "are"} higher in {names[row.side]}. Among all genes it is {Math.round(row.expected * 100)}%. Adjusted p = {formatP(row.q_value)}.
+            </p>
+            <h5 className="mt-4 flex items-center gap-1.5 text-sm font-bold text-slate-900"><Dot side={row.side} />Higher in {short(names[row.side], 24)}</h5>
+            <GeneChips genes={row.genes} onPick={onPickGene} />
+            {row.others.length ? <><h5 className="mt-4 text-sm font-bold text-slate-900">The other genes</h5><GeneChips genes={row.others} onPick={onPickGene} /></> : null}
+            {row.similar.length ? (
+              <p className="mt-4 text-sm leading-6 text-slate-600">Nearly the same genes: {row.similar.slice(0, 3).join("; ")}{row.similar.length > 3 ? `; and ${row.similar.length - 3} more` : ""}.</p>
+            ) : null}
+            <a className={`${link} mt-4 inline-block text-sm`} href={pathwayUrl(row)} target="_blank" rel="noreferrer">Open in {PATHWAY_SOURCE_NAMES[row.source]}</a>
+          </div>
+        </div>
+      )}
+      {pathways.available ? (
+        <p className={`mt-5 border-t border-slate-200 pt-3 ${note}`}>
+          Compared with the {pathways.a.background} known genes in this analysis, not the whole genome. {report.genes?.tested ? "" : "Without enough donors, genes are chosen by the size of their difference only. "}Pathways from Reactome {pathways.sources.reactome.version} and Gene Ontology ({pathways.sources.go.version}).
+        </p>
+      ) : null}
+    </InsightPanel>
+  );
+}
+
 /* ---------------------------------- page --------------------------------- */
 
 function Summary({ report }: { report: GroupReport }) {
@@ -630,9 +760,10 @@ function Summary({ report }: { report: GroupReport }) {
     { id: SECTIONS.regulators, title: "Regulators", value: regulators.tested ? `${count(regulators.rows)} of ${regulators.rows.length}` : String(regulators.rows.length), detail: regulators.tested ? "change their activity" : "compared, not tested" },
     { id: SECTIONS.edges, title: "Edges", value: String(found), detail: share === null || !found ? "change" : `change, about ${Math.round(found * share)} may be noise` },
     { id: SECTIONS.genes, title: "Genes", value: genes.tested ? `${count(genes.rows)} of ${genes.rows.length}` : String(genes.rows.length), detail: genes.tested ? "change their expression" : "compared, not tested" },
+    ...(report.pathways?.available ? [{ id: SECTIONS.pathways, title: "Pathways", value: String(groupPathways(report.pathways).length), detail: "stand out among these genes" }] : []),
   ];
   return (
-    <div className="mt-5 grid basis-full gap-3 sm:grid-cols-3">
+    <div className={`mt-5 grid basis-full gap-3 sm:grid-cols-2 ${items.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
       {items.map(item => (
         <button key={item.id} type="button" onClick={() => jumpTo(item.id)} className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-left hover:border-brand">
           <span className="block text-xs font-semibold text-slate-500">{item.title}</span>
@@ -666,6 +797,10 @@ function HowItWorks({ report, onClose }: { report: GroupReport; onClose: () => v
           <p className="mt-1">Expression is averaged for each donor and tested like the regulators. Only the genes selected for this analysis are included, not the whole genome.</p>
         </section>
         <section>
+          <h4 className="font-bold text-slate-950">Pathways that change</h4>
+          <p className="mt-1">The genes higher in each group are compared with all known genes in this analysis. A pathway is shown when it holds more of them than expected by chance (hypergeometric test, adjusted p below 0.05, at least 3 genes). Pathways with mostly the same genes are shown once. With few genes, real pathways are easily missed.</p>
+        </section>
+        <section>
           <h4 className="font-bold text-slate-950">What this cannot show</h4>
           <p className="mt-1">These are statistical links, not proof that one gene controls another. Differences in cell mixture, batch, sex or age between the groups can also cause changes.</p>
         </section>
@@ -687,6 +822,7 @@ export default function GroupComparisonSection({ report, failed, onRetry, runnin
 }) {
   const [help, setHelp] = useState(false);
   const [regulator, setRegulator] = useState<string | null>(null);
+  const [gene, setGene] = useState<string | null>(null);
   if (failed) return (
     <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
       The differential network analysis could not be loaded. <button type="button" className={link} onClick={onRetry}>Try again</button>
@@ -744,7 +880,8 @@ export default function GroupComparisonSection({ report, failed, onRetry, runnin
         <>
           <div id={SECTIONS.regulators} className="scroll-mt-20"><RegulatorsPanel report={report} picked={regulator} setPicked={setRegulator} onShowNetwork={onShowNetwork} /></div>
           <div id={SECTIONS.edges} className="scroll-mt-20"><EdgesPanel report={report} methodName={methodName} /></div>
-          {report.genes ? <div id={SECTIONS.genes} className="scroll-mt-20"><GenesPanel report={report} onPickRegulator={name => { setRegulator(name); jumpTo(SECTIONS.regulators); }} /></div> : null}
+          {report.genes ? <div id={SECTIONS.genes} className="scroll-mt-20"><GenesPanel report={report} picked={gene} setPicked={setGene} onPickRegulator={name => { setRegulator(name); jumpTo(SECTIONS.regulators); }} /></div> : null}
+          {report.pathways ? <div id={SECTIONS.pathways} className="scroll-mt-20"><PathwaysPanel report={report} onPickGene={name => { setGene(name); jumpTo(SECTIONS.genes); }} /></div> : null}
         </>
       )}
       {help ? <HowItWorks report={report} onClose={() => setHelp(false)} /> : null}

@@ -1,3 +1,5 @@
+import { PATHWAY_SOURCE_NAMES, type Pathway, type PathwayResult, type PathwaySources, type PathwayUnavailable } from "./pathways";
+
 /** What the Groups page needs from GET /projects/{id}/group-comparison. */
 export type GroupSide = "a" | "b";
 
@@ -86,7 +88,19 @@ export type GroupReport = {
     shared: EdgeCounts;
   } | null;
   genes?: { tested: boolean; rows: GroupGene[] } | null;
+  /** Pathways among the genes that are higher in each group. */
+  pathways?: { available: true; sources: PathwaySources; a: PathwayResult; b: PathwayResult } | PathwayUnavailable | null;
 };
+
+export type GroupPathway = Pathway & { side: GroupSide; share: number; expected: number };
+
+/** Pathways of both groups. `expected` is the share of all analyzed genes. */
+export function groupPathways(pathways: GroupReport["pathways"]): GroupPathway[] {
+  if (!pathways?.available) return [];
+  return (["b", "a"] as const).flatMap(side => pathways[side].pathways.map(pathway => ({
+    ...pathway, side, share: pathway.genes.length / pathway.size, expected: pathways[side].listed / pathways[side].background,
+  })));
+}
 
 export type ReportEdges = NonNullable<GroupReport["edges"]>;
 
@@ -169,6 +183,17 @@ export function geneTable(report: GroupReport): Cell[][] {
     ...(report.genes?.rows ?? []).map(row => [
       row.gene, row.regulator ? "yes" : "no", row.mean_a, row.mean_b, row.difference, row.p_value, row.q_value,
       row.changed === undefined ? "not tested" : row.changed ? "yes" : "no", ...row.donors_a, ...row.donors_b,
+    ]),
+  ];
+}
+
+export function pathwayTable(report: GroupReport): Cell[][] {
+  const { group_a: a, group_b: b } = report.comparison;
+  return [
+    ["pathway", "source", "id", "genes_higher_in", "genes_higher", "genes_analyzed", "p_value", "adjusted_p_value", "genes", "other_analyzed_genes", "similar_pathways"],
+    ...groupPathways(report.pathways).map(row => [
+      row.name, PATHWAY_SOURCE_NAMES[row.source], row.id, row.side === "a" ? a : b, row.genes.length, row.size,
+      row.p_value, row.q_value, row.genes.join(" "), row.others.join(" "), row.similar.join("; "),
     ]),
   ];
 }

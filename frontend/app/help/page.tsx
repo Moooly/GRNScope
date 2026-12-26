@@ -175,7 +175,7 @@ AAAGATG-1,donor_3`}</Example>
         </>, "two files separate combine merge healthy disease batch second matrix"],
         ["species", "Confirm the species and identify transcription factors", <>
           <p>Change the species beside the filename. For <strong>Other / Not listed</strong>, you can supply a TF list CSV with one matching gene_symbol per row and an optional reference_gene_id. Use your own species’ symbols.</p>
-          <p>Networks can be built for any species. The literature check and the Circos layout need a human or mouse project.</p>
+          <p>Networks can be built for any species. The literature check, pathways and the Circos layout need a human or mouse project.</p>
           <Example>{`gene_symbol
 GATA4
 SOX9`}</Example>
@@ -252,6 +252,7 @@ SOX9,0.02,1.25`}</Example>
       <Lessons rows={[
         ["layouts", "Switch between graph layouts", "Force shows branches and neighborhoods. Hierarchical arranges directional layers. Hubs brings well-connected genes toward the center. Circular places genes around a ring. Circos groups regulatory flow by chromosome and needs matching human GRCh38 or mouse GRCm39 coordinates. Select a chromosome or ribbon to inspect its links. Position alone does not measure strength."],
         ["appearance", "Decode node size, line width and opacity", "Use the display controls to size nodes by target count, regulator count or total connections. Line width can show evidence or method support. Confidence below 0.5 appears lightest, 0.5 to below 0.8 is intermediate and at least 0.8 appears solid. A link without a verified confidence value can also appear solid, so check its details for the exact score."],
+        ["regulator-pathways", "See the pathways of a regulator", <>Select a regulator with at least 5 displayed targets. <strong>Pathways of its targets</strong> lists the pathways that hold more of these targets than expected among your analyzed genes. Open one to see its genes, or point at it to show those edges. The result follows your filters. It needs a human or mouse project with at least 50 known genes, and works best with 500 or more. See <a className={link} href="#group-pathways">how pathways are tested</a>.</>, "pathway enrichment regulon function Reactome Gene Ontology"],
         ["tables", "Inspect a gene and isolate its neighbors", "In Overview, select a top gene or a distribution bar to inspect its edges. Open Genes or Edges, filter by gene name and select a column heading to sort. Select a gene and choose Show only this neighbourhood to focus. Use the return control to restore the network. Reopen a hidden panel with the side arrow. CSV saves table data."],
       ]}/>
       <p><strong>Check your graph.</strong> In the demo, choose Hubs, select SOX9 and compare the number of targets with its total degree. Use the sign counts to isolate activation and repression in turn. The nodes keep their positions while you compare. Drag the divider to give the table more space on a large screen.</p>
@@ -307,6 +308,11 @@ SOX9,0.02,1.25`}</Example>
         ["group-genes", "Find genes that change", <>
           <p>Each dot is a gene, placed by its average expression in the two groups. Genes on the dashed line are the same in both. Select a gene to see each donor and its likely regulators. The test across donors is the same as for regulators. Only the genes selected for the analysis are included.</p>
         </>, "differential expression genes donors scatter"],
+        ["group-pathways", "Find pathways that change", <>
+          <p>This shows what the changed genes have in common. Each bar is the share of a pathway’s analyzed genes that are higher in one group. The black mark is the same share among all analyzed genes, so a bar far past the mark stands out. Select a pathway to see its genes. In the interferon demo, all 19 analyzed genes of <em>Interferon alpha/beta signaling</em> are higher with interferon.</p>
+          <p>The genes higher in each group are tested with a one-sided hypergeometric test against the known genes in your analysis, not the whole genome. A pathway needs at least 3 of these genes and a Benjamini–Hochberg adjusted p-value below 0.05. Pathways with mostly the same genes are shown once.</p>
+          <p>Pathways come from <a className={link} href="https://reactome.org">Reactome</a> and the <a className={link} href="https://geneontology.org">Gene Ontology</a>, for human and mouse. The analysis needs at least 50 known genes. With only 100 or so, real pathways are easily missed, so an empty result does not mean that nothing changed.</p>
+        </>, "pathway enrichment Reactome Gene Ontology GO function hypergeometric background"],
         ["group-limits", "Know the limits", "The networks are statistical, so a changed edge is a lead to test and not proof of changed regulation. Compare one cell type at a time where you can. A different mix of cell types, batch, sex or age can look like a change between groups. Regulators with shared targets often change together, so start with those whose own expression changes too."],
 
       ]}/>
@@ -355,7 +361,7 @@ SOX9,0.02,1.25`}</Example>
       ]} />
       <Lessons rows={[
         ["reproduce", "Build a reproducible figure package", "For the SOX9 example, export the current network and its edge CSV. Save the Comparison matrix with the top-list size, matching mode and similarity metric. Include the Benchmark table and reference. Record the project date, scale, retained genes, CellOracle scope if relevant, number of runs, filter thresholds and selected methods. Keep the manifest beside your figures. Use its checksums to check that the input files have not changed."],
-        ["citations", "Credit the software and data sources", <>In <Link className={link} href="/about#cite">About → How to cite</Link>, follow the references for GRNScope and each method you ran. Include BEELINE and the simulation source when using the demo. Cite Slingshot if it supplied the ordering. Check <Link className={link} href="/about#license">Source &amp; license</Link> for the MIT license and separate third-party terms. Keep the private results link out of public material.</>],
+        ["citations", "Credit the software and data sources", <>In <Link className={link} href="/about#cite">About → How to cite</Link>, follow the references for GRNScope and each method you ran. Include BEELINE and the simulation source when using the demo. Cite Slingshot if it supplied the ordering. If you report pathways, cite <a className={link} href="https://reactome.org">Reactome</a> or the <a className={link} href="https://geneontology.org/docs/go-citation-policy/">Gene Ontology</a> with the release shown under the figure. Check <Link className={link} href="/about#license">Source &amp; license</Link> for the MIT license and separate third-party terms. Keep the private results link out of public material.</>],
       ]}/>
       <p>Save your files before the <Link className={link} href="/privacy#retention">30-day deletion date</Link>. Cite the <Link href="/about#cite" className={link}>software and methods</Link> when you publish.</p>
     </> },

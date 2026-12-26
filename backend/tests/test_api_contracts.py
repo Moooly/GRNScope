@@ -80,8 +80,9 @@ def test_read_routes_expose_response_schemas() -> None:
     assert "put" in paths["/api/projects/{project_id}/completion-email"]
     assert {"get", "post", "delete"} == set(paths["/api/projects/{project_id}/share-link"])
     assert set(paths["/api/projects/{project_id}/expression-report"]) == {"post"}
-    assert len(paths) == 50
-    assert sum(len(methods) for methods in paths.values()) == 54
+    assert set(paths["/api/projects/{project_id}/pathways"]) == {"post"}
+    assert len(paths) == 51
+    assert sum(len(methods) for methods in paths.values()) == 55
     expected = [
         "/api/algorithms",
         "/api/algorithms/recommended",

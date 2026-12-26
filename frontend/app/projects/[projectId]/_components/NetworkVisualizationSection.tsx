@@ -972,6 +972,7 @@ function NetworkVisualizationSection(props: Props) {
                   if (event.key === "ArrowRight") setTableWidth((w) => Math.max(340, w - 24));
                 }} />
               <NetworkTablePanel
+                projectId={props.projectId}
                 edges={circosView?.edges ?? visibleEdges}
                 nodes={circosView?.nodes ?? nodes}
                 literature={literature}

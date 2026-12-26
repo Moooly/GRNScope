@@ -30,8 +30,8 @@ type ResultsHubViewSelectorProps = {
   cellOracleStatus?: string | null;
   hasTrajectory?: boolean;
   hasGroundTruth?: boolean;
-  /** Views to leave out: in the demo, the ones its other dataset is there for. */
-  hiddenViews?: ResultsHubView[];
+  /** Said instead of how to add the missing data, which a demo cannot do. */
+  unavailableNote?: string;
 };
 
 type PerturbationAvailability =
@@ -65,7 +65,7 @@ export default function ResultsHubViewSelector({
   cellOracleStatus,
   hasTrajectory = false,
   hasGroundTruth = false,
-  hiddenViews = [],
+  unavailableNote,
 }: ResultsHubViewSelectorProps) {
   const availability = getPerturbationAvailability(cellOracleReady, cellOracleStatus);
   const isPerturbationDisabled = availability.kind !== "ready";
@@ -131,7 +131,7 @@ export default function ResultsHubViewSelector({
         aria-label="Result views"
         onKeyDown={handleKeyDown}
       >
-        {views.filter((item) => !hiddenViews.includes(item.id)).map((item) => {
+        {views.map((item) => {
           const hintId = `${item.id}-availability-hint`;
           const isActive = view === item.id;
           const isDisabled = !item.available;
@@ -193,7 +193,7 @@ export default function ResultsHubViewSelector({
                     {item.unavailableTitle}
                   </p>
                   <p className="mt-1 text-xs leading-5 text-slate-600">
-                    {item.unavailableDetail}
+                    {unavailableNote ?? item.unavailableDetail}
                   </p>
                 </div>
               ) : null}

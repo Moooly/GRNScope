@@ -1,0 +1,41 @@
+{
+  "sources": {
+    "reactome": {
+      "name": "Reactome",
+      "version": "99",
+      "license": "CC0 1.0",
+      "url": "https://reactome.org"
+    },
+    "go": {
+      "name": "Gene Ontology",
+      "version": "2026-07-26",
+      "license": "CC BY 4.0",
+      "url": "https://geneontology.org"
+    }
+  },
+  "min_genes": 5,
+  "max_genes": 500,
+  "species": {
+    "human": {
+      "annotations_generated": "2026-05-21",
+      "sha256": "742fe279b084b916b480844a4afb4353b576bb486d5d1c760a0b3f7cf15aa7be",
+      "reactome_count": 1856,
+      "go_count": 7807,
+      "gene_count": 19745
+    },
+    "mouse": {
+      "annotations_generated": "2026-05-21",
+      "sha256": "036a944bf72b59d7e2686ff84774081cd74c1571c5b6898c9009cc643ca2c93d",
+      "reactome_count": 1536,
+      "go_count": 8590,
+      "gene_count": 18476
+    }
+  },
+  "inputs": {
+    "Ensembl2Reactome_All_Levels.txt": "e8fe344aa97e78b6693cd0be1ecc4266954dd4d29f942f1d81beeb5a43b3c4a5",
+    "ReactomePathwaysRelation.txt": "a6921e63b6dadcc47c14953e1a495a7562c3f6eb6b0b07e8a58fd21dc0af645d",
+    "go-basic.obo": "b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc",
+    "goa_human.gaf.gz": "db472faff1785878521693af62646546cea6af4a386609dd01c72c0554a46a30",
+    "mgi.gaf.gz": "9b7613f786f9f805531a8f6768f310220d28c82095f938e1212c86f39596ce30"
+  }
+}

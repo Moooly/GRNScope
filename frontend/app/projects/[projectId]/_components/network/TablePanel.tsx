@@ -6,6 +6,7 @@ import { hasDirection } from "../networkVisualEncoding";
 import { PALETTES, DEFAULT_PALETTE, type Palette, type PaletteName } from "./theme";
 import { nodeDegrees } from "./model";
 import EdgeDistributions from "./EdgeDistributions";
+import PathwaysSection from "./PathwaysSection";
 import { DIRECTION_TIE, predictionStrength } from "./encoding";
 import { LITERATURE_HELP, LITERATURE_LABELS, literatureCells, literatureHead, literatureRank, pubmedLink, type LiteratureIndex, type LiteratureReport, type LiteratureResult } from "./literature";
 
@@ -17,6 +18,7 @@ import { LITERATURE_HELP, LITERATURE_LABELS, literatureCells, literatureHead, li
  * link on the canvas; the figure's link filter sits at the top of the sheet.
  */
 type Props = {
+  projectId?: string;
   edges: NetworkEdge[];
   nodes: NetworkNode[];
   methodCount: number;
@@ -77,7 +79,7 @@ export function GeneGlyph({ tf, size = 14, T }: { tf: boolean; size?: number; T:
   return <svg width={size} height={size} aria-hidden="true"><circle cx={r} cy={r} r={r} fill={tf ? T.tf : T.node} /></svg>;
 }
 
-function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEdgeKey, onSelectGene, onSelectEdge, onHoverEdge, onHighlightEdges, onHide, onFocus, filter, palette = DEFAULT_PALETTE, overviewContent, contextHeader, contextKey, onOverview, edgeHoverHint = true, onExportFigure, literature = null, literatureByKey = null, literatureBar }: Props) {
+function NetworkTablePanel({ projectId, edges, nodes, methodCount, selectedGene, selectedEdgeKey, onSelectGene, onSelectEdge, onHoverEdge, onHighlightEdges, onHide, onFocus, filter, palette = DEFAULT_PALETTE, overviewContent, contextHeader, contextKey, onOverview, edgeHoverHint = true, onExportFigure, literature = null, literatureByKey = null, literatureBar }: Props) {
   const T = PALETTES[palette];
   const [view, setView] = useState<View>("overview");
   const [linkSort, setLinkSort] = useState<{ key: LinkKey; desc: boolean }>({ key: "evidence", desc: true });
@@ -288,10 +290,14 @@ function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEd
     const unknown = mine.filter(r => !r.directed);
     const act = mine.filter(r => r.edge.sign === 1).length, rep = mine.filter(r => r.edge.sign === -1).length;
     const tf = !!tfOf.get(id);
-    const list = (title: string, items: Row[], other: (r: Row) => string, empty: string) => <section className="tp-section">
+    const other = (r: Row) => r.regulator === id ? r.target : r.regulator;
+    // Without any direction, every linked gene may be a target.
+    const outgoing = anyDirected ? regulates : mine;
+    const targets = [...new Set(outgoing.map(other))];
+    const list = (title: string, items: Row[], partner: (r: Row) => string, empty: string) => <section className="tp-section">
       <h4>{title} · {items.length}</h4>
       {items.length ? <table><tbody>{items.map(r => <tr key={r.edge.key} {...rowEvents(r)} onClick={() => { setOpenedFrom({ edge: r.edge.key, gene: id }); onSelectEdge(r.edge.key); }} className={r.edge.key === selectedEdgeKey ? "is-sel" : undefined}>
-        <td className="tp-gl">{glyph(r)}</td><td>{gene(other(r))}</td><td className="n">{evidence(r.edge.score, 84)}</td><td className="n">{methodSupport(r.edge.count)}</td>
+        <td className="tp-gl">{glyph(r)}</td><td>{gene(partner(r))}</td><td className="n">{evidence(r.edge.score, 84)}</td><td className="n">{methodSupport(r.edge.count)}</td>
       </tr>)}</tbody></table> : <p className="tp-empty">{empty}</p>}
     </section>;
     return <div className="tp-card">
@@ -304,9 +310,11 @@ function NetworkTablePanel({ edges, nodes, methodCount, selectedGene, selectedEd
         <div><span>{signGlyph(1, true, 16)} activation {act}</span><span>repression {rep} {signGlyph(-1, true, 16)}</span></div>
         <div className="tp-splitbar"><i style={{ flex: act }} /><i style={{ flex: rep }} /></div>
       </div>}
+      {projectId && targets.length >= 5 && <PathwaysSection key={id} projectId={projectId} regulator={id} targets={targets}
+        onHover={genes => { const wanted = new Set(genes); onHighlightEdges?.(genes && outgoing.filter(r => wanted.has(other(r))).map(r => r.edge.key)); }} />}
       {anyDirected && list("Regulates", regulates, r => r.target, `${id} regulates no displayed gene.`)}
       {anyDirected && list("Regulated by", regulatedBy, r => r.regulator, "No regulator among the displayed edges.")}
-      {unknown.length > 0 && list(anyDirected ? "Direction unknown" : "Edges", unknown, r => r.regulator === id ? r.target : r.regulator, "")}
+      {unknown.length > 0 && list(anyDirected ? "Direction unknown" : "Edges", unknown, other, "")}
       <div className="tp-card-actions">
         {onFocus && <button type="button" className="tp-link" onClick={() => onFocus(id)}>◎ Show only this neighbourhood</button>}
         <button type="button" className="tp-link" onClick={() => download("links", mine, id)}>⤓ CSV</button>
