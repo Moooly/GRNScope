@@ -459,7 +459,7 @@ export default function HomePage() {
               return download ? (
                 <a key={href} href={href} className={className} download>{content}</a>
               ) : (
-                <Link key={href} href={href} className={className}>{content}</Link>
+                <Link key={href} href={href} prefetch={href.startsWith("/help") ? false : null} className={className}>{content}</Link>
               );
             })}
           </div>

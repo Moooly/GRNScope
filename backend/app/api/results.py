@@ -157,6 +157,20 @@ def _cache_put(cache: OrderedDict, key: tuple, value, limit: int) -> None:
             cache.popitem(last=False)
 
 
+def _accepts_gzip(header: str) -> bool:
+    for item in header.lower().split(","):
+        name, _, params = item.partition(";")
+        if name.strip() != "gzip":
+            continue
+        if not params:
+            return True
+        try:
+            return float(params.partition("=")[2]) > 0
+        except ValueError:
+            return False
+    return False
+
+
 def _batch_response(request: Request, response: Response, key: tuple, build) -> Response:
     """Send a batch that is serialized and compressed once, then reused.
 
@@ -165,27 +179,52 @@ def _batch_response(request: Request, response: Response, key: tuple, build) -> 
     entry = _cache_get(_batch_cache, key)
     if entry is None:
         body = json.dumps(build(), separators=(",", ":")).encode("utf-8")
-        entry = (gzip.compress(body, 6, mtime=0), f'W/"{hashlib.sha256(body).hexdigest()[:32]}"')
+        entry = (gzip.compress(body, 5, mtime=0), f'W/"{hashlib.sha256(body).hexdigest()[:32]}"')
         _cache_put(_batch_cache, key, entry, 24)
     packed, etag = entry
     response.headers["ETag"] = etag
     response.headers["Vary"] = "Accept-Encoding"
-    if etag in request.headers.get("if-none-match", ""):
+    validators = {tag.strip() for tag in request.headers.get("if-none-match", "").split(",")}
+    if etag in validators or etag[2:] in validators or "*" in validators:
         reply = Response(status_code=304)
-    elif "gzip" in request.headers.get("accept-encoding", ""):
+    elif _accepts_gzip(request.headers.get("accept-encoding", "")):
         response.headers["Content-Encoding"] = "gzip"
         reply = Response(content=packed, media_type="application/json")
     else:
         reply = Response(content=gzip.decompress(packed), media_type="application/json")
+        # Keep the outer gzip middleware from compressing a gzip;q=0 response.
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            reply.headers["Content-Encoding"] = "identity"
     reply.raw_headers.extend(response.raw_headers)
     return reply
 
 
-def _load_batch(algorithm_ids: list[str], load) -> dict[str, dict]:
+def _pack_edges(payload: dict) -> dict:
+    """Share field names only for uniform rows. Never change cached objects."""
+    rows = payload.get("top_edges")
+    if not rows or len(rows) < 2:
+        return payload
+    fields = tuple(rows[0])
+    if any(tuple(row) != fields for row in rows):
+        return payload
+    return {**payload, "edge_fields": fields, "top_edges": [list(row.values()) for row in rows]}
+
+
+def _pack_result(result: dict) -> dict:
+    packed = _pack_edges(result)
+    if result.get("scopes"):
+        packed = {**packed, "scopes": {
+            key: _pack_edges(scope) for key, scope in result["scopes"].items()
+        }}
+    return packed
+
+
+def _load_batch(algorithm_ids: list[str], load, compact: bool = False) -> dict[str, dict]:
     batch = {}
     for algorithm_id in algorithm_ids:
         try:
-            batch[algorithm_id] = load(algorithm_id)
+            result = load(algorithm_id)
+            batch[algorithm_id] = _pack_result(result) if compact else result
         except FileNotFoundError:
             continue
     return batch
@@ -924,11 +963,19 @@ def get_project_results(project_id: str, request: Request, response: Response):
 
         results = []
         for task in latest_job.get("tasks", []):
+            # Settings may rewrite an existing result without changing the job
+            # ID or the task completion time. Invalidate the tab's cached rows.
+            revision = None
+            if task.get("status") == "Completed" and task.get("algorithm_id"):
+                sig = _stored_result_stat(project_dir, task["algorithm_id"])
+                if sig:
+                    revision = f"{sig[1]}-{sig[2]}"
             results.append(
                 {
                     "algorithm_id": task.get("algorithm_id"),
                     "status": task.get("status"),
                     "result_path": task.get("result_path"),
+                    "result_revision": revision,
                     "error_message": task.get("error_message"),
                     "error_type": task.get("error_type"),
                     "started_at": task.get("started_at"),
@@ -1115,6 +1162,7 @@ def get_algorithm_results_batch(
     response: Response,
     algorithms: str | None = None,
     limit: int | None = None,
+    compact: bool = False,
 ):
     """Return multiple completed algorithm payloads in one cached JSON response."""
     owner_id = get_or_create_client_id(request, response)
@@ -1128,11 +1176,11 @@ def get_algorithm_results_batch(
         target_ids = requested_ids or get_demo_algorithm_ids()
         cache_publicly(response)
         return _batch_response(
-            request, response, ("demo-batch", tuple(target_ids), limit),
+            request, response, ("demo-batch", tuple(target_ids), limit, compact),
             lambda: {
                 "ok": True,
                 "project_id": project_id,
-                "results": _load_batch(target_ids, lambda item: _load_demo_algorithm_result(item, limit)),
+                "results": _load_batch(target_ids, lambda item: _load_demo_algorithm_result(item, limit), compact),
                 "is_demo": True,
                 "read_only": True,
             },
@@ -1153,15 +1201,15 @@ def get_algorithm_results_batch(
     stat_sigs = tuple(_stored_result_stat(project_dir, alg_id) for alg_id in requested_ids)
     manifest_sig = _stat_signature(project_dir / "project.json")
     metadata_sig = _stat_signature(project_dir / "metadata.json")
-    batch_key = ("project-batch", str(project_dir), tuple(requested_ids), stat_sigs, manifest_sig, metadata_sig, limit)
-    response.headers["Cache-Control"] = "private, max-age=30"
+    batch_key = ("project-batch", str(project_dir), tuple(requested_ids), stat_sigs, manifest_sig, metadata_sig, limit, compact)
+    response.headers["Cache-Control"] = "private, no-cache"
     return _batch_response(
         request, response, batch_key,
         lambda: {
             "ok": True,
             "project_id": project_id,
             "results": _load_batch(
-                requested_ids, lambda item: _load_project_algorithm_result(project_dir, item, limit)
+                requested_ids, lambda item: _load_project_algorithm_result(project_dir, item, limit), compact
             ),
         },
     )
@@ -1203,7 +1251,7 @@ def get_algorithm_result(
 
     try:
         result = _load_project_algorithm_result(project_dir, algorithm_id, limit)
-        response.headers["Cache-Control"] = "private, max-age=30"
+        response.headers["Cache-Control"] = "private, no-cache"
         return {
             "ok": True,
             "project_id": project_id,

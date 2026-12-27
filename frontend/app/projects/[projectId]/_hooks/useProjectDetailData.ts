@@ -11,7 +11,7 @@ import type {
 import { startPolling } from "../../../_lib/polling";
 import { loadCompletedAlgorithmResults, COMPLETED_RESULTS_ERROR_MESSAGE } from "../_lib/loadResults";
 import { API_BASE } from "../../../_lib/apiConfig";
-import type { BackendAlgorithmEntry } from "../../../_lib/apiContracts";
+import { cachedAlgorithms, fetchActiveAlgorithms, type AlgorithmEntry } from "../../../algorithms/_lib/catalog";
 import { apiFetch } from "../../../_lib/clientIdentity";
 import {
   getCachedResults,
@@ -19,46 +19,8 @@ import {
 } from "../_lib/resultsCache";
 
 const POLL_INTERVAL_MS = 5000;
-let cachedAlgorithmCatalog: AlgorithmCatalogItem[] | null = null;
-let algorithmCatalogPromise: Promise<AlgorithmCatalogItem[] | null> | null = null;
-
-function loadAlgorithmCatalogOnce(): Promise<AlgorithmCatalogItem[] | null> {
-  if (cachedAlgorithmCatalog) return Promise.resolve(cachedAlgorithmCatalog);
-  if (!algorithmCatalogPromise) {
-    algorithmCatalogPromise = fetch(`${API_BASE}/algorithms`)
-      .then(async (response) => {
-        if (!response.ok) return null;
-        const data = (await response.json()) as BackendAlgorithmEntry[];
-        cachedAlgorithmCatalog = data.filter((algorithm) => algorithm.active).map(mapBackendAlgorithm);
-        return cachedAlgorithmCatalog;
-      })
-      .catch(() => null)
-      .finally(() => {
-        if (!cachedAlgorithmCatalog) algorithmCatalogPromise = null;
-      });
-  }
-  return algorithmCatalogPromise;
-}
-function getDockerVersion(dockerImage: string) {
-  const parts = dockerImage.split(":");
-  return parts.length > 1 ? parts[parts.length - 1] : dockerImage;
-}
-
-function mapBackendAlgorithm(algorithm: BackendAlgorithmEntry): AlgorithmCatalogItem {
-  return {
-    id: algorithm.id,
-    name: algorithm.name,
-    description: algorithm.description,
-    category: algorithm.category,
-    requiresPseudotime: algorithm.requires_pseudotime,
-    directed: algorithm.directed,
-    signed: algorithm.signed,
-    publication: algorithm.publication_title,
-    year: algorithm.year,
-    journal: algorithm.journal,
-    dockerVersion: getDockerVersion(algorithm.docker_image),
-    paperUrl: algorithm.publication_url,
-  };
+function projectCatalog(entries: AlgorithmEntry[]): AlgorithmCatalogItem[] {
+  return entries.map(item => ({ ...item, description: item.tagline }));
 }
 
 type UseProjectDetailDataArgs = {
@@ -82,7 +44,7 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
     useState<PseudotimeEstimationState>(null);
   const [algorithmResults, setAlgorithmResults] = useState<Record<string, AlgorithmStoredResult>>({});
   const [algorithmCatalog, setAlgorithmCatalog] = useState<AlgorithmCatalogItem[]>(
-    () => cachedAlgorithmCatalog ?? [],
+    () => projectCatalog(cachedAlgorithms() ?? []),
   );
   const [isLoadingCompletedResults, setIsLoadingCompletedResults] = useState(false);
   const [completedResultsError, setCompletedResultsError] = useState("");
@@ -106,16 +68,12 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
   }, [latestJob]);
 
   useEffect(() => {
-    if (cachedAlgorithmCatalog) {
-      setAlgorithmCatalog(cachedAlgorithmCatalog);
-      return;
-    }
-    let cancelled = false;
-    void loadAlgorithmCatalogOnce().then((items) => {
-      if (!cancelled && items) setAlgorithmCatalog(items);
-    });
-    return () => { cancelled = true; };
-  }, []);
+    const controller = new AbortController();
+    void fetchActiveAlgorithms(controller.signal)
+      .then(items => { if (!controller.signal.aborted) setAlgorithmCatalog(projectCatalog(items)); })
+      .catch(() => { /* The project and its files remain accessible offline. */ });
+    return () => controller.abort();
+  }, [reloadNonce]);
 
   useEffect(() => {
     if (!projectId) return;

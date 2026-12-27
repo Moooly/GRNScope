@@ -1,6 +1,6 @@
 import { API_BASE } from "../../../_lib/apiConfig";
 import { apiFetch } from "../../../_lib/clientIdentity";
-import type { AlgorithmStoredResult } from "./types";
+import type { AlgorithmResultEdge, AlgorithmStoredResult } from "./types";
 
 export const COMPLETED_RESULTS_ERROR_MESSAGE =
   "We couldn't load the saved algorithm results. Please try again.";
@@ -13,7 +13,32 @@ type CompletedResultRow = {
   completed_at_timestamp?: number | null;
   started_at?: string | null;
   result_path?: string | null;
+  result_revision?: string | null;
 };
+
+// Compact batches share field names across uniform edge lists. Decode each
+// list in place before publishing it, including the two independent groups.
+function unpackEdges(payload: { top_edges?: AlgorithmResultEdge[]; edge_fields?: string[] }) {
+  const fields = payload.edge_fields;
+  if (!fields) return;
+  if (!Array.isArray(fields) || !Array.isArray(payload.top_edges) ||
+      !fields.includes("source") || !fields.includes("target") || fields.includes("__proto__")) {
+    throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
+  }
+  const rows = payload.top_edges;
+  // Start with the whole shape to avoid growing a dictionary for every row.
+  const template = Object.fromEntries(fields.map(key => [key, null]));
+  for (let i = 0; i < rows.length; i++) {
+    const values = rows[i];
+    if (!Array.isArray(values) || values.length !== fields.length) {
+      throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
+    }
+    const edge: Record<string, unknown> = { ...template };
+    for (let j = 0; j < fields.length; j++) edge[fields[j]] = values[j];
+    rows[i] = edge as AlgorithmResultEdge;
+  }
+  delete payload.edge_fields;
+}
 
 export async function loadCompletedAlgorithmResults(
   projectId: string,
@@ -33,9 +58,8 @@ export async function loadCompletedAlgorithmResults(
   }
 
   const resultsData = await resultsResponse.json();
-  const resultRows = Array.isArray(resultsData.results)
-    ? (resultsData.results as CompletedResultRow[])
-    : [];
+  if (!Array.isArray(resultsData?.results)) throw new Error(COMPLETED_RESULTS_ERROR_MESSAGE);
+  const resultRows = resultsData.results as CompletedResultRow[];
   const completedRows = resultRows.filter(
     (item): item is { algorithm_id: string; status: string } =>
       Boolean(item.algorithm_id) && item.status === "Completed"
@@ -55,6 +79,8 @@ export async function loadCompletedAlgorithmResults(
 
 
   const normalizeResult = (id: string, result: AlgorithmStoredResult) => {
+    unpackEdges(result);
+    for (const scope of Object.values(result.scopes ?? {})) unpackEdges(scope);
     const normalized = { ...result, algorithm_id: result.algorithm_id || id };
     // The global scope's edges repeat the main list, so the API sends them once.
     if (normalized.scopes?.global && !normalized.scopes.global.top_edges) {
@@ -74,7 +100,7 @@ export async function loadCompletedAlgorithmResults(
     try {
       const requested = missingRows.map((item) => item.algorithm_id).join(",");
       const batchResponse = await apiFetch(
-        `${API_BASE}/projects/${projectId}/results/batch?algorithms=${encodeURIComponent(requested)}`,
+        `${API_BASE}/projects/${projectId}/results/batch?algorithms=${encodeURIComponent(requested)}&compact=true`,
         { signal: options.signal },
       );
       if (batchResponse.ok) {

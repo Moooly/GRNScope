@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import ResultsInsightsSection from "./ResultsInsightsSection";
 import { OutputExportContext, useFileDownloads, type OutputAction, type OutputFile, type OutputExportRegistry } from "./OutputExportContext";
@@ -38,7 +38,7 @@ function NetworkDistributionExports({ edges, methodCount }: { edges: AggregatedE
   </>;
 }
 
-export default function ProjectOutputExports({ insights, networkEdges, groupReport, onChange, onReady }: {
+function ProjectOutputExports({ insights, networkEdges, groupReport, onChange, onReady }: {
   insights: ProjectInsightsExportProps;
   networkEdges: AggregatedEdge[];
   groupReport?: GroupReport | null;
@@ -111,7 +111,7 @@ export default function ProjectOutputExports({ insights, networkEdges, groupRepo
   const networkContext = useMemo(() => ({ registry, section: "network" }), [registry]);
   return createPortal(
     <div aria-hidden="true" inert className="pointer-events-none fixed -left-[20000px] top-0 h-px w-[1200px] overflow-hidden opacity-0">
-      {insights.activeAlgorithmIds.length > 0 && <OutputExportContext.Provider value={networkContext}>
+      {networkEdges.length > 0 && insights.activeAlgorithmIds.length > 0 && <OutputExportContext.Provider value={networkContext}>
         <NetworkDistributionExports edges={networkEdges} methodCount={insights.activeAlgorithmIds.length} />
       </OutputExportContext.Provider>}
       {insights.activeAlgorithmIds.length > 0 && <OutputExportContext.Provider value={comparisonContext}>
@@ -129,3 +129,5 @@ export default function ProjectOutputExports({ insights, networkEdges, groupRepo
     </div>, document.body,
   );
 }
+
+export default memo(ProjectOutputExports);

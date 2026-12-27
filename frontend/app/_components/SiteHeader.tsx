@@ -132,6 +132,7 @@ export default function SiteHeader() {
               <Link
                 key={href}
                 href={href}
+                prefetch={href === "/help" ? false : null}
                 onClick={() => setMenuOpen(false)}
                 aria-current={pathname === href ? "page" : active ? "location" : undefined}
                 className={`relative flex h-11 items-center rounded-lg px-4 transition-colors hover:text-brand md:h-full md:px-0 md:focus-visible:-outline-offset-4 ${

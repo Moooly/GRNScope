@@ -59,11 +59,11 @@ type LinkKey = "regulator" | "target" | "evidence" | "confidence" | "methods" | 
 type GeneKey = "gene" | "targets" | "regulators" | "unknown" | "total";
 type Row = { edge: NetworkEdge; regulator: string; target: string; directed: boolean };
 type GeneRow = { id: string; tf: boolean; targets: number; regulators: number; unknown: number; total: number };
-const ROW_HEIGHT = 36;
+const MOBILE_ROWS = "(max-width: 720px)"; // Matches networkWorkspace.css
 const OVERSCAN = 8;
 
-function tableSpacer(count: number, columns: number) {
-  return count > 0 ? <tr aria-hidden="true"><td colSpan={columns} style={{ height: count * ROW_HEIGHT, padding: 0 }} /></tr> : null;
+function tableSpacer(count: number, columns: number, rowHeight: number) {
+  return count > 0 ? <tr aria-hidden="true"><td colSpan={columns} style={{ height: count * rowHeight, padding: 0 }} /></tr> : null;
 }
 
 const pct = (v: number | null | undefined) => typeof v === "number" && Number.isFinite(v) ? `${Math.round(v * 100)}%` : "—";
@@ -93,11 +93,24 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const filterText = deferredSearch.trim().toLowerCase();
-  const [scrollTop, setScrollTop] = useState(0);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [rowHeight, setRowHeight] = useState(36);
+  const [firstRow, setFirstRow] = useState(0);
+  useEffect(() => {
+    const mobile = window.matchMedia?.(MOBILE_ROWS);
+    if (!mobile) return;
+    const update = () => {
+      const height = mobile.matches ? 44 : 36;
+      setRowHeight(height);
+      setFirstRow(Math.floor((bodyRef.current?.scrollTop ?? 0) / height));
+    };
+    update();
+    mobile.addEventListener("change", update);
+    return () => mobile.removeEventListener("change", update);
+  }, []);
   const [viewportHeight, setViewportHeight] = useState(600);
   // An edge opened from a gene's list goes back to that gene.
   const [openedFrom, setOpenedFrom] = useState<{ edge: string; gene: string } | null>(null);
-  const bodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const body = bodyRef.current;
@@ -114,6 +127,7 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
   const allRows = useMemo(() => edges.map(orient), [edges]);
   const byEvidence = useMemo(() => [...allRows].sort((a, b) => b.edge.score - a.edge.score), [allRows]);
   const rows = useMemo(() => {
+    if (linkSort.key === "evidence" && linkSort.desc) return byEvidence;
     const value = (r: Row): number | string => linkSort.key === "regulator" ? r.regulator : linkSort.key === "target" ? r.target
       : linkSort.key === "evidence" ? r.edge.score : linkSort.key === "confidence" ? (r.edge.bootstrapVerified ? r.edge.confidence : -1)
       : linkSort.key === "literature" ? (literatureByKey?.has(r.edge.key) ? literatureRank(literatureByKey.get(r.edge.key)!) : -1) : r.edge.count;
@@ -122,7 +136,7 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
       const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
       return (linkSort.desc ? -c : c) || b.edge.score - a.edge.score;
     });
-  }, [allRows, linkSort, literatureByKey]);
+  }, [allRows, byEvidence, linkSort, literatureByKey]);
 
   const genes: GeneRow[] = useMemo(() => {
     const list = nodes.map(n => ({ id: n.id, tf: n.isTF, targets: degrees.out.get(n.id) ?? 0, regulators: degrees.in.get(n.id) ?? 0, unknown: degrees.unknown.get(n.id) ?? 0, total: degrees.all.get(n.id) ?? 0 }));
@@ -138,11 +152,6 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
   const matchingGenes = useMemo(() => filterText ? genes.filter(gene =>
     gene.id.toLowerCase().includes(filterText)) : genes, [genes, filterText]);
 
-  // Keep the selected link in view when it is chosen in the network.
-  useEffect(() => {
-    if (!selectedEdgeKey || !bodyRef.current) return;
-    bodyRef.current.querySelector(`[data-key="${CSS.escape(selectedEdgeKey)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [selectedEdgeKey]);
   // A new card starts at its top, and a row that vanished with the old view
   // must not keep its link focused on the canvas.
   useEffect(() => {
@@ -359,8 +368,8 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
 
   // ---- Tables ----------------------------------------------------------
   const total = view === "genes" ? matchingGenes.length : matchingRows.length;
-  const visibleCount = Math.ceil(viewportHeight / ROW_HEIGHT) + 2 * OVERSCAN;
-  const start = Math.max(0, Math.min(total - visibleCount, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN));
+  const visibleCount = Math.ceil(viewportHeight / rowHeight) + 2 * OVERSCAN;
+  const start = Math.max(0, Math.min(total - visibleCount, firstRow - OVERSCAN));
   const end = Math.min(total, start + visibleCount);
   const linkColumns = literatureByKey ? 7 : 6;
   const linksTable = () => <>
@@ -374,11 +383,11 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
         <th className="n" onClick={() => sortLink("confidence")} title="Bootstrap confidence">Conf{arrow(linkSort.key === "confidence", linkSort.desc)}</th>
         <th className="n" onClick={() => sortLink("methods")}>Methods{arrow(linkSort.key === "methods", linkSort.desc)}</th>
       </tr></thead>
-      <tbody>{tableSpacer(start, linkColumns)}{matchingRows.slice(start, end).map((r, i) => <tr aria-rowindex={start + i + 2} key={r.edge.key} {...rowEvents(r)} className={r.edge.key === selectedEdgeKey ? "is-sel" : undefined}>
+      <tbody>{tableSpacer(start, linkColumns, rowHeight)}{matchingRows.slice(start, end).map((r, i) => <tr aria-rowindex={start + i + 2} key={r.edge.key} {...rowEvents(r)} className={r.edge.key === selectedEdgeKey ? "is-sel" : undefined}>
         <td>{gene(r.regulator)}</td><td className="tp-gl">{glyph(r)}</td><td>{gene(r.target)}</td>
         {literatureByKey && <td>{reported(r.edge.key)}</td>}
         <td className="n">{literatureByKey ? <span className="tp-num">{r.edge.score.toFixed(3)}</span> : evidence(r.edge.score)}</td><td className="n">{confidence(r.edge)}</td><td className="n">{methodSupport(r.edge.count)}</td>
-      </tr>)}{tableSpacer(total - end, linkColumns)}</tbody>
+      </tr>)}{tableSpacer(total - end, linkColumns, rowHeight)}</tbody>
     </table>
   </>;
   const geneColumns = 2 + (anyDirected ? 2 + Number(anyUnknown) : 0);
@@ -390,13 +399,13 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
       {anyDirected && anyUnknown && <th className="n" onClick={() => sortGene("unknown")} title="Edges with no resolved direction">Unknown{arrow(geneSort.key === "unknown", geneSort.desc)}</th>}
       <th className="n" onClick={() => sortGene("total")}>Edges{arrow(geneSort.key === "total", geneSort.desc)}</th>
     </tr></thead>
-    <tbody>{tableSpacer(start, geneColumns)}{matchingGenes.slice(start, end).map((g, i) => <tr aria-rowindex={start + i + 2} key={g.id} className={g.id === selectedGene ? "is-sel" : undefined} onClick={() => onSelectGene(g.id === selectedGene ? null : g.id)}>
+    <tbody>{tableSpacer(start, geneColumns, rowHeight)}{matchingGenes.slice(start, end).map((g, i) => <tr aria-rowindex={start + i + 2} key={g.id} className={g.id === selectedGene ? "is-sel" : undefined} onClick={() => onSelectGene(g.id === selectedGene ? null : g.id)}>
       <td><span className="tp-gene">{geneGlyph(g.id, 12)}<em>{g.id}</em></span></td>
       {anyDirected && <td className="n tp-num">{g.targets}</td>}
       {anyDirected && <td className="n tp-num">{g.regulators}</td>}
       {anyDirected && anyUnknown && <td className="n tp-num">{g.unknown}</td>}
       <td className="n tp-num">{g.total}</td>
-    </tr>)}{tableSpacer(total - end, geneColumns)}</tbody>
+    </tr>)}{tableSpacer(total - end, geneColumns, rowHeight)}</tbody>
   </table>;
 
   const card = selectedEdge ? linkCard(selectedEdge) : selectedGene && tfOf.has(selectedGene) ? geneCard(selectedGene) : null;
@@ -404,7 +413,7 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
   const backGene = selectedEdge && openedFrom?.edge === selectedEdge.key && tfOf.has(openedFrom.gene) ? openedFrom.gene : null;
   const goBack = () => { if (backGene) onSelectGene(backGene); else if (selectedEdge) onSelectEdge(null); else onSelectGene(null); };
   const tab = (key: View, label: string, count?: number) => <button type="button" role="tab" aria-selected={view === key}
-    onClick={() => { setView(key); if (selectedEdgeKey) onSelectEdge(null); else if (selectedGene) onSelectGene(null); if (key === "overview") onOverview?.(); }}>
+    onClick={() => { setFirstRow(0); setView(key); if (selectedEdgeKey) onSelectEdge(null); else if (selectedGene) onSelectGene(null); if (key === "overview") onOverview?.(); }}>
     {label}{count !== undefined && <span className="tp-count">{count.toLocaleString()}</span>}
   </button>;
 
@@ -422,9 +431,11 @@ function NetworkTablePanel({ projectId, scope, edges, nodes, methodCount, select
     {contextHeader}
     {!card && view !== "overview" && <input type="search" aria-label="Filter by gene name" placeholder="Filter by gene name" value={search}
       className="mx-3 mb-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm"
-      onChange={event => setSearch(event.target.value)} />}
+      onChange={event => { setFirstRow(0); setSearch(event.target.value); }} />}
     {!card && literatureBar?.(view === "links")}
-    <div className="tp-body" ref={bodyRef} onScroll={event => { setScrollTop(event.currentTarget.scrollTop); }} onMouseLeave={() => onHoverEdge(null)}>
+    <div className="tp-body" ref={bodyRef} onScroll={event => {
+      if (!card && view !== "overview") setFirstRow(Math.floor(event.currentTarget.scrollTop / rowHeight));
+    }} onMouseLeave={() => onHoverEdge(null)}>
       {card ?? (view === "overview" ? overviewContent ?? overview() : view === "links" ? linksTable() : genesTable())}
     </div>
     {!card && view !== "overview" && <div className="tp-foot">

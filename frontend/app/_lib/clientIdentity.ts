@@ -11,12 +11,11 @@ function readClientCookie() {
   if (typeof document === "undefined") return null;
 
   const prefix = `${CLIENT_COOKIE_NAME}=`;
-  const value = document.cookie
-    .split(";")
-    .map((item) => item.trim())
-    .find((item) => item.startsWith(prefix));
-
   try {
+    const value = document.cookie
+      .split(";")
+      .map((item) => item.trim())
+      .find((item) => item.startsWith(prefix));
     return value ? decodeURIComponent(value.slice(prefix.length)) : null;
   } catch {
     return null;
@@ -47,8 +46,13 @@ export function getClientId() {
   }
 
   const next = volatileClientId ?? createClientId();
-  writeClientCookie(next);
-  volatileClientId = readClientCookie() === next ? null : next;
+  try {
+    writeClientCookie(next);
+    volatileClientId = readClientCookie() === next ? null : next;
+  } catch {
+    // Restricted browsing contexts may throw on both reads and writes.
+    volatileClientId = next;
+  }
   return next;
 }
 

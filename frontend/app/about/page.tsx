@@ -35,7 +35,7 @@ export default function AboutPage() {
     </> },
     { id: "scope", title: "Research use", content: <>
       <p>Compare predictions for the same target across methods, examine stability across repeated samples and check how well ranked edges recover a reference network. Use the results to prioritize hypotheses for independent validation.</p>
-      <p>The web server is free to use without registration. Explore the <Link className={link} href="/projects/demo">demo project</Link>, review the <Link className={link} href="/help#sample">sample data sources</Link> or follow the <Link className={link} href="/help">user guide</Link>.</p>
+      <p>The web server is free to use without registration. Explore the <Link className={link} href="/projects/demo">demo project</Link>, review the <Link className={link} prefetch={false} href="/help#sample">sample data sources</Link> or follow the <Link className={link} prefetch={false} href="/help">user guide</Link>.</p>
     </> },
     { id: "methods", title: "Method references", content: <>
       <p>Choose a method name for its assumptions and parameters, or a title for the original publication. GRNScope also uses the <a className={link} href="https://doi.org/10.1038/s41592-019-0690-6">BEELINE</a> framework and supports pseudotime estimation with <a className={link} href="https://doi.org/10.1186/s12864-018-4772-0">Slingshot</a>.</p>

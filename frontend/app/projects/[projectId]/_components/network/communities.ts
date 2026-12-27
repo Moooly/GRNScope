@@ -50,7 +50,10 @@ export function communityAreas(discs: Disc[], links: [string, string][], groups:
   const byGroup = new Map<number, Disc[]>();
   for (const disc of discs) {
     const group = groups.get(disc.id);
-    if (group !== undefined) byGroup.set(group, [...(byGroup.get(group) ?? []), disc]);
+    if (group === undefined) continue;
+    const members = byGroup.get(group);
+    if (members) members.push(disc);
+    else byGroup.set(group, [disc]);
   }
   const at = new Map(discs.map(d => [d.id, d]));
   return [...byGroup].sort(([a], [b]) => a - b).map(([group, members]) => {

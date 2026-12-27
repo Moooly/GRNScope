@@ -42,7 +42,7 @@ const CircosNetworkGraph = dynamic(() => import("./CircosNetworkGraph"), {
 const CircosOverview = dynamic(() => import("./CircosOverview"), { ssr: false });
 const NetworkHelpModal = dynamic(() => import("./NetworkHelpModal"), { ssr: false });
 
-const MAX_NETWORK_ZOOM = 3;
+
 
 type Layout = "force" | "hierarchical" | "concentric" | "circular" | "circos";
 type Props = {
@@ -155,7 +155,7 @@ function NetworkVisualizationSection(props: Props) {
         const updateBounds = () => {
           const z = graph.zoom();
           const canZoomOut = z > graph.minZoom() + 0.001;
-          const canZoomIn = z < MAX_NETWORK_ZOOM - 0.001;
+          const canZoomIn = z < graph.maxZoom() - 0.001;
           setZoomBounds((prev) =>
             prev.canZoomOut === canZoomOut && prev.canZoomIn === canZoomIn
               ? prev
@@ -181,7 +181,7 @@ function NetworkVisualizationSection(props: Props) {
     // Use the graph's live floor, which is relaxed for tall layouts, rather than
     // the static constant -- otherwise the button stops short of what fit allows.
     const nextZoom = Math.min(
-      MAX_NETWORK_ZOOM,
+      graph.maxZoom(),
       Math.max(graph.minZoom(), graph.zoom() * factor),
     );
 
@@ -220,14 +220,16 @@ function NetworkVisualizationSection(props: Props) {
   const [hoveredEdgeKey, setHoveredEdgeKey] = useState<string | null>(null);
   const [highlightedEdgeKeys, setHighlightedEdgeKeys] = useState<string[] | null>(null);
   const splitRef = useRef<HTMLDivElement | null>(null);
+  const resizeBox = useRef<DOMRect | null>(null);
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
-    const box = splitRef.current?.getBoundingClientRect();
-    if (!box) return;
+    if (!event.isPrimary || event.button !== 0 || !splitRef.current) return;
+    resizeBox.current = splitRef.current.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
-    const move = (e: PointerEvent) => setTableWidth(Math.round(Math.max(340, Math.min(box.width * 0.6, box.right - e.clientX))));
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+  };
+  const resizeTable = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = resizeBox.current;
+    if (!box || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    setTableWidth(Math.round(Math.max(340, Math.min(box.width * 0.6, box.right - event.clientX))));
   };
   const opening = useMemo(
     () =>
@@ -1010,6 +1012,8 @@ function NetworkVisualizationSection(props: Props) {
             <>
               <div className="grn-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize table" tabIndex={0}
                 onPointerDown={startResize}
+                onPointerMove={resizeTable}
+                onLostPointerCapture={() => { resizeBox.current = null; }}
                 onKeyDown={(event) => {
                   if (event.key === "ArrowLeft") setTableWidth((w) => Math.min(900, w + 24));
                   if (event.key === "ArrowRight") setTableWidth((w) => Math.max(340, w - 24));

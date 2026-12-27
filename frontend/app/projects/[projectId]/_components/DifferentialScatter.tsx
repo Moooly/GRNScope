@@ -26,14 +26,10 @@ function ticksFor(low: number, high: number) {
   return ticks;
 }
 
-/**
- * One dot per gene. `reference` draws what "no difference" looks like: the
- * diagonal when both axes are groups, or both zero lines when they are changes.
- */
-export default function DifferentialScatter({ points, reference, xLabel, yLabel, corners, label, selected, onSelect, svgRef }: {
+/** One dot per gene, with a diagonal where both groups are the same. */
+export default function DifferentialScatter({ points, xLabel, yLabel, corners, label, selected, onSelect, svgRef }: {
   /** Most important first: labels are placed in this order. */
   points: ScatterPoint[];
-  reference: "diagonal" | "zero";
   xLabel: string;
   yLabel: string;
   corners?: { top: string; bottom: string };
@@ -51,9 +47,8 @@ export default function DifferentialScatter({ points, reference, xLabel, yLabel,
     const room = (high - low || 1) * 0.07;
     return [low < 0 ? low - room : 0, high + room];
   };
-  const both = points.flatMap(p => [p.x, p.y]);
-  const [x0, x1] = range(reference === "diagonal" ? both : points.map(p => p.x));
-  const [y0, y1] = range(reference === "diagonal" ? both : points.map(p => p.y));
+  const [low, high] = range(points.flatMap(p => [p.x, p.y]));
+  const [x0, x1, y0, y1] = [low, high, low, high];
   // Dots at zero would otherwise sit on the axis itself.
   const inset = 9;
   const x = (value: number) => left + inset + ((value - x0) / (x1 - x0)) * (right - left - inset);
@@ -105,9 +100,7 @@ export default function DifferentialScatter({ points, reference, xLabel, yLabel,
           </g>
         ))}
         <path d={`M${left} ${top}V${bottom}H${right}`} stroke={FIG_RULE} fill="none" />
-        {reference === "diagonal"
-          ? <path d={`M${x(x0)} ${y(y0)}L${x(x1)} ${y(y1)}`} stroke={FIG_MUTED} strokeDasharray="5 4" />
-          : <path d={`M${x(0)} ${top}V${bottom}M${left} ${y(0)}H${right}`} stroke={FIG_MUTED} />}
+        <path d={`M${x(x0)} ${y(y0)}L${x(x1)} ${y(y1)}`} stroke={FIG_MUTED} strokeDasharray="5 4" />
         {corners ? (
           <g fill={FIG_MUTED} stroke="white" strokeWidth={3} paintOrder="stroke">
             <text x={cornerAt.top[0]} y={cornerAt.top[1]} textAnchor="end">{corners.top}</text>

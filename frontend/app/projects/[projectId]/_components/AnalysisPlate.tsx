@@ -16,7 +16,17 @@ export function useCalculation(job: Job) {
   type Result = ReturnType<typeof architecture>;
   const [state, set] = useState<{ job: Job; error?: string; value?: Result }>();
   useEffect(() => {
-    const worker = new Worker(new URL("./insights.worker.ts", import.meta.url), { type: "module" });
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL("./insights.worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      // A blocked optional worker should not take down the whole network.
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (!cancelled) set({ job, error: "Network structure is unavailable in this browser." });
+      });
+      return () => { cancelled = true; };
+    }
     worker.onmessage = ({ data }) => {
       set({ ...data, job });
       worker.terminate();

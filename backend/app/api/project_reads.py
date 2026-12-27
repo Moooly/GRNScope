@@ -77,11 +77,12 @@ def list_projects(request: Request, response: Response):
                 jobs_manifest = migrate_legacy_matrix_validation_failure(
                     project_dir,
                     read_jobs_manifest(project_dir),
+                    project_manifest,
                 )
                 latest_job = latest_job_for_client(jobs_manifest)
                 metadata_manifest = {}
                 metadata_path = project_dir / "metadata.json"
-                if metadata_path.exists():
+                if not (project_manifest.get("gene_count") and project_manifest.get("cell_count")) and metadata_path.exists():
                     try:
                         metadata_manifest = json.loads(
                             metadata_path.read_text(encoding="utf-8")
@@ -108,8 +109,8 @@ def list_projects(request: Request, response: Response):
                         ),
                         "createdAtTimestamp": created_at,
                         "datasetCount": 1,
-                        "geneCount": metadata_manifest.get("gene_count"),
-                        "cellCount": metadata_manifest.get("cell_count"),
+                        "geneCount": metadata_manifest.get("gene_count") or project_manifest.get("gene_count"),
+                        "cellCount": metadata_manifest.get("cell_count") or project_manifest.get("cell_count"),
                         "jobCount": len(jobs_manifest) if jobs_manifest else 0,
                         "latestJob": latest_job,
                         "created_at_sort": created_at,
@@ -211,6 +212,7 @@ def get_project(project_id: str, request: Request, response: Response):
         jobs_manifest = migrate_legacy_matrix_validation_failure(
             project_dir,
             read_jobs_manifest(project_dir),
+            project_manifest,
         )
 
         latest_job = latest_job_for_client(jobs_manifest)

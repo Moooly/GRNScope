@@ -103,12 +103,17 @@ function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContex
       if (!rect) return;
       const width = Math.min(400, window.innerWidth - 32);
       const desiredHeight = outputsExpanded ? 550 : 330;
-      const top = Math.min(rect.bottom + 8, Math.max(16, window.innerHeight - desiredHeight - 16));
+      const top = Math.max(16, Math.min(rect.bottom + 8, window.innerHeight - desiredHeight - 16));
       setPlacement({ top, right: Math.max(16, Math.min(window.innerWidth - rect.right, window.innerWidth - width - 16)), width, maxHeight: window.innerHeight - top - 16 });
     };
+    let frame = 0;
+    const schedulePlacement = (event: Event) => {
+      if (frame || (event.target instanceof Node && panelRef.current?.contains(event.target))) return;
+      frame = requestAnimationFrame(() => { frame = 0; place(); });
+    };
     place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", schedulePlacement);
+    window.addEventListener("scroll", schedulePlacement, true);
     const outside = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node) && !downloading) setOpen(false);
     };
@@ -116,7 +121,13 @@ function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContex
       if (event.key === "Escape" && !downloading) { setOpen(false); triggerRef.current?.focus(); }
     };
     document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("resize", schedulePlacement);
+      window.removeEventListener("scroll", schedulePlacement, true);
+    };
   }, [open, downloading, outputsExpanded]);
 
   const outputs = useMemo<PackageOutput[]>(() => {
@@ -212,6 +223,9 @@ function FileDownloadMenuModal({ projectId, apiBase, outputData, onRequestContex
               onSelect={selectOutputs} onFormatChange={setFormat} />
           </div>}
         </>}
+        {!loading && !outputReady && !outputData.contextFailed && inventory && (
+          <p role="status" className="mt-2 text-sm text-slate-500">Preparing analysis outputs…</p>
+        )}
         {session?.loading && outputData.contextFailed && <p role="alert" className="mt-2 text-sm">
           Could not load visualization data. <button type="button" className="underline" onClick={onRequestContext}>Try again</button>
         </p>}

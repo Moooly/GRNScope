@@ -576,7 +576,7 @@ function ProjectsPageContent() {
                   <path d="M3 13 13 3M4 3h9v9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </Link>
-              <Link href="/help#inputs" className="inline-flex min-h-11 items-center hover:underline">File requirements</Link>
+              <Link prefetch={false} href="/help#inputs" className="inline-flex min-h-11 items-center hover:underline">File requirements</Link>
             </div>
           </div>
         ) : (

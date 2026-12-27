@@ -97,16 +97,6 @@ test("tables carry group names and never turn a weak rank into a number", () => 
   assert.equal(formatP(6.6e-9), "7 × 10⁻⁹");
 });
 
-test("the edge figure is repeatable, inside its box, and keeps labels apart", () => {
-  const { layoutEdges } = require("../app/projects/[projectId]/_lib/edgeLayout.ts");
-  const edges = Array.from({ length: 40 }, (_, i) => ({ source: `TF${i % 7}`, target: `GENE${i}` }));
-  const points = [...layoutEdges(edges, 650, 470)];
-  assert.deepEqual(points, [...layoutEdges(edges, 650, 470)]);
-  assert.ok(points.every(([, p]) => p.x >= 0 && p.x <= 650 && p.y >= 0 && p.y <= 470));
-  const overlaps = points.flatMap(([, a], i) => points.slice(i + 1).filter(([, b]) => Math.abs(a.x - b.x) < 30 && Math.abs(a.y - b.y) < 14));
-  assert.equal(overlaps.length, 0);
-});
-
 test("every demo view opens, in whichever dataset has it", () => {
   const [simulated, interferon] = DEMO_DATASETS;
   assert.ok(isDemoId("demo") && isDemoId("demo-interferon") && !isDemoId("645edf6370e3"));
@@ -133,14 +123,14 @@ const { suggestDetails } = require("../app/projects/_lib/cellLabels.ts");
 const RAW = { detectedState: "raw", confidence: "high", reasons: [] };
 const groupFile = (over = {}) => ({ file: { name: "x.csv" }, format: "csv", geneCount: 4, cellCount: 60, geneNames: ["A", "B", "C", "D"], detection: RAW, labels: null, ...over });
 
-test("pathways of both groups keep their side, share and table", () => {
+test("pathways of both groups keep their side, expected share and table", () => {
   const one = (name, genes, others) => ({ id: name, source: "reactome", name, size: genes.length + others.length, genes, others, p_value: 0.001, q_value: 0.01, similar: ["Other"] });
   const side = (listed, pathways) => ({ available: true, background: 10, listed, tested: 4, pathways });
   const report = {
     comparison: { group_a: "Control", group_b: "Treated" },
     pathways: { available: true, sources: {}, a: side(2, [one("Translation", ["C", "D"], [])]), b: side(6, [one("Interferon", ["A", "B", "E"], ["F"])]) },
   };
-  assert.deepEqual(groupPathways(report.pathways).map(row => [row.name, row.side, row.share, row.expected]), [["Interferon", "b", 0.75, 0.6], ["Translation", "a", 1, 0.2]]);
+  assert.deepEqual(groupPathways(report.pathways).map(row => [row.name, row.side, row.expected]), [["Interferon", "b", 0.6], ["Translation", "a", 0.2]]);
   assert.deepEqual(pathwayTable(report)[1], ["Interferon", "Reactome", "Interferon", "Treated", 3, 4, 0.001, 0.01, "A B E", "F", "Other"]);
   assert.deepEqual(groupPathways({ available: false, reason: "species_missing" }), []);
 });

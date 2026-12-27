@@ -69,7 +69,7 @@ test('exports the group comparison when the project has one', async () => {
     });
     assert.ok(outputs.some(output => output.group === 'figures' && /regulators that change/i.test(output.label)));
     const figures = outputs.filter(output => output.group === 'figures');
-    assert.equal(figures.length, 6);
+    assert.equal(figures.length, 4);
     for (const figure of figures) assert.deepEqual([...figure.formats].sort(), ['png', 'svg'], figure.label);
     const edges = outputs.find(output => output.group === 'tables' && /edges that change/i.test(output.label));
     const [file] = await edges.build('svg', new AbortController().signal);
@@ -79,4 +79,22 @@ test('exports the group comparison when the project has one', async () => {
   } finally {
     await act(async () => root.unmount()); holder.remove();
   }
+});
+
+test('empty network filters exclude the missing chart from ZIP exports', async () => {
+  const root = createRoot(document.createElement('div'));
+  let outputs = [];
+  try {
+    await act(async () => {
+      root.render(React.createElement(ProjectOutputExports, {
+        insights: {
+          algorithmEdgeRows: { A: [] }, algorithmMetaMap: new Map(), algorithmResults: {},
+          activeAlgorithmIds: ['A'], selectedResultScopeId: 'global', tasks: [],
+          visualizationContext: null, isContextLoading: false,
+        },
+        networkEdges: [], onChange: next => { outputs = next; }, onReady() {},
+      }));
+    });
+    assert.ok(!outputs.some(output => /evidence and confidence/i.test(output.label)));
+  } finally { await act(async () => root.unmount()); }
 });

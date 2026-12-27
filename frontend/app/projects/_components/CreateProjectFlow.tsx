@@ -6,7 +6,8 @@ import CompareGroupsField, { useGroupComparison } from "./CompareGroupsField";
 import { COMPARISON_METHOD_IDS, type CellLabels } from "../_lib/cellLabels";
 import { suggestProjectName, type GroupFile } from "../_lib/groupFiles";
 import type { GeneSelectionStage } from "./CreateProjectModal";
-import type { AlgorithmParameter, ProjectAlgorithm } from "../page";
+import type { ProjectAlgorithm } from "../page";
+import { fetchActiveAlgorithms } from "../../algorithms/_lib/catalog";
 import type { Project } from "../_types/project";
 import { getApiBase } from "../../_lib/apiConfig";
 import { apiFetch } from "../../_lib/clientIdentity";
@@ -21,31 +22,6 @@ import {
   type ExpressionMatrixOption,
   type MatrixStateDetection,
 } from "../_lib/matrixStateDetection";
-
-type BackendAlgorithmEntry = {
-  id: string;
-  name: string;
-  description: string;
-  long_description: string;
-  category: string;
-  year: string;
-  journal: string;
-  publication_title: string;
-  publication_url: string;
-  source_url: string | null;
-  docker_image: string;
-  runner: string;
-  directed: boolean;
-  signed: boolean;
-  requires_pseudotime: boolean;
-  supports_expression_matrix: boolean;
-  active: boolean;
-  recommended: boolean;
-  strengths: string[];
-  limitations: string[];
-  recommended_use_cases: string[];
-  parameters: AlgorithmParameter[];
-};
 
 const MAX_PREPROCESSED_GENES = 8000;
 const RANKED_EDGES_HARD_MAX = 100;
@@ -85,36 +61,6 @@ async function readCreateProjectResponse(response: Response) {
   } catch {
     return null;
   }
-}
-
-function getDockerVersion(dockerImage: string) {
-  const parts = dockerImage.split(":");
-  return parts.length > 1 ? parts[parts.length - 1] : dockerImage;
-}
-
-function mapBackendAlgorithm(algorithm: BackendAlgorithmEntry): ProjectAlgorithm {
-  return {
-    id: algorithm.id,
-    name: algorithm.name,
-    tagline: algorithm.description,
-    category: algorithm.category,
-    requiresPseudotime: algorithm.requires_pseudotime,
-    directed: algorithm.directed,
-    signed: algorithm.signed,
-    publication: algorithm.publication_title,
-    year: algorithm.year,
-    journal: algorithm.journal,
-    dockerVersion: getDockerVersion(algorithm.docker_image),
-    paperUrl: algorithm.publication_url,
-    sourceUrl: algorithm.source_url,
-    strengths: algorithm.strengths,
-    limitations: algorithm.limitations,
-    recommendedUseCases: algorithm.recommended_use_cases,
-    detail: algorithm.long_description,
-    recommended: algorithm.recommended,
-    runner: algorithm.runner,
-    parameters: algorithm.parameters ?? [],
-  };
 }
 
 interface CreateProjectFlowProps {
@@ -538,22 +484,7 @@ export default function CreateProjectFlow({
       setIsLoadingAlgorithms(true);
       setAlgorithmLoadError(null);
 
-      const response = await fetch(`${API_BASE}/algorithms`, {
-        headers: { Accept: "application/json" },
-      });
-      if (!response.ok) {
-        throw new Error(
-          response.status >= 500
-            ? "The analysis service is temporarily unavailable."
-            : "The algorithm list could not be loaded. Please try again.",
-        );
-      }
-      const data = (await response.json()) as BackendAlgorithmEntry[];
-      setAlgorithms(
-        data
-          .filter((algorithm) => algorithm.active)
-          .map(mapBackendAlgorithm),
-      );
+      setAlgorithms(await fetchActiveAlgorithms());
     } catch (error) {
       setAlgorithmLoadError(
         error instanceof Error ? error.message : "The algorithm list could not be loaded. Please try again.",
@@ -562,10 +493,9 @@ export default function CreateProjectFlow({
     } finally {
       setIsLoadingAlgorithms(false);
     }
-  }, [API_BASE]);
+  }, []);
 
-  // Refresh the catalog whenever the creation flow is opened. This lets the
-  // modal recover if the backend was still starting during an earlier attempt.
+  // Failed requests are not cached. Reopening retries the catalog.
   useEffect(() => {
     if (open) void loadAlgorithms();
   }, [loadAlgorithms, open]);

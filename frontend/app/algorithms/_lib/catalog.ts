@@ -91,24 +91,47 @@ export function mapBackendAlgorithm(algorithm: BackendAlgorithmEntry): Algorithm
   };
 }
 
-export async function fetchActiveAlgorithms(signal?: AbortSignal): Promise<AlgorithmEntry[]> {
+// The directory, project wizard and analysis views read the same public
+// catalog. A consumer leaving the page must not cancel another reader.
+let catalog: { entries: AlgorithmEntry[]; expires: number } | undefined;
+let pending: Promise<AlgorithmEntry[]> | undefined;
+
+export function cachedAlgorithms() {
+  return catalog && catalog.expires > Date.now() ? catalog.entries : undefined;
+}
+
+async function loadCatalog() {
   const response = await fetch(`${API_BASE}/algorithms`, {
     headers: { Accept: "application/json" },
-    signal,
   });
-
   if (!response.ok) {
-    throw new Error(`Failed to load algorithms: ${response.status}`);
+    throw new Error(response.status >= 500
+      ? "The analysis service is temporarily unavailable."
+      : "The algorithm list could not be loaded. Please try again.");
   }
-
   const data = (await response.json()) as BackendAlgorithmEntry[];
-  return data.filter((algorithm) => algorithm.active).map(mapBackendAlgorithm);
+  const entries = data.filter(algorithm => algorithm.active).map(mapBackendAlgorithm);
+  if (entries.length) catalog = { entries, expires: Date.now() + 5 * 60_000 };
+  return entries;
+}
+
+export async function fetchActiveAlgorithms(signal?: AbortSignal): Promise<AlgorithmEntry[]> {
+  signal?.throwIfAborted();
+  const cached = cachedAlgorithms();
+  if (cached) return cached;
+  pending ??= loadCatalog().finally(() => { pending = undefined; });
+  const entries = await pending;
+  signal?.throwIfAborted();
+  return entries;
 }
 
 export async function fetchAlgorithmById(
   algorithmId: string,
   signal?: AbortSignal,
 ): Promise<AlgorithmEntry> {
+  signal?.throwIfAborted();
+  const cached = cachedAlgorithms()?.find(item => item.id === algorithmId);
+  if (cached) return cached;
   const response = await fetch(`${API_BASE}/algorithms/${encodeURIComponent(algorithmId)}`, {
     headers: { Accept: "application/json" },
     signal,

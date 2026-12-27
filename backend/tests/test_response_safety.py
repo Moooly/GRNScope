@@ -110,3 +110,51 @@ def test_trajectory_layout_survives_a_restart(tmp_path, monkeypatch):
 
     assert load() == load() == {"points": [0.1]}
     assert len(calls) == 1
+
+
+def test_compact_batch_matches_regular_response_and_keeps_caches_separate(root):
+    write(root / "mine/results/PIDC/result.json", {
+        "algorithm_id": "PIDC", "top_edges": [
+            {"source": "A", "target": "B", "score": 0.9, "rank": 1, "evidence_ci_lower": None},
+            {"source": "C", "target": "B", "score": 0.6, "rank": 2, "evidence_ci_lower": 0.3},
+        ],
+    })
+    regular = batch("PIDC")
+    compact = results.get_algorithm_results_batch("mine", request(), Response(), algorithms="PIDC", compact=True)
+    assert compact.headers["etag"] != regular.headers["etag"]
+    assert compact.headers["cache-control"] == "private, no-cache"
+    item = json.loads(compact.body)["results"]["PIDC"]
+    fields = item.pop("edge_fields")
+    item["top_edges"] = [dict(zip(fields, row, strict=True)) for row in item["top_edges"]]
+    assert item == json.loads(regular.body)["results"]["PIDC"]
+    assert batch("PIDC").body == regular.body
+    assert batch("PIDC", (b"accept-encoding", b"gzip;q=0")).body == regular.body
+
+
+def test_compact_scopes_retain_optional_fields_and_row_order():
+    rows = [{"source": "A", "target": "B"}, {"source": "C", "target": "B"}]
+    mixed = [rows[0], {**rows[1], "confidence": None}]
+    original = {"top_edges": [], "scopes": {
+        "group_a": {"top_edges": rows}, "group_b": {"top_edges": mixed},
+    }}
+    packed = results._pack_result(original)["scopes"]
+    assert packed["group_a"]["top_edges"] == [["A", "B"], ["C", "B"]]
+    assert packed["group_b"]["top_edges"] == mixed
+    assert original["scopes"]["group_a"]["top_edges"] == rows
+
+
+def test_result_revision_changes_when_file_is_replaced_in_same_job(root):
+    def revision():
+        return results.get_project_results("mine", request(), Response())["results"][0]["result_revision"]
+
+    first = revision()
+    assert first and first == revision()
+    write(root / "mine/results/PIDC/result.json", {"algorithm_id": "PIDC", "top_edges": []})
+    assert revision() != first
+
+
+def test_project_list_can_use_manifest_dimensions_without_metadata(root):
+    write(root / "mine/project.json", {"owner_id": OWNER, "gene_count": 150, "cell_count": 210})
+    items = project_reads.list_projects(request(), Response())["projects"]
+    item = next(row for row in items if row["id"] == "mine")
+    assert (item["geneCount"], item["cellCount"]) == (150, 210)

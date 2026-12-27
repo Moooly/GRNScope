@@ -34,10 +34,8 @@ function projectIdFromPageUrl(pageUrl?: string | null) {
     const projectId = decodeURIComponent(match[1]);
     return projectId === "sample" ? "demo" : projectId;
   } catch {
-    const match = candidate.match(/\/projects\/([^/?#]+)/);
-    if (!match?.[1]) return "";
-    const projectId = decodeURIComponent(match[1]);
-    return projectId === "sample" ? "demo" : projectId;
+    // A malformed escape in a copied address should not break the dialog.
+    return "";
   }
 }
 
@@ -96,6 +94,7 @@ export default function ContactSupportModal({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (status === "sending" || isClosing) return;
     const trimmedQuestion = question.trim();
     if (!trimmedQuestion) {
       setStatus("error");

@@ -10,12 +10,8 @@ import DatasetMenu, { type DataChoice, type DatasetMenuItem } from "./_component
 import DemoAbout from "./_components/DemoAbout";
 import ProjectShareLink, { SharedProjectBadge } from "./_components/ProjectShareLink";
 import ResultsControlsSection from "./_components/ResultsControlsSection";
-import NetworkVisualizationSection from "./_components/NetworkVisualizationSection";
 import FileDownloadMenuModal from "./_components/FileDownloadMenuModal";
-import AlgorithmCardsSection from "./_components/AlgorithmCardsSection";
-import DatasetPreprocessingSection, {
-  type MethodGeneAdjustment,
-} from "./_components/DatasetPreprocessingSection";
+import type { MethodGeneAdjustment } from "./_components/DatasetPreprocessingSection";
 import DatasetValidationIssuesSection from "./_components/DatasetValidationIssuesSection";
 import AnalysisNavigation, { availablePanels, type PanelName } from "./_components/AnalysisNavigation";
 import ResultsHubSection from "./_components/ResultsHubSection";
@@ -73,6 +69,10 @@ import {
 import { clamp } from "./_lib/utils";
 
 const loadingView = () => <p role="status" className="p-5 text-sm text-slate-600">Loading view…</p>;
+const loadNetwork = () => import("./_components/NetworkVisualizationSection");
+const NetworkVisualizationSection = dynamic(loadNetwork, { loading: loadingView });
+const AlgorithmCardsSection = dynamic(() => import("./_components/AlgorithmCardsSection"), { loading: loadingView });
+const DatasetPreprocessingSection = dynamic(() => import("./_components/DatasetPreprocessingSection"), { loading: loadingView });
 const loadResultsInsights = () => import("./_components/ResultsInsightsSection");
 const loadPerturbation = () => import("./_components/PerturbationAnalysisSection");
 const loadGroups = () => import("./_components/GroupComparisonSection");
@@ -267,6 +267,10 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
   useEffect(() => {
     setRequestedView(urlView);
   }, [urlView]);
+  // Fetch the graph code alongside data only when opening the graph.
+  useEffect(() => {
+    if (requestedView === "network") void loadNetwork().catch(() => {});
+  }, [requestedView]);
   const router = useRouter();
   // Which of the two datasets is open, in a project that has two.
   const group = !project?.group_comparison ? null : searchParams.get("group") === "b" ? "b" : "a";
@@ -523,10 +527,10 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
     [allJobTasks]
   );
 
-  const completedAlgorithmIds = useMemo(
-    () => completedTasks.map((task) => task.algorithm_id),
-    [completedTasks]
-  );
+  // A progress tick on a running method should not rebuild every completed
+  // network or reset the current method selection.
+  const completedKey = JSON.stringify(completedTasks.map(task => task.algorithm_id));
+  const completedAlgorithmIds = useMemo<string[]>(() => JSON.parse(completedKey), [completedKey]);
 
   const loadedCompletedAlgorithmCount = useMemo(() => {
     return completedAlgorithmIds.filter((algorithmId) => Boolean(algorithmResults[algorithmId]))
@@ -968,7 +972,8 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
 
           const rank = ((index + 1) + tieEnd) / 2;
 
-          for (const entry of sortedEntries.slice(index, tieEnd)) {
+          for (let i = index; i < tieEnd; i++) {
+            const entry = sortedEntries[i];
             // Per-target percentile rank from the confidence-score pipeline:
             // pctl_ij = 1 - (rank_ij - 1) / (|T| - 1)
             // A value near 1 means this regulator is highly ranked for this target.
@@ -1766,7 +1771,7 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
     });
   }, [activeEdges, isolatedGene, deferredTableSearch]);
 
-  const networkNodes = useMemo(() => {
+  const rankedNodes = useMemo(() => {
     const nodes = new Map<string, NodeInfo>();
     const targetSets = new Map<string, Set<string>>();
     const regulatorSets = new Map<string, Set<string>>();
@@ -1840,6 +1845,11 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
       }
     });
 
+    return Array.from(nodes.values()).sort((a, b) => b.degree - a.degree);
+  }, [activeEdges, geneCoordinateMap, visualTFGeneIds]);
+
+  const networkNodes = useMemo(() => {
+    if (filteredNetworkEdges === activeEdges) return rankedNodes;
     const visibleNodeIds = new Set<string>();
 
     filteredNetworkEdges.forEach((edge) => {
@@ -1847,10 +1857,8 @@ function ProjectDetailContent({ projectId, isDemoRoute }: {
       visibleNodeIds.add(edge.target);
     });
 
-    return Array.from(nodes.values())
-      .filter((node) => visibleNodeIds.has(node.id))
-      .sort((a, b) => b.degree - a.degree);
-  }, [activeEdges, filteredNetworkEdges, geneCoordinateMap, visualTFGeneIds]);
+    return rankedNodes.filter(node => visibleNodeIds.has(node.id));
+  }, [activeEdges, filteredNetworkEdges, rankedNodes]);
 
   const selectedNode = useMemo(
     () => networkNodes.find((node) => node.id === selectedGene) ?? null,
@@ -2378,10 +2386,13 @@ useEffect(() => {
   ]);
 
   const groupMethodName = useCallback((id: string) => algorithmMetaMap.get(id)?.name ?? id, [algorithmMetaMap]);
+  // Computing a differential report can take longer than loading the graph.
+  // Start it only when a reader opens Differential or requests an export.
+  const [exportRequested, setExportRequested] = useState(false);
   const groupComparison = useGroupComparison(
-    projectId ?? undefined,
-    hasGroups,
-    `${completedAlgorithmIds.join()}|${project?.group_comparison?.status ?? ""}`,
+    projectId,
+    hasGroups && (resultsHubView === "groups" || exportRequested),
+    JSON.stringify([latestJob?.job_id, completedTasks.map(task => [task.algorithm_id, task.completed_at_timestamp ?? task.completed_at]), project?.group_comparison?.status]),
   );
   const groupsRunning = allJobTasks.some(task => /^(running|queued)$/i.test(task.status));
   const showGeneInNetwork = useCallback((gene: string, side?: "a" | "b") => {
@@ -2450,13 +2461,14 @@ useEffect(() => {
     },
     groupReport: groupComparison.report,
     groupName: groupNames ? selectedScopeLabel : null,
-    loading: isLoadingCompletedResults || isVisualizationContextLoading || groupComparison.loading,
-    contextFailed,
+    loading: isLoadingCompletedResults || isVisualizationContextLoading || (hasGroups && !groupComparison.report && !groupComparison.failed),
+    contextFailed: contextFailed || groupComparison.failed,
   }), [
     groupNames,
     selectedScopeLabel,
     groupComparison.report,
-    groupComparison.loading,
+    groupComparison.failed,
+    hasGroups,
     projectId,
     standardizedAlgorithmEdgeRows,
     algorithmMetaMap,
@@ -2812,7 +2824,11 @@ useEffect(() => {
                   key={projectId}
                   projectId={projectId}
                   apiBase={API_BASE}
-                  onRequestContext={requestContext}
+                  onRequestContext={() => {
+                    requestContext();
+                    setExportRequested(true);
+                    if (groupComparison.failed) groupComparison.retry();
+                  }}
                   outputData={downloadOutputData}
                 />
               </>
@@ -2831,10 +2847,11 @@ useEffect(() => {
                 setResultsHubView(view);
               }}
               onPrefetch={view => {
-                if (view === "perturbation") void loadPerturbation();
-                else if (view === "groups") void loadGroups();
-                else if (view !== "network") {
-                  void loadResultsInsights();
+                if (view === "network") void loadNetwork().catch(() => {});
+                else if (view === "perturbation") void loadPerturbation().catch(() => {});
+                else if (view === "groups") void loadGroups().catch(() => {});
+                else {
+                  void loadResultsInsights().catch(() => {});
                   if (view === "trajectory" || view === "benchmark") requestContext();
                 }
               }}
@@ -2871,7 +2888,6 @@ useEffect(() => {
                 running={groupsRunning}
                 methodName={groupMethodName}
                 onShowNetwork={showGeneInNetwork}
-                onOpenGroup={groupNames ? chooseData : undefined}
               />
             ) : null}
 

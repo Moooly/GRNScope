@@ -309,8 +309,9 @@ function NetworkCanvas(props: NetworkGraphProps) {
     cy.on("mouseout", "node, edge", () => scheduleHover.current(null));
     let frame = 0;
     cy.on("zoom pan", () => {
-      cancelAnimationFrame(frame);
+      if (frame) return;
       frame = requestAnimationFrame(() => {
+        frame = 0;
         if (cy.destroyed() || busy.current) return;
         applyPresentation(cy);
         // Keep the hover label beside what is hovered while the view moves.
@@ -320,6 +321,7 @@ function NetworkCanvas(props: NetworkGraphProps) {
     });
     cy.on("dragpan scrollzoom", () => cy.scratch("galaxyCameraTouched", true));
     cy.on("dragfree", "node", () => {
+      if (busy.current) return;
       const input = galaxyInput(cy);
       const positions: Record<string, Point> = {};
       cy.nodes().forEach(n => { positions[n.id()] = { ...n.position() }; });
@@ -349,6 +351,12 @@ function NetworkCanvas(props: NetworkGraphProps) {
     const cy = coreRef.current;
     if (!cy || cy.destroyed()) return;
     clearTimeout(timeoutRef.current);
+    // A running layout is synchronous inside the worker. Discard superseded
+    // work so a rapid filter change never waits behind obsolete layouts.
+    if (busy.current) {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+    }
     const id = ++revision.current;
     const next = elementsRef.current;
     const hasNodes = latest.current.nodes.length > 0;

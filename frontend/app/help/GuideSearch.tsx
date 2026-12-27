@@ -7,22 +7,36 @@ function normalize(value: string) {
   return value.toLowerCase().replaceAll("β", " beta ").replaceAll("ρ", " rho ").replaceAll("α", " alpha ").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-// Index subsections once and avoid duplicating them in chapter results.
+// Read each text node once. Cloning the full tutorial on the first keystroke
+// duplicates thousands of formula elements, most of which we never search.
 function indexGuide() {
-  return Array.from(document.querySelectorAll("article > section[id], #analysis-overview")).flatMap(section => {
-    const chapter = section.querySelector("h2, figcaption strong")!.textContent;
-    const overview = section.cloneNode(true) as HTMLElement;
-    // Exclude duplicate math text and TeX source from search.
-    overview.querySelectorAll(".katex-mathml").forEach(node => node.remove());
-    const topics = Array.from(overview.querySelectorAll("[data-topic][id]"));
-    overview.querySelectorAll("[data-topic]").forEach(item => item.remove());
-    return [overview, ...topics].map(item => ({
-      id: item.id,
-      chapter,
-      title: item === overview ? chapter : item.querySelector("h3, h4")?.textContent.trim() ?? chapter,
-      keywords: normalize(item.getAttribute("data-keywords") ?? ""),
-      body: normalize(chapter + " " + item.textContent + " " + (item.getAttribute("data-keywords") ?? "")),
-    }));
+  return Array.from(document.querySelectorAll("#tutorial article > section[id], #analysis-overview")).flatMap(section => {
+    const chapter = section.querySelector("h2, figcaption strong")?.textContent ?? "";
+    const parts = new Map<Element, string[]>([[section, []]]);
+    function collect(node: Node, text: string[]) {
+      if (node.nodeType === 3) {
+        text.push(node.nodeValue ?? "");
+        return;
+      }
+      if (node instanceof Element) {
+        if (node.classList.contains("katex-mathml")) return;
+        if (node.hasAttribute("data-topic")) {
+          if (!node.id) return;
+          text = [];
+          parts.set(node, text);
+        }
+      }
+      for (let child = node.firstChild; child; child = child.nextSibling) collect(child, text);
+    }
+    collect(section, parts.get(section)!);
+    return Array.from(parts, ([item, text]) => {
+      const title = item === section ? chapter : item.querySelector("h3, h4")?.textContent.trim() ?? chapter;
+      const keywords = normalize(item.getAttribute("data-keywords") ?? "");
+      return {
+        id: item.id, chapter, title, normalizedTitle: normalize(title), keywords,
+        body: normalize(chapter + " " + text.join(" ") + " " + keywords),
+      };
+    });
   });
 }
 
@@ -93,12 +107,13 @@ export default function GuideSearch({ items }: { items: Entry[] }) {
   const [matches, setMatches] = useState<ReturnType<typeof indexGuide>>([]);
   function search(value: string) {
     setQuery(value);
-    if (!index.current.length) index.current = indexGuide();
     const words = normalize(value).split(" ").filter(word => word && !/^(i|my|do|how|can|the|a|to|is|why|does|what|are|in|s|where|when|an|for|with|it|of|on|t|you|me|find|and)$/.test(word));
-    const score = (title: string) => words.filter(word => normalize(title).includes(word)).length;
-    const relevance = (item: ReturnType<typeof indexGuide>[number]) => 2 * score(item.title) + score(item.keywords);
-    setMatches(words.length ? index.current.filter(item => words.every(word => item.body.includes(word)))
-      .sort((a, b) => relevance(b) - relevance(a)) : []);
+    if (!words.length) { setMatches([]); return; }
+    if (!index.current.length) index.current = indexGuide();
+    const score = (title: string) => words.filter(word => title.includes(word)).length;
+    setMatches(index.current.filter(item => words.every(word => item.body.includes(word)))
+      .map(item => ({ item, rank: 2 * score(item.normalizedTitle) + score(item.keywords) }))
+      .sort((a, b) => b.rank - a.rank).map(match => match.item));
   }
 
   const searching = Boolean(query.trim());
@@ -122,14 +137,20 @@ export default function GuideSearch({ items }: { items: Entry[] }) {
   }, [expanded]);
 
   useEffect(() => {
-    const chapters = items.map(item => document.getElementById(item.id));
+    const chapters = items.map(item => document.getElementById(item.id)).filter(node => node !== null);
     let frame = 0;
     function update() {
       frame = 0;
       const max = document.documentElement.scrollHeight - window.innerHeight;
       const ratio = Math.min(1, Math.max(0, window.scrollY / Math.max(1, max)));
       if (progress.current) progress.current.style.transform = "scaleX(" + ratio + ")";
-      const current = chapters.filter(node => node && node.getBoundingClientRect().top <= 175).pop();
+      let low = 0, high = chapters.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (chapters[mid].getBoundingClientRect().top <= 175) low = mid + 1;
+        else high = mid;
+      }
+      const current = chapters[low - 1];
       setActive(ratio >= 0.9999 ? items[items.length - 1].id : current?.id ?? items[0].id);
     }
     function queueUpdate() {

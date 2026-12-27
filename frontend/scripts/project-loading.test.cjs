@@ -784,3 +784,124 @@ test('a running project shows its bookmark without opting into optional email', 
     assert.deepEqual(methods, ['GET']);
   } finally { await act(async () => root.unmount()); }
 });
+
+test('compact batches restore shared and grouped rows, nulls and ties without extra requests', async t => {
+  const fields = ['source', 'target', 'rank', 'score', 'confidence'];
+  const rows = [['A','B',1.5,0.8,null], ['C','B',1.5,0.8,0]];
+  const expected = rows.map(row => Object.fromEntries(fields.map((key,i) => [key,row[i]])));
+  const reads = [];
+  t.mock.method(global, 'fetch', async url => {
+    reads.push(url);
+    if (url.endsWith('/results')) return json({results:['A','B'].map(algorithm_id => ({algorithm_id, status:'Completed'}))});
+    return json({results:{
+      A: {edge_fields:fields, top_edges:rows, scopes:{global:{status:'Completed'}}},
+      B: {top_edges:[], scopes:{group_a:{edge_fields:fields,top_edges:rows}, group_b:{top_edges:expected}}},
+    }});
+  });
+  const result = await loadCompletedAlgorithmResults('compact');
+  assert.equal(reads.length, 2);
+  assert.match(reads[1], /compact=true/);
+  assert.deepEqual(result.A.top_edges, expected);
+  assert.equal(result.A.scopes.global.top_edges, result.A.top_edges);
+  assert.deepEqual(result.B.scopes.group_a.top_edges, expected);
+  assert.deepEqual(result.B.scopes.group_b.top_edges, expected);
+  assert.ok(!('edge_fields' in result.B.scopes.group_a));
+});
+
+test('changed result revision invalidates a completed method even with identical job timestamps', async t => {
+  let revision = 'r1';
+  t.mock.method(global, 'fetch', async url => {
+    if (url.endsWith('/results')) return json({job_id:'j',results:[{algorithm_id:'A',status:'Completed',result_revision:revision}]});
+    return json({result:{algorithm_id:'A',top_edges:[revision]}});
+  });
+  const original = await loadCompletedAlgorithmResults('rewrite');
+  revision = 'r2';
+  const updated = await loadCompletedAlgorithmResults('rewrite',original);
+  assert.deepEqual(updated.A.top_edges,['r2']);
+  assert.deepEqual(original.A.top_edges,['r1']);
+});
+
+test('differential reports load on demand, survive tab changes and never cross revisions', async t => {
+  const {useGroupComparison} = require('../app/projects/[projectId]/_hooks/useGroupComparison.ts');
+  let state, root, calls = 0;
+  t.mock.method(global, 'fetch', async () => ++calls === 2 ? new Response('', {status:503}) : json({calls}));
+  function Harness({enabled, version}) { state=useGroupComparison('group-demo', enabled, version); return null; }
+  const render = (enabled,version='v1') => React.createElement(Harness,{enabled,version});
+  await act(async () => { root=create(render(false)); });
+  try {
+    assert.equal(calls,0);
+    await act(async () => root.update(render(true)));
+    assert.equal(state.report.calls,1);
+    await act(async () => root.update(render(false)));
+    await act(async () => root.update(render(true)));
+    assert.equal(calls,1);
+    await act(async () => root.update(render(true,'v2')));
+    assert.equal(state.report,null);
+    assert.equal(state.failed,true);
+    await act(async () => state.retry());
+    assert.equal(state.report.calls,3);
+  } finally { await act(async () => root.unmount()); }
+});
+
+test('the algorithm catalog shares requests, isolates cancellations and recovers from failures', async t => {
+  const file = require.resolve('../app/algorithms/_lib/catalog.ts');
+  const previous = require.cache[file];
+  delete require.cache[file];
+  t.after(() => { if (previous) require.cache[file] = previous; else delete require.cache[file]; });
+  const {fetchActiveAlgorithms,fetchAlgorithmById} = require(file);
+  let calls=0;
+  t.mock.method(global,'fetch',async () => ++calls === 1 ? new Response('',{status:503}) :
+    json([{id:'GENIE3',name:'GENIE3',active:true,docker_image:'test:1'}]));
+  await assert.rejects(fetchActiveAlgorithms(), /temporarily unavailable/);
+  const controller = new AbortController();
+  const cancelled = fetchActiveAlgorithms(controller.signal);
+  const other = fetchActiveAlgorithms();
+  controller.abort();
+  await assert.rejects(cancelled, { name:'AbortError' });
+  const [algorithm] = await other;
+  assert.equal(algorithm.id,'GENIE3');
+  assert.equal(await fetchAlgorithmById('GENIE3'),algorithm);
+  assert.equal(calls,2);
+});
+
+test('a browser that throws on cookie access can still open projects', () => {
+  const original = getClientId();
+  const deny = () => { throw new DOMException('Blocked', 'SecurityError'); };
+  Object.defineProperty(document, 'cookie', { configurable: true, get: deny, set: deny });
+  try {
+    const temporary = getClientId();
+    assert.notEqual(temporary, original);
+    assert.equal(getClientId(), temporary);
+  } finally { delete document.cookie; }
+  assert.equal(getClientId(), original);
+});
+
+test('virtualized rows use phone heights and follow the viewport when it changes', async t => {
+  const Table = require('../app/projects/[projectId]/_components/network/TablePanel.tsx').default;
+  const original = window.matchMedia;
+  const viewport = new window.EventTarget();
+  viewport.matches = true;
+  window.matchMedia = () => viewport;
+  t.after(() => { window.matchMedia = original; });
+  const noop = () => {};
+  const edges = Array.from({ length: 1000 }, (_, i) => ({
+    key: String(i), source: 'H', target: 'G' + i, direction: 1, sign: 1,
+    score: 1 - i / 1000, count: 1, confidence: 1, supportingAlgorithms: ['A'],
+  }));
+  let root;
+  await act(async () => { root = create(React.createElement(Table, {
+    edges, nodes: [], methodCount: 1, selectedGene: null, selectedEdgeKey: null,
+    onSelectGene: noop, onSelectEdge: noop, onHoverEdge: noop, onHide: noop, overviewContent: 'Overview',
+  })); });
+  try {
+    await act(async () => root.container.querySelectorAll('[role=tab]')[1].click());
+    const body = root.container.querySelector('.tp-body');
+    await act(async () => { body.scrollTop = 4400; body.dispatchEvent(new window.Event('scroll')); });
+    const offset = () => parseInt(body.querySelector('[aria-hidden=true] td').style.height);
+    assert.equal(offset(), (100 - 8) * 44);
+    assert.ok(body.querySelector('[data-key="100"]'));
+    await act(async () => { viewport.matches = false; viewport.dispatchEvent(new window.Event('change')); });
+    assert.equal(offset(), (Math.floor(4400 / 36) - 8) * 36);
+    assert.ok(body.querySelector('[data-key="122"]'));
+  } finally { await act(async () => root.unmount()); }
+});

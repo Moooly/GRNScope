@@ -92,13 +92,13 @@ export type GroupReport = {
   pathways?: { available: true; sources: PathwaySources; a: PathwayResult; b: PathwayResult } | PathwayUnavailable | null;
 };
 
-export type GroupPathway = Pathway & { side: GroupSide; share: number; expected: number };
+export type GroupPathway = Pathway & { side: GroupSide; expected: number };
 
 /** Pathways of both groups. `expected` is the share of all analyzed genes. */
 export function groupPathways(pathways: GroupReport["pathways"]): GroupPathway[] {
   if (!pathways?.available) return [];
   return (["b", "a"] as const).flatMap(side => pathways[side].pathways.map(pathway => ({
-    ...pathway, side, share: pathway.genes.length / pathway.size, expected: pathways[side].listed / pathways[side].background,
+    ...pathway, side, expected: pathways[side].listed / pathways[side].background,
   })));
 }
 

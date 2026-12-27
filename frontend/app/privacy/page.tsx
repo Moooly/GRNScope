@@ -20,7 +20,7 @@ export default function PrivacyPage() {
     { id: "retention", title: "Retention & deletion", content: <>
       <p>New projects are scheduled for automatic removal 30 days after creation. Check the date under <strong>Private link</strong>. Cleanup runs hourly while the service is online and skips active computations. Projects created before this policy without a deletion date stay on the previous policy.</p>
       <p>To delete earlier, open <Link href="/projects" className={link}>Projects</Link> in the original session and choose <strong>Delete</strong> in the project menu. Deletion removes project files and invalidates the private link. The application offers no restore option. Hosting backups, if any, are managed separately.</p>
-      <p>Closing a browser or clearing cookies can end your access while the project remains on the server. <Link href="/help#downloads" className={link}>Export your files</Link> before the deadline.</p>
+      <p>Closing a browser or clearing cookies can end your access while the project remains on the server. <Link prefetch={false} href="/help#downloads" className={link}>Export your files</Link> before the deadline.</p>
     </> },
     { id: "browser", title: "Browser storage", content: <p>The session cookie <code className="break-all text-sm">grnscope_client_id</code> identifies the owner browser without a login. Session storage caches the project list. Local storage can remember visualization settings. On a shared device, clear site data and private links from browser history when finished.</p> },
     { id: "contact", title: "Email & support", content: <>
