@@ -51,7 +51,6 @@ export type NetworkGraphProps = {
   showEdgeLabels?: boolean;
   focusGene?: string | null;
   neighborhood?: boolean;
-  appearance?: import("./networkAppearance").NetworkAppearance;
   /** Relationships passing the filters before the readability budget, so the
    * caption can say "38 of 67" when the opening view trimmed the figure. */
   totalRelationships?: number;
@@ -63,6 +62,13 @@ export type NetworkGraphProps = {
   onWidthByChange?: (value: import("./network/encoding").EdgeWidthBy) => void;
   /** Show only activation, repression or sign-unknown links. */
   effect?: import("./network/encoding").EffectFilter;
+  /** When set, only these links are shown (the literature filter). */
+  visibleEdgeKeys?: ReadonlySet<string> | null;
+  /** Gene → community number; coloured areas appear only when set. */
+  communities?: ReadonlyMap<string, number> | null;
+  /** The community in view; the others fade. */
+  community?: number | null;
+  onSelectCommunity?: (group: number | null) => void;
   /** Display menu: spacing (100–250 %) and a counter that re-solves the layout. */
   spacing?: number;
   layoutNonce?: number;
@@ -77,8 +83,3 @@ export type NetworkGraphProps = {
 
 
 export type PositionMap = Record<string, { x: number; y: number }>;
-
-export type GraphCounts = {
-  nodeCount: number;
-  edgeCount: number;
-};

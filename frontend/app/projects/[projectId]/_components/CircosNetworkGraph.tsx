@@ -887,15 +887,15 @@ export default function CircosNetworkGraph({
           <button
             type="button"
             onClick={returnToOverview}
-            className="inline-flex h-7 items-center gap-1 rounded-full bg-[#eef6fa] px-2.5 text-[11px] font-bold text-[#176f9e] transition hover:bg-[#e2f0f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/30"
+            className="inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft px-2.5 text-xs font-bold text-brand transition hover:bg-brand-soft"
           >
             <span aria-hidden="true">←</span>
             Overview
           </button>
-          <span className="truncate text-[11px] font-bold text-slate-700">
+          <span className="truncate text-xs font-bold text-slate-700">
             {modeLabel}
           </span>
-          <span className="shrink-0 text-[10px] font-semibold text-slate-400">
+          <span className="shrink-0 text-xs font-semibold text-slate-500">
             {`${detailEdges.length} regulation${detailEdges.length === 1 ? "" : "s"}`}
           </span>
         </div>
@@ -925,7 +925,13 @@ export default function CircosNetworkGraph({
             : "Chromosome-level regulatory flow. Select a chromosome or ribbon to inspect individual gene regulations."}
         </title>
         <desc>{referenceLabel}. Gene positions use this reference assembly; unmatched genes appear in the Unknown group.</desc>
-        <text x={CENTER_X} y="20" textAnchor="middle" fontSize="12" fill="#64748b">{referenceLabel}</text>
+        <text x={CENTER_X} y="18" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontSize="13" fontWeight="600" fill="#283e50">{referenceLabel}</text>
+        <g transform="translate(12 43)" fontFamily="Arial, Helvetica, sans-serif" fontSize="13" fill="#233b4e">
+          <text fontWeight="700">{isDetailMode ? "Selected region" : "Whole network"}</text>
+          <path d="M0 8h111" stroke="#acbbc7" />
+          <text y="27">{isDetailMode ? detailGeneIds.size : layout.genePlacements.size} genes</text>
+          <text y="45">{isDetailMode ? detailEdges.length : layout.annotatedEdges.length} edges</text>
+        </g>
         <circle
           cx={CENTER_X}
           cy={CENTER_Y}
@@ -1210,7 +1216,7 @@ export default function CircosNetworkGraph({
                   dominantBaseline="central"
                   fill="white"
                   opacity={isDimmed ? 0.38 : 1}
-                  className="pointer-events-none select-none text-[11px] font-extrabold tracking-[0.02em]"
+                  className="pointer-events-none select-none text-xs font-extrabold tracking-widest"
                 >
                   {getChromosomeLabel(chromosome.chromosome)}
                 </text>

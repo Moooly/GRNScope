@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from ..species_inference import infer_species_from_gene_names
 from ..storage import save_upload_file
@@ -27,7 +28,7 @@ async def infer_uploaded_species(request: SpeciesInferenceRequest):
         )
     return {
         "ok": True,
-        "inference": infer_species_from_gene_names(request.gene_names),
+        "inference": await run_in_threadpool(infer_species_from_gene_names, request.gene_names),
     }
 
 
@@ -43,8 +44,8 @@ async def inspect_expression_upload(expression_matrix: UploadFile = File(...)):
     with TemporaryDirectory(prefix="grnscope-h5ad-inspect-") as temporary_directory:
         source_path = Path(temporary_directory) / Path(filename).name
         try:
-            save_upload_file(expression_matrix, source_path)
-            inspection = inspect_h5ad_expression(source_path)
+            await run_in_threadpool(save_upload_file, expression_matrix, source_path)
+            inspection = await run_in_threadpool(inspect_h5ad_expression, source_path)
             return {"ok": True, **inspection}
         except Exception as exc:
             return {"ok": False, "errors": [str(exc)]}

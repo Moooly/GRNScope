@@ -70,6 +70,59 @@ def verify_combined_result(content: bytes, edges: list[dict]) -> None:
                 raise ValueError(f"Archived {column} does not match reconstructed {key}: {row['Gene1']} -> {row['Gene2']}")
 
 
+# Identify the published BEELINE example by content, not by common CSV filenames.
+GSD_EXPRESSION_SHA256 = "d1998d31fffc33b5a70965a11177614efa125c9e8002ccf411dfa0c43b9edcd7"
+GSD_REFERENCE_SHA256 = "ced52bd994d01fda11b4c84c13c345de45cb02784ccdef936b1ae8fe50eb8d14"
+
+
+def is_gsd_example(expression: bytes, reference: bytes) -> bool:
+    return (
+        hashlib.sha256(expression).hexdigest() == GSD_EXPRESSION_SHA256
+        and hashlib.sha256(reference).hexdigest() == GSD_REFERENCE_SHA256
+    )
+
+
+def write_samples(samples: Path, expression: bytes, pseudotime: bytes, reference: bytes) -> None:
+    source = ""
+    if is_gsd_example(expression, reference):
+        source = """BEELINE sample for gonadal sex determination (GSD)
+https://murali-group.github.io/Beeline/running-beeline.html#input-datasets
+
+BoolODE simulated 2,000 cells from the human model by Ríos et al. (2015).
+The full example matrix contains 19 model variables including the urogenital
+ridge input (UGR). The demo used Human and Log-normalized as analysis settings.
+All 19 rows passed the 10% detection filter.
+
+Model       https://doi.org/10.1186/s12976-015-0023-0
+BEELINE     https://doi.org/10.1038/s41592-019-0690-6
+
+The reference network has 79 distinct directed pairs. Excluding three
+self-loops leaves 76 benchmark edges.
+
+"""
+    readme = ("""GRNScope sample dataset
+=======================
+
+""" + source + """ExpressionData.csv contains the original expression matrix with cells in columns.
+GroundTruthNetwork.csv gives the reference regulator, target and sign in
+Gene1, Gene2 and Type (+/-).
+PseudoTime.csv contains the Slingshot estimates from GRNScope, with a column
+for each lineage. NA indicates cells outside that lineage.
+Slingshot   https://doi.org/10.1186/s12864-018-4772-0
+
+The sample loader reuses these estimates. Repeated runs may produce different
+results. Open the completed demo to explore the archived outputs.
+""").encode("utf-8")
+    samples.mkdir(parents=True, exist_ok=True)
+    for name, content in [("sample_expression_matrix.csv", expression), ("sample_pseudotime.csv", pseudotime), ("sample_ground_truth_network.csv", reference), ("README.txt", readme)]:
+        (samples / name).write_bytes(content)
+    with zipfile.ZipFile(samples / "grnscope-sample-dataset.zip", "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for name, content in [("ExpressionData.csv", expression), ("PseudoTime.csv", pseudotime), ("GroundTruthNetwork.csv", reference), ("README.txt", readme)]:
+            info = zipfile.ZipInfo(name, date_time=(2026, 11, 7, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            bundle.writestr(info, content)
+
+
 def import_demo(archive: Path, destination: Path, samples: Path) -> dict:
     assets: dict[str, bytes] = {}
     with zipfile.ZipFile(archive) as source, tempfile.TemporaryDirectory() as temporary:
@@ -200,7 +253,12 @@ def import_demo(archive: Path, destination: Path, samples: Path) -> dict:
             genes = [row[0] for row in rows if row]
         manifest = {
             "project_id": "demo", "name": "Demo Project",
-            "description": "Completed 19-gene, 2,000-cell analysis with 13 inference methods, genuine bootstrap runs, Slingshot trajectories, and the uploaded reference network.",
+            "description": (
+                "BEELINE example with 2,000 simulated cells, 19 model variables, "
+                f"{len(algorithms)} inference methods and two Slingshot lineages."
+                if is_gsd_example(expression, reference)
+                else f"Completed analysis of {len(cells):,} cells with {len(algorithms)} methods."
+            ),
             "is_demo": True, "read_only": True,
             "preprocessing": preprocessing,
             "preprocessing_result": prepared,
@@ -269,27 +327,7 @@ def import_demo(archive: Path, destination: Path, samples: Path) -> dict:
             if examples.get("source_project") != manifest["provenance"]["source_project"] or examples.get("fingerprints") != expected_fingerprints:
                 shutil.rmtree(example_manifest.parent)
 
-        readme = (
-            "GRNScope sample dataset\n=======================\n\n"
-            "Inputs from the completed 19-gene, 2,000-cell demo project (13 methods).\n"
-            "Species: human. Matrix values: log-normalized. Detection filter: 10%.\n\n"
-            "ExpressionData.csv: exact original uploaded expression matrix (genes as rows).\n"
-            "PseudoTime.csv: canonical Slingshot pseudotime used by the analysis; cell IDs\n"
-            "match the expression columns. It contains two trajectory columns; NA means\n"
-            "that a cell is not assigned to that trajectory.\n"
-            "GroundTruthNetwork.csv: the project's uploaded reference network, with\n"
-            "Gene1, Gene2 and Type (+/-) columns.\n\n"
-            "These files are analysis inputs; rerunning methods may produce different\n"
-            "results. The demo preserves the actual archived outputs and bootstrap counts.\n"
-        ).encode()
-        samples.mkdir(parents=True, exist_ok=True)
-        for name, content in [("sample_expression_matrix.csv", expression), ("sample_pseudotime.csv", pseudotime), ("sample_ground_truth_network.csv", reference), ("README.txt", readme)]:
-            (samples / name).write_bytes(content)
-        with zipfile.ZipFile(samples / "grnscope-sample-dataset.zip", "w", compression=zipfile.ZIP_DEFLATED) as bundle:
-            for name, content in [("ExpressionData.csv", expression), ("PseudoTime.csv", pseudotime), ("GroundTruthNetwork.csv", reference), ("README.txt", readme)]:
-                info = zipfile.ZipInfo(name, date_time=(2026, 11, 7, 0, 0, 0))
-                info.compress_type = zipfile.ZIP_DEFLATED
-                bundle.writestr(info, content)
+        write_samples(samples, expression, pseudotime, reference)
         return manifest
 
 

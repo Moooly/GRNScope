@@ -23,6 +23,7 @@ export type ProjectManifest = {
   selected_algorithms?: string[];
   ensemble_enabled?: boolean | string;
   preprocessing?: PreprocessingConfig;
+  h5ad_conversion_status?: string | null;
   preprocessing_status?: string | null;
   preprocessing_result?: PreprocessingResult | null;
   ranked_edges_per_target_limit?: number | string | null;
@@ -35,8 +36,11 @@ export type ProjectManifest = {
     species?: string | null;
     base_grn?: string | null;
   };
+  /** Set when the project compares two groups of cells. */
+  group_comparison?: { group_a: string; group_b: string; status?: string } | null;
   latest_job_id?: string | null;
   created_at?: string | null;
+  expires_at?: number;
   created_at_display?: string | null;
   upload_status?: string | null;
   dataset_validation_status?: string | null;

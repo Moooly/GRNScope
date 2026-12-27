@@ -14,8 +14,8 @@ export function buildNetworkStylesheet(T: Palette = PALETTE): StylesheetJson {
     { selector: "node", style: {
       width: "data(diameter)", height: "data(diameter)", shape: "ellipse",
       "background-color": T.node, "background-fill": "solid", "border-width": 0,
-      // The name sits inside the circle and may run past the rim of a small
-      // node. Plain dark text, no halo.
+      // The name sits inside a circle large enough to hold it, otherwise beside
+      // it (see planLabels) on a thin white edge.
       label: "data(label)", color: T.label,
       // One light weight for every name (TF or not, hovered or not), so hub
       // names do not compete with the links.
@@ -24,7 +24,8 @@ export function buildNetworkStylesheet(T: Palette = PALETTE): StylesheetJson {
       "font-style": "italic",
       "text-halign": (n: NodeSingular) => n.data("labelHalign"), "text-valign": (n: NodeSingular) => n.data("labelValign"),
       "text-margin-x": (n: NodeSingular) => n.data("labelOffsetX"), "text-margin-y": (n: NodeSingular) => n.data("labelOffsetY"),
-      "text-outline-width": 0,
+      "text-outline-color": T.ground,
+      "text-outline-width": (n: NodeSingular) => Number(n.data("labelOutline")) || 0,
       "min-zoomed-font-size": 7,
       "overlay-opacity": 0, "z-index": 10,
     } },

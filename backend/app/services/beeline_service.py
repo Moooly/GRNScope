@@ -46,7 +46,6 @@ from .gene_ordering_service import (
 # with the ranked-edge format it owns.
 from .ranked_edges import (
     EmptyRankedEdgesError,
-    compute_beeline_path_stats,
     detect_csv_dialect,
     detect_csv_dialect_from_file,
     parse_ranked_edges_csv,
@@ -479,6 +478,14 @@ def space_free_runtime_root(runtime_root: Path, project_id: str, algorithm_id: s
         os.environ.get("GRNSCOPE_SPACE_FREE_RUNTIME_ROOT", DEFAULT_SPACE_FREE_RUNTIME_ROOT)
     ).expanduser()
     return link_root / project_id / algorithm_id.upper()
+
+
+def remove_project_runtime_mirror(project_id: str) -> None:
+    """Delete the runtime copies kept outside a project whose path has spaces."""
+    runtime_parent = PROJECTS_ROOT / project_id / "_beeline_runtime"
+    mirror = space_free_runtime_root(runtime_parent, project_id, "_").parent
+    if mirror.name == project_id and mirror.parent != PROJECTS_ROOT:
+        shutil.rmtree(mirror, ignore_errors=True)
 
 
 def resolve_beeline_root() -> Path:
@@ -1553,9 +1560,7 @@ def iter_expression_data_rows(
 ):
     with source_expression.open("r", encoding="utf-8", newline="") as source_file:
         reader = csv.reader(source_file, dialect=dialect)
-        try:
-            header = next(reader)
-        except StopIteration:
+        if next(reader, None) is None:
             return
 
         try:
@@ -1955,7 +1960,7 @@ def read_delimited_header(
     try:
         header = next(csv.reader(io.StringIO(first_line), dialect=dialect))
     except StopIteration as exc:
-        raise ValueError(f"{source_path.name} has no header row.")
+        raise ValueError(f"{source_path.name} has no header row.") from exc
 
     return header, dialect
 
@@ -3181,6 +3186,13 @@ def recalculate_confidence_result_payload(
     scopes = result_payload.get("scopes")
     if isinstance(scopes, dict):
         for scope_payload in scopes.values():
+            # Group networks keep longer edge lists and one fixed cutoff, so
+            # that a change between groups never depends on a display setting.
+            if isinstance(scope_payload, dict) and scope_payload.get("scope_type") in {
+                "group",
+                "shuffle",
+            }:
+                continue
             if isinstance(scope_payload, dict) and recalculate_scope(scope_payload):
                 updated_count += 1
 

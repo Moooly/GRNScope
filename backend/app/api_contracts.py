@@ -135,6 +135,7 @@ class ResultSummaryResponse(WireModel):
     algorithm_id: str
     status: str
     result_path: str | None = None
+    result_revision: str | None = None
     progress_percent: int | float | None = None
     progress_label: str | None = None
 

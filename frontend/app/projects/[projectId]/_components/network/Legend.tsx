@@ -30,7 +30,7 @@ export function NetworkLinkFilter({ relationships, signCounts, effect, onEffectC
       onClick={() => onEffectChange(active ? "all" : value)}>{content}</button>;
   };
   const chips = variant === "chips";
-  const label = (count: number, word: string) => chips ? <>{word[0].toUpperCase() + word.slice(1)} <b>{count.toLocaleString()}</b></> : <><b>{count.toLocaleString()}</b> {word}</>;
+  const label = (count: number, word: string) => chips ? <>{word[0].toUpperCase() + word.slice(1)} <b>{count.toLocaleString()}</b></> : <><b>{count.toLocaleString()}</b> <span className={word === "all" ? undefined : "key-word"}>{word}</span></>;
   const ink = chips ? "currentColor" : undefined;
   return <div className={`figure-filter${chips ? " is-chips" : ""}${variant === "inline" ? " is-inline" : ""}`} role="group" aria-label="Edges shown">
     {variant === "inline" ? <span className="key-control-name">Edges</span> : !chips && <span className="key-label">Edges</span>}
@@ -93,7 +93,13 @@ export function NetworkKey({ hasUndirected, widthBy, methodCount, counts, palett
         <svg width="24" height="8" aria-hidden="true"><path d="M1 4H23" stroke={T.activates} strokeWidth="1.6" strokeDasharray="4 3"/></svg>
         <span>direction unknown</span>
       </span>}
-      {!onWidthByChange && <span className="key-group" title={widthTip}>{support ? "Line width: methods agreeing" : "Line width: evidence score"}</span>}
+      <span className="key-group" style={{ flexWrap: "wrap" }} title={widthTip}>
+        {!support && <span>Evidence</span>}
+        {steps.map((label, i) => label && <span className="key-item" key={label}>
+          <svg width="17" height="10" aria-hidden="true"><path d="M0 5H17" stroke="#526675" strokeWidth={WIDTH_STEPS[i]}/></svg>
+          {label}
+        </span>)}
+      </span>
       {counts?.hasConfidence && <span className="key-group" title={fadeTip}>
         <svg width="30" height="8" aria-hidden="true">{[0.2, 0.5, 1].map((o, i) => <path key={i} d={`M${1 + i * 10} 4h8`} stroke={T.activates} strokeWidth="2" opacity={o}/>)}</svg>
         <span>faded = low confidence</span>

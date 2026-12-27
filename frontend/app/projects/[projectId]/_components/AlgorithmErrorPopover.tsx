@@ -118,7 +118,7 @@ export default function AlgorithmErrorPopover({
     >
       {isCellOracleSpeciesMismatch ? (
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-700">
+          <p className="text-xs font-bold uppercase tracking-widest text-amber-700">
             Dataset setting
           </p>
           <h3 className="mt-1 text-base font-extrabold text-slate-950">
@@ -142,7 +142,7 @@ export default function AlgorithmErrorPopover({
         <button
           type="button"
           onClick={openContactSupport}
-          className="inline-flex h-8 items-center rounded-full bg-[#1b75a6] px-3.5 text-xs font-semibold text-white transition hover:bg-[#155f87]"
+          className="inline-flex h-8 items-center rounded-full bg-brand px-3.5 text-xs font-semibold text-white transition hover:bg-brand-strong"
         >
           Contact us
         </button>

@@ -68,3 +68,22 @@ test("the workbook has Edges, Genes and About sheets", async () => {
   assert.match(links, /state="frozen"/);
   assert.match(links, /<t xml:space="preserve">SOX9<\/t>/);
 });
+
+test("community areas sit behind the genes and never take in another community", () => {
+  const { communityAreas } = require(base + "communities.ts");
+  const discs = [["A", 0, 0], ["B", 200, 0], ["C", 100, 200], ["X", 100, 60], ["Y", 600, 0]].map(([id, x, y]) => ({ id, x, y, r: 12 }));
+  const links = [["A", "B"], ["B", "C"], ["X", "Y"]];
+  const groups = new Map([["A", 1], ["B", 1], ["C", 1], ["X", 2], ["Y", 2]]);
+  const [first] = communityAreas(discs, links, groups);
+  assert.equal(first.closed, false, "X lies inside the outline of A, B and C");
+  const apart = communityAreas(discs.map(d => d.id === "X" ? { ...d, x: 600, y: 200 } : d), links, groups);
+  assert.deepEqual(apart.map(a => [a.group, a.closed]), [[1, true], [2, true]]);
+  const cy = graph();
+  try {
+    assert.ok(!buildPaperFigure(cy).svg.includes("communities"), "nothing extra unless they are shown");
+    cy.scratch("communities", new Map([["SOX9", 1], ["DKK1", 1], ["FGF9", 1], ["SRY", 2]]));
+    const { svg } = buildPaperFigure(cy);
+    assert.ok(svg.includes(">C1</text>") && svg.includes(">Shaded areas: communities</text>"));
+    assert.ok(svg.indexOf(">C1</text>") < svg.indexOf(">SOX9</text>"), "areas come before the genes");
+  } finally { cy.destroy(); }
+});

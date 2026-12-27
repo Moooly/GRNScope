@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import time
 import uuid
@@ -18,6 +19,8 @@ from fastapi import (
     UploadFile,
 )
 
+from starlette.concurrency import run_in_threadpool
+
 from ..algorithm_registry import (
     CELLORACLE_BASE_GRN_OPTIONS,
     CELLORACLE_SPECIES_OPTIONS,
@@ -26,15 +29,20 @@ from ..algorithm_registry import (
     sort_algorithm_ids_by_difficulty,
     validate_selected_algorithm_parameters,
 )
-from ..atomic_io import atomic_write_json
+from ..atomic_io import atomic_write_json, exclusive_file_lock
 from ..config import PROJECTS_ROOT
-from ..matrix_state_detection import detect_matrix_state
+from ..matrix_state_detection import apply_detected_matrix_state
 from ..preprocessing_contract import build_preprocessing_config
 from .client_identity import (
+    create_share_token,
     get_or_create_client_id,
+    public_manifest,
+    read_share_token,
     require_project_owner,
+    revoke_share_token,
 )
 from ..repositories.job_repository import (
+    latest_job_for_client,
     read_jobs_manifest,
 )
 from ..repositories.project_repository import (
@@ -42,7 +50,7 @@ from ..repositories.project_repository import (
     write_project_manifest,
 )
 from ..storage import save_upload_file
-from ..services.anndata_service import convert_h5ad_to_csv, is_h5ad_filename
+from ..services.anndata_service import is_h5ad_filename
 from ..schemas import (
     CreateProjectResponse,
     UpdateConfidenceRecoveryRankRequest,
@@ -58,6 +66,10 @@ from ..services.beeline_service import (
     recalculate_confidence_result_payload,
     resolve_ranked_edges_per_target_limit,
 )
+from ..services.group_comparison_service import (
+    SUPPORTED_ALGORITHMS as GROUP_COMPARISON_ALGORITHMS,
+    parse_comparison_config,
+)
 from ..services.job_service import (
     finalize_project_stop,
     launch_independent_algorithm_tasks,
@@ -67,6 +79,8 @@ from ..services.job_service import (
     update_job_state,
 )
 from ..services.demo_service import is_demo_project
+from ..services.email_service import notifications_enabled, normalize_email
+from ..services.project_lifecycle import RETENTION_SECONDS, notification_state, set_notification
 from ..services.result_service import read_algorithm_result, write_algorithm_result
 from ..services.visualization_context_service import read_ground_truth_edges
 from ..services.worker_queue import enqueue_algorithm_job, queue_enabled
@@ -260,6 +274,8 @@ async def create_pending_project(
     cluster_labels_filename: str = Form(""),
     custom_tf_list_filename: str = Form(""),
     estimate_pseudotime: str = Form("false"),
+    group_comparison: str = Form(""),
+    cell_labels_filename: str = Form(""),
 ):
     owner_id = get_or_create_client_id(request, response)
     project_id = uuid.uuid4().hex[:12]
@@ -273,6 +289,14 @@ async def create_pending_project(
         resolved_algorithm_parameters = resolve_selected_algorithm_parameters(
             selected_algorithms_list, validated_algorithm_parameters
         )
+        comparison_config = parse_comparison_config(group_comparison)
+        if comparison_config and not set(selected_algorithms_list) & set(
+            GROUP_COMPARISON_ALGORITHMS
+        ):
+            raise ValueError(
+                "Differential network analysis needs at least one of these methods: Pearson, "
+                "PPCOR, PIDC, GENIE3 or GRNBoost2."
+            )
         preprocessing_config = build_preprocessing_config(
             matrix_state=matrix_state,
             matrix_state_source=matrix_state_source,
@@ -331,12 +355,14 @@ async def create_pending_project(
         resolved_algorithm_parameters=resolved_algorithm_parameters,
     )
 
+    created_at = time.time()
     project_manifest = {
         "project_id": project_id,
         "owner_id": owner_id,
         "project_name": project_name,
         "project_description": project_description,
-        "created_at": time.time(),
+        "created_at": created_at,
+        "expires_at": created_at + RETENTION_SECONDS,
         "created_at_display": time.strftime("%Y-%m-%d %H:%M", time.localtime()),
         "preprocessing": preprocessing_config,
         "ranked_edges_per_target_limit": normalize_ranked_edges_per_target(ranked_edges_per_target),
@@ -382,6 +408,8 @@ async def create_pending_project(
         },
         "latest_job_id": job_id,
     }
+    if comparison_config:
+        project_manifest["group_comparison"] = {**comparison_config, "status": "waiting"}
 
     metadata_manifest = {
         "project_id": project_id,
@@ -396,6 +424,7 @@ async def create_pending_project(
         "pseudotime_filename": pseudotime_filename or None,
         "ground_truth_filename": ground_truth_filename or None,
         "cluster_labels_filename": cluster_labels_filename or None,
+        "cell_labels_filename": cell_labels_filename or None,
         "gene_ordering_filename": (
             preprocessing_config["trajectory"]["gene_ordering_filename"]
             if preprocessing_config["trajectory"]["enabled"]
@@ -449,6 +478,7 @@ async def create_pending_project(
         write_project_manifest(project_dir, project_manifest)
         atomic_write_json(project_dir / "metadata.json", metadata_manifest)
         atomic_write_json(project_dir / "jobs.json", [job_manifest])
+        create_share_token(project_dir)
     except Exception as exc:
         shutil.rmtree(project_dir, ignore_errors=True)
         return CreateProjectResponse(ok=False, errors=[str(exc)])
@@ -473,11 +503,32 @@ async def upload_project_dataset_and_start(
     cluster_labels: UploadFile | None = File(default=None),
     gene_ordering: UploadFile | None = File(default=None),
     custom_tf_list: UploadFile | None = File(default=None),
+    cell_labels: UploadFile | None = File(default=None),
+    second_expression_matrix: UploadFile | None = File(default=None),
 ):
     owner_id = get_or_create_client_id(request, response)
     project_dir = PROJECTS_ROOT / project_id
     require_project_owner(project_dir, owner_id)
 
+    def receive():
+        with exclusive_file_lock(project_dir / ".dataset-upload.lock"):
+            return _store_project_dataset(
+                project_dir, project_id, background_tasks, expression_matrix,
+                pseudotime, ground_truth, cluster_labels, gene_ordering, custom_tf_list,
+                cell_labels, second_expression_matrix,
+            )
+
+    return await run_in_threadpool(receive)
+
+
+def _store_project_dataset(
+    project_dir: Path, project_id: str, background_tasks: BackgroundTasks,
+    expression_matrix: UploadFile, pseudotime: UploadFile | None,
+    ground_truth: UploadFile | None, cluster_labels: UploadFile | None,
+    gene_ordering: UploadFile | None, custom_tf_list: UploadFile | None,
+    cell_labels: UploadFile | None = None,
+    second_expression_matrix: UploadFile | None = None,
+):
     try:
         project_manifest = read_project_manifest(project_dir)
         selected_algorithms_list = [
@@ -487,6 +538,13 @@ async def upload_project_dataset_and_start(
         job_id = str(project_manifest.get("latest_job_id") or "")
         if not job_id:
             raise RuntimeError("Project is missing its pending job id.")
+
+        upload_status = project_manifest.get("upload_status")
+        if upload_status != "waiting_for_upload":
+            if upload_status in {"failed", "validation_failed"}:
+                return {"ok": False, "project_id": project_id, "job_id": job_id,
+                        "errors": [project_manifest.get("setup_error_message") or "Dataset setup failed."]}
+            return {"ok": True, "project_id": project_id, "job_id": job_id, "errors": []}
 
         errors: list[str] = []
         expression_filename = Path(
@@ -512,6 +570,29 @@ async def upload_project_dataset_and_start(
             cluster_ext_error = validate_csv_extension(cluster_labels.filename or "")
             if cluster_ext_error:
                 errors.append(f"Cluster labels: {cluster_ext_error}")
+        comparison = project_manifest.get("group_comparison")
+        if cell_labels:
+            labels_ext_error = validate_csv_extension(cell_labels.filename or "")
+            if labels_ext_error:
+                errors.append(f"Cell labels: {labels_ext_error}")
+        elif comparison and comparison["source"] == "csv":
+            errors.append("Cell labels: upload the CSV that names each cell's group.")
+        if comparison and comparison["source"] == "h5ad" and not expression_is_h5ad:
+            errors.append("Cell labels: only an AnnData matrix carries its own labels.")
+        second_filename = Path(second_expression_matrix.filename or "second.csv").name if (
+            second_expression_matrix
+        ) else None
+        if comparison and comparison["source"] == "files":
+            if not second_filename:
+                errors.append("Second group: upload its expression file too.")
+            elif validate_expression_extension(second_filename):
+                errors.append(f"Second group: {validate_expression_extension(second_filename)}")
+            elif is_h5ad_filename(second_filename) != expression_is_h5ad:
+                errors.append("Use the same file type for both groups.")
+            if comparison.get("labels") == "csv" and not cell_labels:
+                errors.append("Cell labels: upload the CSV that names each cell's donor.")
+            if comparison.get("labels") == "h5ad" and not expression_is_h5ad:
+                errors.append("Cell labels: only AnnData files carry their own labels.")
         if gene_ordering:
             ordering_ext_error = validate_csv_extension(gene_ordering.filename or "")
             if ordering_ext_error:
@@ -556,51 +637,13 @@ async def upload_project_dataset_and_start(
             expression_source_path = project_dir / f"expression__{expression_filename}"
             expression_path = project_dir / f"expression__{Path(expression_filename).stem}.csv"
             save_upload_file(expression_matrix, expression_source_path)
-            try:
-                convert_h5ad_to_csv(
-                    source_path=expression_source_path,
-                    destination_path=expression_path,
-                    matrix_key=str(
-                        project_manifest.get("expression_matrix_layer") or "X"
-                    ),
-                )
-            except Exception:
-                expression_source_path.unlink(missing_ok=True)
-                expression_path.unlink(missing_ok=True)
-                raise
         else:
             expression_path = project_dir / f"expression__{expression_filename}"
             save_upload_file(expression_matrix, expression_path)
 
         preprocessing_config = project_manifest.setdefault("preprocessing", {})
-        matrix_state_selection = preprocessing_config.setdefault(
-            "matrix_state_selection",
-            {
-                "source": "user_override",
-                "selected_state": preprocessing_config.get("matrix_state"),
-            },
-        )
-        try:
-            server_detection = detect_matrix_state(expression_path)
-        except Exception as exc:
-            server_detection = {
-                "version": 1,
-                "detected_state": None,
-                "confidence": "low",
-                "reasons": [f"Automatic detection could not be completed: {exc}"],
-            }
-        matrix_state_selection["server_detection"] = server_detection
-        detected_state = server_detection.get("detected_state")
-        if (
-            matrix_state_selection.get("source") == "automatic"
-            and detected_state in {"raw", "normalized", "log_normalized"}
-        ):
-            preprocessing_config["matrix_state"] = detected_state
-            matrix_state_selection["selected_state"] = detected_state
-        matrix_state_selection["agrees_with_server"] = (
-            detected_state is None
-            or detected_state == preprocessing_config.get("matrix_state")
-        )
+        if not expression_is_h5ad:
+            apply_detected_matrix_state(preprocessing_config, expression_path)
 
         pseudotime_path: Path | None = None
         if pseudotime:
@@ -642,6 +685,19 @@ async def upload_project_dataset_and_start(
             )
             save_upload_file(cluster_labels, cluster_labels_path)
 
+        if cell_labels and comparison:
+            cell_labels_path = project_dir / (
+                f"cell_labels__{Path(cell_labels.filename or 'cell_labels.csv').name}"
+            )
+            save_upload_file(cell_labels, cell_labels_path)
+            project_manifest["cell_labels_path"] = str(cell_labels_path)
+
+        if second_expression_matrix and comparison and comparison["source"] == "files":
+            second_path = project_dir / f"second_expression__{second_filename}"
+            save_upload_file(second_expression_matrix, second_path)
+            project_manifest["second_expression_path"] = str(second_path)
+            project_manifest["second_expression_filename"] = second_filename
+
         gene_ordering_path: Path | None = None
         if gene_ordering:
             gene_ordering_path = (
@@ -680,6 +736,7 @@ async def upload_project_dataset_and_start(
                 project_manifest.get("expression_matrix_layer") or "X"
             )
             project_manifest["expression_format"] = "h5ad"
+            project_manifest["h5ad_conversion_status"] = "queued"
         else:
             project_manifest.pop("expression_source_path", None)
             project_manifest["expression_matrix_layer"] = "X"
@@ -811,32 +868,24 @@ async def mark_project_upload_failed(
     project_dir = PROJECTS_ROOT / project_id
     require_project_owner(project_dir, owner_id)
 
+    def record_failure():
+        with exclusive_file_lock(project_dir / ".dataset-upload.lock"):
+            manifest = read_project_manifest(project_dir)
+            job_id = manifest.get("latest_job_id")
+            if not job_id:
+                raise RuntimeError("Project is missing its pending job id.")
+            if manifest.get("upload_status") == "waiting_for_upload":
+                mark_upload_failure(project_dir, job_id, message)
+            return {"ok": True, "project_id": project_id, "job_id": job_id, "errors": []}
+
     try:
-        project_manifest = read_project_manifest(project_dir)
-        job_id = str(project_manifest.get("latest_job_id") or "")
-        if not job_id:
-            raise RuntimeError("Project is missing its pending job id.")
-
-        project_manifest["upload_status"] = "failed"
-        write_project_manifest(project_dir, project_manifest)
-
-        metadata_path = project_dir / "metadata.json"
-        if metadata_path.exists():
-            metadata_manifest = json.loads(metadata_path.read_text(encoding="utf-8"))
-            metadata_manifest["upload_status"] = "failed"
-            metadata_path.write_text(
-                json.dumps(metadata_manifest, indent=2),
-                encoding="utf-8",
-            )
-
-        mark_upload_failure(project_dir, job_id, message)
-        return {"ok": True, "project_id": project_id, "job_id": job_id, "errors": []}
+        return await run_in_threadpool(record_failure)
     except Exception as exc:
         return {"ok": False, "project_id": project_id, "errors": [str(exc)]}
 
 
 @router.patch("/api/projects/{project_id}/name")
-async def update_project_name(
+def update_project_name(
     project_id: str,
     payload: UpdateProjectNameRequest,
     request: Request,
@@ -858,13 +907,13 @@ async def update_project_name(
     try:
         project_manifest = read_project_manifest(project_dir)
         project_manifest["project_name"] = new_name
-        write_project_manifest(project_dir, project_manifest)
+        write_project_manifest(project_dir, project_manifest, rename=True)
 
         return {
             "ok": True,
             "project_id": project_id,
             "project_name": new_name,
-            "project": project_manifest,
+            "project": public_manifest(project_manifest),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -873,7 +922,7 @@ async def update_project_name(
 
 
 @router.patch("/api/projects/{project_id}/confidence-recovery-rank")
-async def update_confidence_recovery_rank(
+def update_confidence_recovery_rank(
     project_id: str,
     payload: UpdateConfidenceRecoveryRankRequest,
     request: Request,
@@ -947,7 +996,7 @@ async def update_confidence_recovery_rank(
             "recovery_top_fraction": 1.0 - evidence_threshold,
             "updated_algorithms": updated_algorithms,
             "updated_scopes": updated_scopes,
-            "project": project_manifest,
+            "project": public_manifest(project_manifest),
         }
     except HTTPException:
         raise
@@ -955,6 +1004,56 @@ async def update_confidence_recovery_rank(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/projects/{project_id}/share-link")
+def get_share_link(project_id: str, request: Request, response: Response):
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    response.headers["Cache-Control"] = "private, no-store"
+    return {
+        "token": read_share_token(project_dir),
+        "notifications": notifications_enabled(),
+        "notification_state": notification_state(project_dir),
+    }
+
+
+@router.put("/api/projects/{project_id}/completion-email")
+def update_completion_email(
+    project_id: str, request: Request, response: Response, email: str = Form("")
+):
+    directory = PROJECTS_ROOT / project_id
+    require_project_owner(directory, get_or_create_client_id(request, response))
+    address = email.strip()
+    if address:
+        if not notifications_enabled():
+            raise HTTPException(503, "Completion email is unavailable.")
+        if (
+            len(address) > 254
+            or not address.isascii()
+            or not address.isprintable()
+            or not re.fullmatch(r"[^@,;\s<>]+@[^@,;\s<>]+", address)
+            or normalize_email(address) != address
+        ):
+            raise HTTPException(400, "Enter one valid email address.")
+    return {"notification_state": set_notification(directory, address)}
+
+
+@router.post("/api/projects/{project_id}/share-link")
+def create_share_link(project_id: str, request: Request, response: Response):
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    with exclusive_file_lock(project_dir / ".share.lock"):
+        return {"token": create_share_token(project_dir)}
+
+
+@router.delete("/api/projects/{project_id}/share-link")
+def delete_share_link(project_id: str, request: Request, response: Response):
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    with exclusive_file_lock(project_dir / ".share.lock"):
+        revoke_share_token(project_dir)
+    return {"token": None}
 
 
 @router.delete("/api/projects/{project_id}")
@@ -999,14 +1098,12 @@ def stop_project(
                 project_id,
                 stopping_targets,
             )
-        jobs_manifest = read_jobs_manifest(project_dir)
-        latest_job = jobs_manifest[-1] if jobs_manifest else None
         return {
             "ok": True,
             "project_id": project_id,
             "stopping_count": len(stopping_targets),
             "cancelled_queue_jobs": summary.get("cancelled_queue_jobs", 0),
-            "latest_job": latest_job,
+            "latest_job": latest_job_for_client(read_jobs_manifest(project_dir)),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

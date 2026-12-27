@@ -4,48 +4,55 @@ const CLIENT_COOKIE_NAME = "grnscope_client_id";
 const CLIENT_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 function createClientId() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID().replace(/-/g, "");
-  }
-
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function readCookie(name: string) {
+function readClientCookie() {
   if (typeof document === "undefined") return null;
 
-  const prefix = `${name}=`;
-  const value = document.cookie
-    .split(";")
-    .map((item) => item.trim())
-    .find((item) => item.startsWith(prefix));
-
+  const prefix = `${CLIENT_COOKIE_NAME}=`;
   try {
+    const value = document.cookie
+      .split(";")
+      .map((item) => item.trim())
+      .find((item) => item.startsWith(prefix));
     return value ? decodeURIComponent(value.slice(prefix.length)) : null;
   } catch {
     return null;
   }
 }
 
-function writeCookie(name: string, value: string) {
+function writeClientCookie(value: string) {
   if (typeof document === "undefined") return;
 
   document.cookie = [
-    `${name}=${encodeURIComponent(value)}`,
-    "Max-Age=31536000",
+    `${CLIENT_COOKIE_NAME}=${encodeURIComponent(value)}`,
+    ...(document.location?.protocol === "https:" ? ["Secure"] : []),
     "Path=/",
     "SameSite=Lax",
   ].join("; ");
 }
 
+// Some browsers silently discard writes. Keep requests consistent in this
+// page only, without persisting an identifier outside the cookie.
+let volatileClientId: string | null = null;
+
 export function getClientId() {
-  const existing = readCookie(CLIENT_COOKIE_NAME);
+  if (typeof document === "undefined") return createClientId();
+  const existing = readClientCookie();
   if (existing && CLIENT_ID_PATTERN.test(existing)) {
+    volatileClientId = null;
     return existing;
   }
 
-  const next = createClientId();
-  writeCookie(CLIENT_COOKIE_NAME, next);
+  const next = volatileClientId ?? createClientId();
+  try {
+    writeClientCookie(next);
+    volatileClientId = readClientCookie() === next ? null : next;
+  } catch {
+    // Restricted browsing contexts may throw on both reads and writes.
+    volatileClientId = next;
+  }
   return next;
 }
 
@@ -60,6 +67,28 @@ export function withClientIdentity(init: RequestInit = {}): RequestInit {
   };
 }
 
+// A private link is /projects/<id>#share=<token>. Browsers never send the part
+// after # to a server, so the token stays out of access logs.
+const shareTokens = new Map<string, string>();
+
+export function shareLinkFor(projectId: string, token: string) {
+  return `${window.location.origin}/projects/${projectId}#share=${token}`;
+}
+
+function shareTokenFor(url: string) {
+  if (typeof window === "undefined") return null;
+  const projectId = /\/projects\/([^/?#]+)/.exec(url)?.[1];
+  if (!projectId) return null;
+  if (window.location?.pathname === `/projects/${projectId}`) {
+    const token = /^#share=([\w-]+)$/.exec(window.location.hash ?? "")?.[1];
+    if (token) shareTokens.set(projectId, token);
+  }
+  return shareTokens.get(projectId) ?? null;
+}
+
 export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}) {
-  return fetch(input, withClientIdentity(init));
+  const request = withClientIdentity(init);
+  const token = shareTokenFor(input instanceof Request ? input.url : String(input));
+  if (token) (request.headers as Headers).set("X-GRNScope-Share-Token", token);
+  return fetch(input, request);
 }

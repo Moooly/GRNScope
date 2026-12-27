@@ -56,7 +56,7 @@ def get_demo_algorithm_ids() -> list[str]:
 
 
 def get_demo_algorithm_result_path(algorithm_id: str) -> Path:
-    normalized_algorithm_id = algorithm_id.upper()
+    normalized_algorithm_id = Path(algorithm_id).name.upper()
     result_path = DEMO_PROJECT_RESULTS_ROOT / f"{normalized_algorithm_id}.json"
 
     if not result_path.exists():
@@ -68,7 +68,7 @@ def get_demo_algorithm_result_path(algorithm_id: str) -> Path:
 
 
 def get_demo_ranked_edges_path(algorithm_id: str) -> Path:
-    normalized_algorithm_id = algorithm_id.upper()
+    normalized_algorithm_id = Path(algorithm_id).name.upper()
     manifest = load_demo_manifest()
     ranked_edges_filename = manifest.get("result_layout", {}).get(
         "ranked_edges_filename",

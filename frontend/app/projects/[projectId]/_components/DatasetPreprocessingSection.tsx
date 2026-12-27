@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { API_BASE } from "../../../_lib/apiConfig";
 import { apiFetch } from "../../../_lib/clientIdentity";
+import { modalDialog } from "../../../_lib/modalDialog";
 import type {
   GeneSelectionStageResult,
   PreprocessingConfig,
@@ -253,7 +254,7 @@ function GeneAuditModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] ${
+      className={`fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       role="presentation"
@@ -262,10 +263,11 @@ function GeneAuditModal({
       }}
     >
       <section
+        ref={modalDialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="gene-audit-title"
-        className={`flex max-h-[min(720px,calc(100vh-4rem))] w-full max-w-3xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl ${
+        className={`flex max-h-[min(720px,calc(100vh-4rem))] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl ${
           isClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
       >
@@ -282,7 +284,7 @@ function GeneAuditModal({
           <button
             type="button"
             onClick={requestClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
             aria-label="Close gene list"
           >
             ×
@@ -296,7 +298,7 @@ function GeneAuditModal({
         ) : !audit ? (
           <div className="flex min-h-56 items-center justify-center">
             <span
-              className="h-7 w-7 animate-spin rounded-full border-[3px] border-slate-200 border-t-[#1b75a6]"
+              className="h-7 w-7 animate-spin rounded-full border-[3px] border-slate-200 border-t-brand"
               aria-label="Loading gene list"
             />
           </div>
@@ -319,7 +321,7 @@ function GeneAuditModal({
                       }}
                       className={`rounded-full px-4 py-2 text-sm font-bold capitalize transition ${
                         activeTab === tab
-                          ? "bg-white text-[#1b75a6] shadow-sm"
+                          ? "bg-white text-brand shadow-sm"
                           : "text-slate-500 hover:text-slate-700"
                       }`}
                     >
@@ -331,7 +333,7 @@ function GeneAuditModal({
               </div>
               <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
                 <label className="relative min-w-0 max-w-xs flex-1">
-                  <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-400">
+                  <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-500">
                     <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none">
                       <circle
                         cx="8.5"
@@ -352,7 +354,7 @@ function GeneAuditModal({
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Search genes"
-                    className="h-10 w-full rounded-full border border-slate-200 bg-white pl-10 pr-4 text-sm font-semibold text-slate-700 outline-none transition placeholder:font-medium placeholder:text-slate-400 focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
+                    className="h-10 w-full rounded-full border border-slate-200 bg-white pl-10 pr-4 text-sm font-semibold text-slate-700 outline-none transition placeholder:font-medium placeholder:text-slate-500 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
                   />
                 </label>
                 <button
@@ -361,7 +363,7 @@ function GeneAuditModal({
                     downloadGeneList(target, activeTab, activeGenes)
                   }
                   disabled={activeGenes.length === 0}
-                  className="inline-flex h-10 shrink-0 items-center rounded-full border border-slate-200 px-4 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-10 shrink-0 items-center rounded-full border border-slate-200 px-4 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   CSV
                 </button>
@@ -370,7 +372,7 @@ function GeneAuditModal({
 
             <div className="min-h-0 flex-1 overflow-y-auto border-t border-slate-100 px-6 py-5">
               {matchingGenes.length === 0 ? (
-                <p className="py-16 text-center text-sm font-semibold text-slate-400">
+                <p className="py-16 text-center text-sm font-semibold text-slate-500">
                   {activeGenes.length === 0
                     ? activeTab === "removed"
                       ? "No genes were excluded."
@@ -391,7 +393,7 @@ function GeneAuditModal({
                     ))}
                   </ul>
                   {matchingGenes.length > visibleGenes.length ? (
-                    <p className="mt-5 text-center text-xs font-semibold text-slate-400">
+                    <p className="mt-5 text-center text-xs font-semibold text-slate-500">
                       Showing the first {formatCount(visibleGenes.length)} of{" "}
                       {formatCount(matchingGenes.length)} matches. Search to narrow
                       the list or download the complete CSV.
@@ -452,7 +454,7 @@ function MethodLimitsModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] ${
+      className={`fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       role="presentation"
@@ -461,16 +463,17 @@ function MethodLimitsModal({
       }}
     >
       <section
+        ref={modalDialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="method-limits-title"
-        className={`flex max-h-[min(680px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl ${
+        className={`flex max-h-[min(680px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl ${
           isClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
       >
         <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
           <div>
-            <p className="text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[#1b75a6]">
+            <p className="text-xs font-bold uppercase tracking-widest text-brand">
               Runtime optimization
             </p>
             <h3
@@ -487,7 +490,7 @@ function MethodLimitsModal({
           <button
             type="button"
             onClick={() => requestClose()}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
             aria-label="Close affected methods"
           >
             ×
@@ -531,7 +534,7 @@ function MethodLimitsModal({
                           inspectAfterCloseRef.current = adjustment;
                           requestClose();
                         }}
-                        className="shrink-0 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+                        className="shrink-0 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
                       >
                         View genes
                       </button>
@@ -632,39 +635,70 @@ export default function DatasetPreprocessingSection({
       <section
         className={
           compact
-            ? "py-6 text-slate-900"
+            ? "text-slate-900"
             : `${divided ? "border-t border-slate-200 pt-6" : ""} text-slate-900`
         }
       >
-        <div className="space-y-1">
-          <h2
+        <div className="space-y-2">
+          <h3
             className={
               compact
-                ? "self-center text-lg font-bold tracking-tight text-slate-950"
+                ? "text-xs font-bold uppercase tracking-widest text-slate-500"
                 : RESULT_SECTION_HEADING_CLASS
             }
           >
-            Data used for analysis
-          </h2>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-slate-500">
-            <span>{formatCount(cellCount)} {cellCount === 1 ? "cell" : "cells"}</span>
-            <span aria-hidden="true" className="text-slate-300">·</span>
-            <button
-              type="button"
-              aria-controls={filterDetailsId}
-              aria-expanded={filtersOpen}
-              aria-label={`${geneSummary}. ${filtersOpen ? "Hide" : "Show"} filtering details`}
-              onClick={() => setFiltersOpen((open) => !open)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-sm hover:text-[#1b75a6] focus-visible:outline-[#1b75a6]"
-            >
-              {geneSummary}
-              <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.3">
-                <circle cx="8" cy="8" r="6" />
-                <path d="M8 7.5v3.25M8 5.25v.25" strokeLinecap="round" />
-              </svg>
-            </button>
-            <span aria-hidden="true" className="text-slate-300">·</span>
-            <span>{matrixTreatmentLabel}</span>
+            Dataset &amp; preprocessing
+          </h3>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
+                Cells
+              </p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                {formatCount(cellCount)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
+                Genes used
+              </p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900">
+                {hasGeneCounts
+                  ? `${formatCount(methodSourceGeneCount)} / ${formatCount(inputGeneCount)}`
+                  : formatCount(inputGeneCount)}
+              </p>
+            </div>
+            <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
+                  Matrix scale
+                </p>
+                <p className="mt-0.5 text-xs font-bold leading-5 text-slate-800">
+                  {matrixTreatmentLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-controls={filterDetailsId}
+                aria-expanded={filtersOpen}
+                aria-label={`${geneSummary}. ${filtersOpen ? "Hide" : "Show"} filtering details`}
+                onClick={() => setFiltersOpen((open) => !open)}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-brand/35 hover:text-brand focus-visible:outline-brand"
+              >
+                <span>{filtersOpen ? "Hide filters" : "Filtering details"}</span>
+                <svg
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                  className={`h-3 w-3 transition-transform ${filtersOpen ? "rotate-180" : ""}`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                >
+                  <path d="m3.5 6 4.5 4 4.5-4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -678,7 +712,7 @@ export default function DatasetPreprocessingSection({
                   : "No project-wide filters applied"}
               {excludedGeneCount !== null ? (
                 <>
-                  <span className="mx-2 text-slate-300" aria-hidden="true">
+                  <span className="mx-2 text-slate-400" aria-hidden="true">
                     ·
                   </span>
                   {formatCount(excludedGeneCount)}{" "}
@@ -696,7 +730,7 @@ export default function DatasetPreprocessingSection({
                     stage: singleStage,
                   })
                 }
-                className="inline-flex h-8 items-center rounded-full border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+                className="inline-flex h-8 items-center rounded-full border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
               >
                 Review genes
               </button>
@@ -738,7 +772,7 @@ export default function DatasetPreprocessingSection({
                             stage,
                           })
                         }
-                        className="w-fit rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+                        className="w-fit rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
                       >
                         Review genes
                       </button>
@@ -750,8 +784,8 @@ export default function DatasetPreprocessingSection({
           ) : null}
 
           {methodAdjustments.length > 0 ? (
-            <div className="flex flex-col gap-3 border-t border-[#1b75a6]/10 bg-[#f7fbfd] px-5 py-3.5 sm:flex-row sm:items-center">
-              <span className="inline-flex h-6 w-fit shrink-0 items-center rounded-full border border-[#1b75a6]/15 bg-white px-2 text-[9px] font-bold uppercase tracking-[0.08em] text-[#1b75a6]">
+            <div className="flex flex-col gap-3 border-t border-brand/10 bg-brand-tint px-5 py-3.5 sm:flex-row sm:items-center">
+              <span className="inline-flex h-6 w-fit shrink-0 items-center rounded-full border border-brand/15 bg-white px-2 text-xs font-bold uppercase tracking-widest text-brand">
                 Runtime
               </span>
               <p className="min-w-0 flex-1 text-xs leading-5 text-slate-600">
@@ -768,7 +802,7 @@ export default function DatasetPreprocessingSection({
                 onClick={() => setMethodAdjustmentsOpen(true)}
                 aria-expanded={methodAdjustmentsOpen}
                 aria-haspopup="dialog"
-                className="inline-flex h-8 w-fit shrink-0 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+                className="inline-flex h-8 w-fit shrink-0 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
               >
                 View methods
               </button>

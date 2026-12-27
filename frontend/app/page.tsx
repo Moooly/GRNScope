@@ -3,10 +3,14 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { API_BASE } from "./_lib/apiConfig";
 import { startPolling } from "./_lib/polling";
 import { apiFetch } from "./_lib/clientIdentity";
+import { MODAL_EXIT_MS } from "./_lib/motion";
+import styles from "./home.module.css";
+import { DemoLink, NewProjectButton } from "./_components/ProjectActions";
+import DemoNetworkPreview from "./_components/DemoNetworkPreview";
 import ProjectCard from "./projects/_components/ProjectCard";
 import DeleteProjectModal from "./projects/_components/DeleteProjectModal";
 import RenameProjectModal from "./projects/_components/RenameProjectModal";
@@ -29,14 +33,13 @@ export default function HomePage() {
   const [historyReload, setHistoryReload] = useState(0);
   const [isProjectHistoryLoading, setIsProjectHistoryLoading] = useState(true);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [canScrollProjectHistoryRight, setCanScrollProjectHistoryRight] = useState(false);
-  const metadataRequestIds = useRef<Set<string>>(new Set());
-  const projectHistoryRowRef = useRef<HTMLDivElement | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const router = useRouter();
 
   const [projectPendingDelete, setProjectPendingDelete] = useState<Project | null>(null);
   const [isDeleteModalClosing, setIsDeleteModalClosing] = useState(false);
   const [isDeletingProject, setIsDeletingProject] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [projectPendingRename, setProjectPendingRename] = useState<Project | null>(null);
   const [isRenameModalClosing, setIsRenameModalClosing] = useState(false);
@@ -46,6 +49,7 @@ export default function HomePage() {
   const [projectPendingStop, setProjectPendingStop] = useState<Project | null>(null);
   const [isStopModalClosing, setIsStopModalClosing] = useState(false);
   const [isStoppingProject, setIsStoppingProject] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
 
   const visibleProjectHistory = useMemo(
     () => projectHistory.filter((project) => project.id !== "demo"),
@@ -109,7 +113,7 @@ export default function HomePage() {
         const responses = await Promise.all(
           activeProjectIds.map(async (projectId) => {
             try {
-              const response = await apiFetch(`${API_BASE}/projects/${projectId}`, { signal });
+              const response = await apiFetch(`${API_BASE}/projects/${projectId}/status`, { signal });
               if (!response.ok) return null;
               const data = await response.json();
               return {
@@ -164,93 +168,42 @@ export default function HomePage() {
     };
   }, [activeProjectIdsKey]);
 
-  const projectsMissingDimensions = useMemo(
-    () =>
-      visibleProjectHistory
-        .filter(
-          (project) =>
-            project.geneCount === undefined ||
-            project.geneCount === null ||
-            project.cellCount === undefined ||
-            project.cellCount === null,
-        )
-        .map((project) => project.id),
-    [visibleProjectHistory],
-  );
+  // A pending upload can legitimately have no dimensions yet. Only look them
+  // up when the set of projects needing metadata changes.
+  const missingDimensionIds = JSON.stringify(visibleProjectHistory
+    .filter(project => project.geneCount == null || project.cellCount == null)
+    .map(project => project.id).sort());
 
   useEffect(() => {
-    const projectIds = projectsMissingDimensions.filter(
-      (projectId) => !metadataRequestIds.current.has(projectId),
-    );
-    if (projectIds.length === 0) return;
-
-    let isCancelled = false;
-    projectIds.forEach((projectId) => metadataRequestIds.current.add(projectId));
-
-    const loadProjectDimensions = async () => {
-      const responses = await Promise.all(
-        projectIds.map(async (projectId) => {
-          try {
-            const response = await apiFetch(`${API_BASE}/projects/${projectId}/metadata`);
-            if (!response.ok) {
-              metadataRequestIds.current.delete(projectId);
-              return null;
-            }
-            const data = await response.json();
-            const metadata = data.metadata ?? {};
-            const geneCount = readOptionalDimension(metadata, "gene");
-            const cellCount = readOptionalDimension(metadata, "cell");
-            if (geneCount === null || cellCount === null) {
-              metadataRequestIds.current.delete(projectId);
-            }
-            return {
-              projectId,
-              geneCount,
-              cellCount,
-            };
-          } catch {
-            metadataRequestIds.current.delete(projectId);
-            return null;
-          }
-        }),
-      );
-
-      if (isCancelled) return;
-
-      const dimensionsByProjectId = new Map(
-        responses
-          .filter(
-            (
-              item,
-            ): item is {
-              projectId: string;
-              geneCount: number | null;
-              cellCount: number | null;
-            } => item !== null,
-          )
-          .map((item) => [item.projectId, item]),
-      );
-
-      if (dimensionsByProjectId.size === 0) return;
-
-      setProjectHistory((currentProjects) =>
-        currentProjects.map((project) => {
-          const dimensions = dimensionsByProjectId.get(project.id);
-          if (!dimensions) return project;
-          return {
-            ...project,
-            geneCount: dimensions.geneCount ?? project.geneCount,
-            cellCount: dimensions.cellCount ?? project.cellCount,
-          };
-        }),
-      );
-    };
-
-    void loadProjectDimensions();
-    return () => {
-      isCancelled = true;
-    };
-  }, [projectsMissingDimensions]);
+    const controller = new AbortController();
+    const ids: string[] = JSON.parse(missingDimensionIds);
+    if (!ids.length) return;
+    void Promise.all(ids.map(async id => {
+      try {
+        const response = await apiFetch(`${API_BASE}/projects/${id}/metadata`, { signal: controller.signal });
+        if (!response.ok) return null;
+        const { metadata } = await response.json();
+        const geneCount = readOptionalDimension(metadata ?? {}, "gene");
+        const cellCount = readOptionalDimension(metadata ?? {}, "cell");
+        return geneCount === null && cellCount === null ? null : { id, geneCount, cellCount };
+      } catch {
+        return null;
+      }
+    })).then(rows => {
+      if (controller.signal.aborted) return;
+      const dimensions = new Map(rows.filter(row => row !== null).map(row => [row.id, row]));
+      if (!dimensions.size) return;
+      setProjectHistory(projects => projects.map(project => {
+        const row = dimensions.get(project.id);
+        return row ? {
+          ...project,
+          geneCount: project.geneCount ?? row.geneCount,
+          cellCount: project.cellCount ?? row.cellCount,
+        } : project;
+      }));
+    });
+    return () => controller.abort();
+  }, [missingDimensionIds]);
 
   const handleProjectCreated = (project: Project) => {
     setProjectHistory((currentProjects) => {
@@ -258,10 +211,11 @@ export default function HomePage() {
       writeCachedProjectHistory(nextProjects);
       return nextProjects;
     });
-    router.push(`/projects/${project.id}`);
+    router.push(`/projects/${project.id}?submitted=1`);
   };
 
   const handleAskDeleteProject = (project: Project) => {
+    setDeleteError(null);
     setIsDeleteModalClosing(false);
     setProjectPendingDelete(project);
   };
@@ -272,7 +226,7 @@ export default function HomePage() {
     window.setTimeout(() => {
       setProjectPendingDelete(null);
       setIsDeleteModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmDeleteProject = async () => {
@@ -280,16 +234,20 @@ export default function HomePage() {
     const targetProjectId = projectPendingDelete.id;
     try {
       setIsDeletingProject(true);
+      setDeleteError(null);
       const response = await apiFetch(
         `${API_BASE}/projects/${targetProjectId}`,
         { method: "DELETE" },
       );
-      if (!response.ok) return;
+      if (!response.ok) {
+        setDeleteError("Failed to delete the project.");
+        return;
+      }
       setIsDeleteModalClosing(true);
       window.setTimeout(() => {
         setProjectPendingDelete(null);
         setIsDeleteModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
       window.setTimeout(() => {
         setProjectHistory((currentProjects) => {
           const nextProjects = currentProjects.filter(
@@ -299,6 +257,8 @@ export default function HomePage() {
           return nextProjects;
         });
       }, 300);
+    } catch {
+      setDeleteError("Could not connect to the server.");
     } finally {
       setIsDeletingProject(false);
     }
@@ -316,7 +276,7 @@ export default function HomePage() {
     window.setTimeout(() => {
       setProjectPendingRename(null);
       setIsRenameModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmRenameProject = async (newName: string) => {
@@ -349,7 +309,7 @@ export default function HomePage() {
       window.setTimeout(() => {
         setProjectPendingRename(null);
         setIsRenameModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
     } catch {
       setRenameError("Could not connect to the server.");
     } finally {
@@ -358,6 +318,7 @@ export default function HomePage() {
   };
 
   const handleAskStopProject = (project: Project) => {
+    setStopError(null);
     setIsStopModalClosing(false);
     setProjectPendingStop(project);
   };
@@ -368,7 +329,7 @@ export default function HomePage() {
     window.setTimeout(() => {
       setProjectPendingStop(null);
       setIsStopModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmStopProject = async () => {
@@ -376,16 +337,22 @@ export default function HomePage() {
     const targetProjectId = projectPendingStop.id;
     try {
       setIsStoppingProject(true);
+      setStopError(null);
       const response = await apiFetch(
         `${API_BASE}/projects/${targetProjectId}/stop`,
         { method: "POST" },
       );
-      if (!response.ok) return;
+      if (!response.ok) {
+        setStopError("Failed to stop the project.");
+        return;
+      }
       setIsStopModalClosing(true);
       window.setTimeout(() => {
         setProjectPendingStop(null);
         setIsStopModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
+    } catch {
+      setStopError("Could not connect to the server.");
     } finally {
       setIsStoppingProject(false);
     }
@@ -399,237 +366,105 @@ export default function HomePage() {
     (task) => task.status === "Queued",
   ).length;
 
-  useEffect(() => {
-    const row = projectHistoryRowRef.current;
-    if (!row) {
-      const frameId = window.requestAnimationFrame(() => {
-        setCanScrollProjectHistoryRight(false);
-      });
-      return () => window.cancelAnimationFrame(frameId);
-    }
-
-    let frameId: number | null = null;
-    const scheduleScrollAffordanceUpdate = () => {
-      if (frameId !== null) {
-        window.cancelAnimationFrame(frameId);
-      }
-      frameId = window.requestAnimationFrame(() => {
-        frameId = null;
-        updateScrollAffordance();
-      });
-    };
-
-    const updateScrollAffordance = () => {
-      const hasOverflow = row.scrollWidth > row.clientWidth + 1;
-      const hasMoreToRight = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
-      setCanScrollProjectHistoryRight(hasOverflow && hasMoreToRight);
-    };
-
-    scheduleScrollAffordanceUpdate();
-    row.addEventListener("scroll", scheduleScrollAffordanceUpdate, { passive: true });
-    window.addEventListener("resize", scheduleScrollAffordanceUpdate);
-
-    const resizeObserver =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(scheduleScrollAffordanceUpdate);
-    resizeObserver?.observe(row);
-
-    return () => {
-      if (frameId !== null) {
-        window.cancelAnimationFrame(frameId);
-      }
-      row.removeEventListener("scroll", scheduleScrollAffordanceUpdate);
-      window.removeEventListener("resize", scheduleScrollAffordanceUpdate);
-      resizeObserver?.disconnect();
-    };
-  }, [visibleProjectHistory.length]);
-
   return (
-    <main className="min-h-screen bg-[#f7fbff] text-slate-900">
-      <section className="relative bg-[#f7fbff]">
-        <div className="relative mx-auto max-w-[1180px] px-6 pb-6 pt-12 lg:px-10 lg:pb-8 lg:pt-14">
-          <div className="grid gap-8 lg:grid-cols-[1fr_0.48fr] lg:items-center lg:gap-12">
-            <div className="max-w-none">
-              <p className="mb-4 text-sm font-bold uppercase tracking-[0.28em] text-[#1b75a6]">
-                Gene regulatory network analysis
-              </p>
-
-              <h1 className="text-5xl font-bold tracking-tight text-slate-950 sm:text-6xl lg:text-[3.75rem] lg:leading-[1.02]">
-                GRNScope
-              </h1>
-
-              <div className="mt-5 max-w-2xl text-[1.05rem] leading-8 text-slate-700">
-                <p>
-                  Infer, compare, and explore gene regulatory networks from single-cell RNA-seq data. Run multiple algorithms and inspect their predictions in one interactive workspace.
-                </p>
-              </div>
+    <main className="bg-canvas text-slate-900">
+      <section className={styles.hero}>
+        <div className={`site-width ${styles.intro}`}>
+          <div>
+            <h1 className={styles.title}>
+              Gene regulatory<br />
+              <span className="text-brand">network analysis</span>
+            </h1>
+            <p className="mt-5 max-w-[29rem] text-pretty text-base leading-relaxed text-slate-600 max-md:mx-auto lg:text-lg">
+              Explore how genes interact using single-cell RNA‑seq data. Compare predictions from 13 methods in one interactive workspace.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3 max-md:justify-center max-sm:gap-2">
+              <NewProjectButton onClick={() => setIsCreateOpen(true)} />
+              <DemoLink />
             </div>
-
-            <div className="flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white text-left transition hover:-translate-y-0.5 hover:border-[#1b75a6]/30 hover:shadow-[0_18px_40px_rgba(15,23,42,0.10)]">
-              <div className="border-b border-slate-100 bg-gradient-to-br from-[#f2f9fc] to-[#e9f6f3] px-5 pb-1 pt-4">
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#1b75a6]">
-                  See GRNScope in action
-                </p>
-                <svg viewBox="0 20 300 120" className="mt-1 w-full" fill="none" aria-hidden="true">
-                  <defs>
-                    <marker id="demoNetArrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-                      <path d="M0 0 L10 5 L0 10 z" fill="#94a3b8" />
-                    </marker>
-                  </defs>
-                  <line x1="72.9" y1="46.6" x2="142.1" y2="39.4" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <line x1="69.8" y1="56.5" x2="110.2" y2="91.5" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <line x1="166.2" y1="44.7" x2="213.8" y2="73.3" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <line x1="132.8" y1="97.6" x2="212.2" y2="82.4" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <line x1="107.9" y1="104.8" x2="87.1" y2="113.2" stroke="#cbd5e1" strokeWidth="1.6" markerEnd="url(#demoNetArrow)" />
-                  <path d="M60 36 L72 48 L60 60 L48 48 Z" fill="#24384a" />
-                  <path d="M120 88 L132 100 L120 112 L108 100 Z" fill="#24384a" />
-                  <circle cx="155" cy="38" r="10" fill="#24384a" />
-                  <circle cx="225" cy="80" r="10" fill="#0f8f7a" />
-                  <circle cx="75" cy="118" r="10" fill="#24384a" />
-                </svg>
-              </div>
-              <Link
-                href="/projects/demo"
-                className="group/demo flex items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-[#edf6fb] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]/15"
-              >
-                <span className="text-sm font-bold text-slate-900">
-                  Demo
-                </span>
-                <span aria-hidden="true" className="shrink-0 text-[#1b75a6] transition group-hover/demo:translate-x-0.5">
-                  <svg viewBox="0 0 16 28" className="h-4 w-2.5" fill="none">
-                    <path
-                      d="M2.5 3.5 12.5 14 2.5 24.5"
-                      stroke="currentColor"
-                      strokeWidth="2.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-              </Link>
-              <a
-                href="/samples/grnscope-sample-dataset.zip"
-                download
-                className="group/download flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 transition hover:bg-[#edf6fb] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#1b75a6]/15"
-              >
-                <span className="text-sm font-bold text-slate-900">
-                  Download sample data
-                </span>
-                <span aria-hidden="true" className="shrink-0 text-[#1b75a6] transition group-hover/download:translate-y-0.5">
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
-                    <path
-                      d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"
-                      stroke="currentColor"
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-              </a>
-            </div>
+            <p className="mt-3 text-dense font-medium text-slate-600">
+              Free and open to all users. No registration required.
+            </p>
           </div>
+          <DemoNetworkPreview className={styles.preview} />
         </div>
       </section>
 
-      <section className="bg-[#f7fbff]">
-        <div className="mx-auto max-w-[1180px] px-6 pb-8 pt-4 lg:px-10 lg:pb-10 lg:pt-6">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-              <Link
-                href="/projects"
-                className="group inline-flex items-center gap-2.5 transition hover:text-[#1b75a6]"
-              >
-                Recent projects
-                <span
-                  aria-hidden="true"
-                  className="inline-flex text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#1b75a6]"
-                >
-                  <svg viewBox="0 0 16 28" className="h-4 w-2.5" fill="none">
-                    <path
-                      d="M2.5 3.5 12.5 14 2.5 24.5"
-                      stroke="currentColor"
-                      strokeWidth="2.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-              </Link>
-            </h2>
-            <button
-              type="button"
-              onClick={() => setIsCreateOpen(true)}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-[#1b75a6] px-4 text-sm font-bold text-white transition hover:bg-[#155f87] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15"
-            >
-              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
-                <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-              <span className="hidden sm:inline">New project</span>
-              <span className="sm:hidden">New</span>
-            </button>
-          </div>
-
-          {historyError && (
-          <div role="alert" className="my-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <span>{historyError}</span>
-            <button type="button" className="font-bold underline underline-offset-2" onClick={() => setHistoryReload((value) => value + 1)}>Try again</button>
-          </div>
-        )}
-
-        {isProjectHistoryLoading ? (
-            <HomeProjectHistoryLoading />
-          ) : visibleProjectHistory.length > 0 ? (
-            <div className="group/history relative mt-5">
-              <div
-                ref={projectHistoryRowRef}
-                className="flex snap-x items-start gap-4 overflow-x-auto px-1 pb-8 pt-2"
-              >
-                {visibleProjectHistory.map((project) => (
-                  <div key={project.id} className="w-[17.5rem] shrink-0 snap-start">
-                    <ProjectCard
-                      project={project}
-                      onRename={handleAskRenameProject}
-                      onDelete={handleAskDeleteProject}
-                      onStop={handleAskStopProject}
-                      variant="home"
-                    />
-                  </div>
+      <div className="site-width space-y-9 py-7 sm:py-8">
+        {(historyError || visibleProjectHistory.length > 0) && (
+          <section aria-label="Recent projects">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">Recent projects</h2>
+              <AllProjectsLink />
+            </div>
+            {historyError && (
+              <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                <span>{historyError}</span>
+                <button type="button" className="font-bold underline underline-offset-2" onClick={() => setHistoryReload((value) => value + 1)}>Try again</button>
+              </div>
+            )}
+            {visibleProjectHistory.length > 0 ? (
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {(showAll ? visibleProjectHistory : visibleProjectHistory.slice(0, 3)).map((project) => (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    onRename={handleAskRenameProject}
+                    onDelete={handleAskDeleteProject}
+                    onStop={handleAskStopProject}
+                    variant="home"
+                  />
                 ))}
               </div>
-              {canScrollProjectHistoryRight ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 right-0 mb-4 flex w-22 items-center justify-end bg-gradient-to-r from-[#f7fbff]/0 via-[#f7fbff]/55 to-[#f7fbff]/95 pr-1 opacity-0 transition-opacity duration-200 group-hover/history:opacity-100 group-focus-within/history:opacity-100"
-                >
-                  <span className="inline-flex h-10 w-10 translate-x-[-8px] items-center justify-center rounded-full border border-[#1b75a6]/20 bg-white/95 text-[#1b75a6] shadow-[0_10px_22px_rgba(15,23,42,0.10),0_0_0_8px_rgba(247,251,255,0.72)] transition-transform duration-200 group-hover/history:translate-x-0 group-focus-within/history:translate-x-0">
-                    <svg viewBox="0 0 16 28" className="h-5 w-3" fill="none">
-                      <path
-                        d="M2.5 3.5 12.5 14 2.5 24.5"
-                        stroke="currentColor"
-                        strokeWidth="3.25"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
+            ) : null}
+            {visibleProjectHistory.length > 3 && (
+              <button
+                type="button"
+                className="mt-2 min-h-11 text-sm font-semibold text-brand hover:underline"
+                aria-expanded={showAll}
+                onClick={() => setShowAll(value => !value)}
+              >
+                {showAll ? "Show fewer projects" : `Show all ${visibleProjectHistory.length} projects`}
+              </button>
+            )}
+          </section>
+        )}
+        <section aria-label="Getting started">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+              {visibleProjectHistory.length ? "Resources" : "Get started"}
+            </h2>
+            {!visibleProjectHistory.length && !historyError && <AllProjectsLink />}
+            {isProjectHistoryLoading && <span className="sr-only" role="status">Loading projects…</span>}
+          </div>
+          <div className="grid gap-3 md:grid-cols-3 lg:gap-5">
+            {resources.map(({ title, href, detail, icon, color, download }) => {
+              const className = `${styles.resource} group relative flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_4px_rgba(16,46,67,.025)] transition duration-200 hover:border-brand/35 hover:shadow-md hover:shadow-ink/5 md:block md:px-4 lg:p-6`;
+              const content = (
+                <>
+                  <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${color}`}>
+                    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      {icon}
                     </svg>
                   </span>
-                </div>
-              ) : null}
-            </div>
-          ) : historyError ? null : (
-            <Link
-              href="/projects"
-              className="mt-5 block rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-8 text-slate-600 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc]"
-            >
-              <p className="text-lg font-bold text-slate-950">No saved projects yet</p>
-              <p className="mt-2 text-sm leading-6">
-                Open the workspace to create your first analysis project.
-              </p>
-            </Link>
-          )}
-        </div>
-      </section>
+                  <span className="block md:mt-4">
+                    <span className="block pr-5 text-base font-bold tracking-tight text-ink group-hover:text-brand lg:text-lg md:pr-0">{title}</span>
+                    <span className="mt-1 block text-sm leading-relaxed text-slate-600">{detail}</span>
+                  </span>
+                  <svg viewBox="0 0 20 20" className="absolute right-4 top-6 size-4 text-slate-500 group-hover:text-brand md:right-6 md:top-8 md:size-5" fill="none" aria-hidden="true">
+                    <path d={download ? "M10 2v11m-4-4 4 4 4-4M4 17h12" : "M3 10h14m-6-6 6 6-6 6"} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </>
+              );
+              return download ? (
+                <a key={href} href={href} className={className} download>{content}</a>
+              ) : (
+                <Link key={href} href={href} prefetch={href.startsWith("/help") ? false : null} className={className}>{content}</Link>
+              );
+            })}
+          </div>
+        </section>
+      </div>
 
       {isCreateOpen ? (
         <CreateProjectFlow
@@ -643,6 +478,7 @@ export default function HomePage() {
         project={projectPendingDelete}
         isDeleting={isDeletingProject}
         isClosing={isDeleteModalClosing}
+        error={deleteError}
         onCancel={handleCancelDeleteProject}
         onConfirm={handleConfirmDeleteProject}
       />
@@ -662,6 +498,7 @@ export default function HomePage() {
         queuedCount={stopQueuedCount}
         isStopping={isStoppingProject}
         isClosing={isStopModalClosing}
+        error={stopError}
         onCancel={handleCancelStopProject}
         onConfirm={handleConfirmStopProject}
       />
@@ -669,19 +506,39 @@ export default function HomePage() {
   );
 }
 
-function HomeProjectHistoryLoading() {
+const resources = [
+  {
+    title: "Quick start guide",
+    href: "/help#start",
+    detail: "Prepare your data, run an analysis, and read the results.",
+    icon: <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14" />,
+    color: "bg-brand-soft text-brand",
+  },
+  {
+    title: "Explore algorithms",
+    href: "/algorithms",
+    detail: "Compare methods by input requirements, speed, and output.",
+    icon: <path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5" />,
+    color: "bg-teal-50 text-teal-700",
+  },
+  {
+    title: "Download sample data",
+    href: "/samples/grnscope-sample-dataset.zip",
+    download: true,
+    detail: "Explore 2,000 simulated cells from the BEELINE benchmark.",
+    icon: <><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0" /></>,
+    color: "bg-indigo-50 text-indigo-700",
+  },
+];
+
+function AllProjectsLink() {
   return (
-    <div
-      className="mt-5 rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-8"
-      aria-label="Loading project history"
-    >
-      <div className="h-5 w-44 animate-pulse rounded-full bg-slate-200" />
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="h-4 animate-pulse rounded-full bg-slate-100" />
-        <div className="h-4 animate-pulse rounded-full bg-slate-100" />
-        <div className="hidden h-4 animate-pulse rounded-full bg-slate-100 lg:block" />
-      </div>
-    </div>
+    <Link href="/projects" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-brand hover:underline hover:underline-offset-4">
+      All projects
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M3 10h14m-6-6 6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </Link>
   );
 }
 

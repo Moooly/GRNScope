@@ -2,6 +2,7 @@ import type { NetworkEdge, NetworkNode } from "../networkGraphTypes";
 import { hasDirection } from "../networkVisualEncoding";
 import { nodeDegrees } from "./model";
 import type { NodeSizeBy } from "./encoding";
+import { literatureCells, literatureHead, literatureCitation, literatureSentence, summarizeLiterature, type LiteratureIndex } from "./literature";
 
 /**
  * The tables and text that go with the figure: a supplementary workbook
@@ -20,10 +21,14 @@ export type PaperContext = {
   palette: "soft" | "contrast";
   sizeBy: NodeSizeBy;
   widthBy: "evidence" | "support";
+  /** Community areas are drawn behind the genes. */
+  communities?: boolean;
   exportedAt?: Date;
+  /** Known links, when this project can be checked. */
+  literature?: LiteratureIndex | null;
 };
 
-export type LinkRow = { regulator: string; target: string; effect: string; directed: boolean; evidence: number; confidence: number | null; methods: number; methodNames: string[] };
+export type LinkRow = { regulator: string; target: string; effect: string; directed: boolean; evidence: number; confidence: number | null; methods: number; methodNames: string[]; edge: NetworkEdge };
 export type GeneRow = { gene: string; tf: boolean; targets: number; regulators: number; unknown: number; links: number };
 
 export function linkRows(edges: NetworkEdge[]): LinkRow[] {
@@ -33,7 +38,7 @@ export function linkRows(edges: NetworkEdge[]): LinkRow[] {
       regulator: reversed ? e.target : e.source, target: reversed ? e.source : e.target,
       effect: e.sign === 1 ? "activation" : e.sign === -1 ? "repression" : "unknown",
       directed, evidence: e.score, confidence: e.bootstrapVerified ? e.confidence : null,
-      methods: e.count, methodNames: e.supportingAlgorithms,
+      methods: e.count, methodNames: e.supportingAlgorithms, edge: e,
     };
   });
 }
@@ -55,9 +60,11 @@ function linkCells(r: LinkRow): (string | number)[] {
   return [r.regulator, r.target, r.effect, r.directed ? "yes" : "no", Number(r.evidence.toFixed(3)), r.confidence === null ? "" : Number(r.confidence.toFixed(3)), r.methods, r.methodNames.join("; ")];
 }
 
-export function linksCsv(edges: NetworkEdge[]) {
+export function linksCsv(edges: NetworkEdge[], literature?: LiteratureIndex | null) {
   const cell = (v: string | number) => { const s = String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  return [LINK_HEAD, ...linkRows(edges).map(linkCells)].map(r => r.map(cell).join(",")).join("\n") + "\n";
+  const head = literature ? [...LINK_HEAD, ...literatureHead(literature)] : LINK_HEAD;
+  const rows = linkRows(edges).map(r => literature ? [...linkCells(r), ...literatureCells(literature.lookup(r.edge))] : linkCells(r));
+  return [head, ...rows].map(r => r.map(cell).join(",")).join("\n") + "\n";
 }
 
 // ---- Figure legend -----------------------------------------------------
@@ -80,6 +87,7 @@ export function figureLegend(nodes: NetworkNode[], edges: NetworkEdge[], ctx: Pa
     `${soft ? "Blue" : "Orange"} circles, transcription factors; ${soft ? "yellow" : "grey"} circles, other genes; circle size, ${ctx.sizeBy === "out" ? "number of target genes" : ctx.sizeBy === "in" ? "number of regulators" : "number of edges"}.`,
     [signs.has(1) ? "Arrowheads, activation" : "", signs.has(-1) ? "bars, repression" : "", signs.has(0) ? "no tip, sign unknown" : "", undirected ? "dashed lines, direction not resolved" : ""].filter(Boolean).join("; ").replace(/^./, c => c.toUpperCase()) + ".",
     `Line width, ${ctx.widthBy === "support" ? "number of methods reporting the edge" : "evidence (per-target rank, 0–1)"}${faded ? "; faded lines, bootstrap confidence below 0.8" : ""}.`,
+    ctx.communities ? "Shaded areas, communities found by local modularity optimization of the displayed edges." : ".",
   ].filter(s => s !== ".");
   return `Gene regulatory network inferred with GRNScope. ${sentences.join(" ")}`;
 }
@@ -120,9 +128,10 @@ export async function supplementaryWorkbook(nodes: NetworkNode[], edges: Network
   const head = (cells: string[]) => cells.map(v => ({ v, s: 1 }));
   const gene = (v: string) => ({ v, s: 2 });
   const num = (v: number | "") => v === "" ? "" : { v, s: 3 };
-  const linkSheet: Cell[][] = [head(LINK_HEAD), ...links.map(r => {
+  const lit = ctx.literature;
+  const linkSheet: Cell[][] = [head(lit ? [...LINK_HEAD, ...literatureHead(lit)] : LINK_HEAD), ...links.map(r => {
     const c = linkCells(r);
-    return [gene(r.regulator), gene(r.target), c[2], c[3], num(r.evidence), r.confidence === null ? "" : num(r.confidence), r.methods, c[7]] as Cell[];
+    return [gene(r.regulator), gene(r.target), c[2], c[3], num(r.evidence), r.confidence === null ? "" : num(r.confidence), r.methods, c[7], ...(lit ? literatureCells(lit.lookup(r.edge)) : [])] as Cell[];
   })];
   const geneSheet: Cell[][] = [head(["gene", "transcription_factor", "targets", "regulators", "direction_unknown", "edges"]),
     ...genes.map(g => [gene(g.gene), g.tf ? "yes" : "no", g.targets, g.regulators, g.unknown, g.links] as Cell[])];
@@ -140,12 +149,19 @@ export async function supplementaryWorkbook(nodes: NetworkNode[], edges: Network
     ["bootstrap_confidence", "Share of bootstrap runs that recover the edge; empty when not verified."],
     ["direction_resolved", "yes when the methods agree on which gene regulates which; otherwise the regulator column is the listed source."],
     ["methods_agreeing", `Number of the ${ctx.methods.length} selected methods that report the edge.`],
+    ...(lit ? [
+      ["literature", "reported: a curated source or at least two papers; reported_limited: one text-mined paper; not_found: the regulator is covered but this edge is not listed; not_checkable: the regulator or gene is not covered. Not found does not mean the edge is false."],
+      ["literature_pmids", "Up to five PubMed IDs per edge; literature_papers is the full count."],
+      ...(lit.orthologs ? [["literature_human_genes", "The human genes this edge was matched to before the check (? = no single clear match). Reports are for the human genes and may not come from mouse."] as [string, string]] : []),
+      ["Literature summary", literatureSentence(summarizeLiterature(edges.map(lit.lookup)))],
+      ["Literature database", literatureCitation(lit)],
+    ] as [string, string][] : []),
     ["Contents", `Edges: ${links.length} rows · Genes: ${genes.length} rows — the same edges and genes as the exported figure.`],
     ["Figure legend", figureLegend(nodes, edges, ctx)],
   ];
   const aboutSheet: Cell[][] = about.map(([k, v]) => [{ v: k, s: 5 }, { v, s: 4 }]);
   const sheets = [
-    { name: "Edges", xml: sheetXml(linkSheet, [14, 14, 12, 18, 10, 20, 17, 44], true) },
+    { name: "Edges", xml: sheetXml(linkSheet, [14, 14, 12, 18, 10, 20, 17, 44, ...(lit ? [18, 18, 24, 18, 44, 44] : [])], true) },
     { name: "Genes", xml: sheetXml(geneSheet, [14, 20, 10, 12, 18, 8], true) },
     { name: "About", xml: sheetXml(aboutSheet, [22, 100], false) },
   ];

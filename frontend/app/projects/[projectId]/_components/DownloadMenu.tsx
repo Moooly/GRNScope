@@ -29,7 +29,9 @@ type DownloadMenuProps = {
 };
 
 export const DOWNLOAD_BUTTON_CLASS =
-  "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087ead]/10 disabled:cursor-wait disabled:opacity-60";
+  "inline-flex h-9 max-sm:h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-brand/40 hover:bg-brand-soft hover:text-brand disabled:cursor-wait disabled:opacity-60";
+
+export const FIGURE_DOWNLOAD_BUTTON_CLASS = `${DOWNLOAD_BUTTON_CLASS} max-sm:w-11 max-sm:px-0`;
 
 export function DownloadIcon() {
   return (
@@ -52,8 +54,8 @@ export function DownloadIcon() {
 
 export default function DownloadMenu({
   items,
-  label = "Download",
-  ariaLabel = "Download options",
+  label = "Export",
+  ariaLabel = "Export options",
   align = "right",
   className = "",
   icon,
@@ -85,7 +87,10 @@ export default function DownloadMenu({
       if (!menuRef.current?.contains(event.target as Node)) setIsOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        menuRef.current?.querySelector("button")?.focus();
+      }
     };
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -127,14 +132,14 @@ export default function DownloadMenu({
         aria-label={ariaLabel}
         title={ariaLabel}
         className={variant === "quiet"
-          ? "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold text-slate-600 transition hover:bg-[#eef7fb] hover:text-[#1b75a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1b75a6]/25 disabled:cursor-wait disabled:opacity-60"
-          : DOWNLOAD_BUTTON_CLASS}
+          ? "inline-flex h-9 max-sm:h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-bold text-slate-600 transition hover:bg-brand-soft hover:text-brand disabled:cursor-wait disabled:opacity-60"
+          : FIGURE_DOWNLOAD_BUTTON_CLASS}
       >
-        {icon ?? <DownloadIcon />}
-        <span>{isPreparing ? "Preparing…" : label}</span>
+        <span className={isPreparing ? "animate-pulse" : undefined}>{icon ?? <DownloadIcon />}</span>
+        <span className={variant === "default" ? "max-sm:sr-only" : undefined}>{isPreparing ? "Preparing…" : label}</span>
         {variant !== "quiet" && <svg
           viewBox="0 0 16 16"
-          className={`h-3.5 w-3.5 transition-transform ${
+          className={`h-3.5 w-3.5 max-sm:hidden transition-transform ${
             isOpen ? "rotate-180" : ""
           }`}
           fill="none"
@@ -154,7 +159,7 @@ export default function DownloadMenu({
         <div
           role="menu"
           aria-label={ariaLabel}
-          className={`absolute top-[calc(100%+0.55rem)] z-50 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-slate-900 shadow-xl shadow-slate-900/15 ${
+          className={`absolute top-[calc(100%+0.55rem)] z-50 max-h-[65dvh] w-64 max-w-[calc(100vw-4rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-slate-900 shadow-xl shadow-slate-900/15 ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >
@@ -165,10 +170,10 @@ export default function DownloadMenu({
               role="menuitem"
               disabled={item.disabled}
               onClick={() => void selectItem(item)}
-              className="group flex w-full items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-left transition hover:bg-[#f2f9fc] disabled:cursor-not-allowed disabled:opacity-45"
+              className="group flex w-full items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-left transition hover:bg-brand-tint disabled:cursor-not-allowed disabled:opacity-45"
             >
               <span className="min-w-0">
-                <span className="block text-sm font-bold text-slate-900 group-hover:text-[#087ead]">
+                <span className="block text-sm font-bold text-slate-900 group-hover:text-brand">
                   {item.label}
                 </span>
                 {item.description ? (
@@ -177,7 +182,7 @@ export default function DownloadMenu({
                   </span>
                 ) : null}
               </span>
-              <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <span className="shrink-0 text-xs font-bold uppercase tracking-widest text-slate-500">
                 {item.format}
               </span>
             </button>
@@ -185,7 +190,7 @@ export default function DownloadMenu({
           {error ? (
             <p
               role="alert"
-              className="mx-1 mb-1 rounded-lg bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700"
+              className="mx-1 mb-1 rounded-lg bg-rose-50 px-2.5 py-2 text-xs leading-4 text-rose-700"
             >
               {error}
             </p>

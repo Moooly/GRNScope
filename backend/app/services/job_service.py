@@ -15,8 +15,10 @@ from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
 
-from ..algorithm_registry import sort_algorithm_ids_by_difficulty
-from ..atomic_io import atomic_write_json
+from ..algorithm_registry import get_algorithm_by_id, sort_algorithm_ids_by_difficulty
+from ..atomic_io import atomic_write_json, exclusive_file_lock
+from ..matrix_state_detection import apply_detected_matrix_state
+from .anndata_service import convert_h5ad_to_csv
 from ..config import JOB_FILE_LOCK, PROJECTS_ROOT
 from ..repositories.job_repository import (
     jobs_manifest_lock,
@@ -38,12 +40,28 @@ from ..services.beeline_service import (
     find_algorithm_runtime_roots,
     parse_bool,
     read_delimited_header,
+    remove_project_runtime_mirror,
+    resolve_algorithm_gene_limit,
     resolve_celloracle_expression_mode,
     run_beeline_with_progress,
     summarize_expression_matrix_issues,
     terminate_algorithm_docker_containers,
     write_expression_subset_by_cells,
 )
+from .group_comparison_service import (
+    GROUP_SCOPES,
+    HALF_SCOPES,
+    SUPPORTED_ALGORITHMS as GROUP_COMPARISON_ALGORITHMS,
+    GroupComparisonError,
+    dataset_folder,
+    dataset_id,
+    dataset_preprocessing,
+    group_edge_limit,
+    prepare_comparison_scopes,
+    prepare_group_comparison,
+    shared_method_genes,
+)
+from .matrix_transformation_service import read_expression_frame
 from .ranked_edges import detect_csv_dialect_from_file
 from ..services.result_service import (
     archive_beeline_failure_diagnostics,
@@ -283,6 +301,87 @@ def load_preprocessing_result(
     }
 
 
+def _prepare_anndata(project_dir: Path, job_id: str) -> bool:
+    # RQ can start several methods for one project on separate workers.
+    with exclusive_file_lock(project_dir / ".h5ad-conversion.lock"):
+        manifest = read_project_manifest(project_dir)
+        status = manifest.get("h5ad_conversion_status")
+        if status not in {"queued", "running"}:
+            return status != "failed"
+        manifest["h5ad_conversion_status"] = "running"
+        write_project_manifest(project_dir, manifest)
+        destination = Path(manifest["expression_path"])
+        partial = destination.with_name(f".{destination.name}.part")
+        try:
+            converted = convert_h5ad_to_csv(
+                source_path=Path(manifest["expression_source_path"]),
+                destination_path=partial,
+                matrix_key=manifest.get("expression_matrix_layer") or "X",
+            )
+            preprocessing = manifest["preprocessing"]
+            apply_detected_matrix_state(preprocessing, partial)
+            partial.replace(destination)
+            metadata_path = project_dir / "metadata.json"
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            dimensions = {key: converted[key] for key in ("cell_count", "gene_count")}
+            metadata.update(preprocessing=preprocessing, **dimensions)
+            atomic_write_json(metadata_path, metadata)
+            manifest = read_project_manifest(project_dir)
+            manifest.update(preprocessing=preprocessing, h5ad_conversion_status="completed", **dimensions)
+            write_project_manifest(project_dir, manifest)
+            return True
+        except Exception as exc:
+            mark_project_setup_failure(project_dir, job_id, str(exc), error_type="anndata_conversion")
+            manifest = read_project_manifest(project_dir)
+            manifest["h5ad_conversion_status"] = "failed"
+            write_project_manifest(project_dir, manifest)
+            return False
+        finally:
+            partial.unlink(missing_ok=True)
+
+
+def _prepare_group_cells(project_dir: Path) -> dict:
+    """Limit a group comparison project to the cells it compares, once."""
+    with exclusive_file_lock(project_dir / ".group-comparison.lock"):
+        manifest = read_project_manifest(project_dir)
+        if manifest["group_comparison"].get("status") != "prepared":
+            manifest.update(prepare_group_comparison(project_dir, manifest))
+            write_project_manifest(project_dir, manifest)
+        return manifest
+
+
+def _estimate_dataset_pseudotime(project_id: str) -> None:
+    """Order each dataset's cells on their own.
+
+    One that has no trajectory is not an error for the project: only the
+    methods that need an order leave it out.
+    """
+    from .pseudotime_service import ensure_estimated_pseudotime
+
+    ordered = [ensure_estimated_pseudotime(dataset_id(project_id, group)) for group in ("a", "b")]
+    metadata_path = PROJECTS_ROOT / project_id / "metadata.json"
+    if any(ordered) and metadata_path.is_file():
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata.update(has_pseudotime=True, pseudotime_estimated=True)
+        atomic_write_json(metadata_path, metadata)
+
+
+def _prepare_group_scopes(project_dir: Path, preprocessed_expression: Path) -> None:
+    with exclusive_file_lock(project_dir / ".group-comparison.lock"):
+        manifest = read_project_manifest(project_dir)
+        if manifest["group_comparison"].get("edges"):
+            return
+        edges = prepare_comparison_scopes(project_dir, manifest, preprocessed_expression)
+        if not edges["available"]:
+            raise GroupComparisonError(
+                f"Only {edges['gene_count']} genes are expressed in enough cells of both datasets. "
+                "At least 3 are needed. Try more genes or more cells."
+            )
+        manifest = read_project_manifest(project_dir)
+        manifest["group_comparison"]["edges"] = edges
+        write_project_manifest(project_dir, manifest)
+
+
 def prepare_project_dataset_for_algorithms(project_id: str, job_id: str) -> bool:
     """Validate and preprocess the dataset before any algorithm starts."""
 
@@ -291,6 +390,14 @@ def prepare_project_dataset_for_algorithms(project_id: str, job_id: str) -> bool
         project_manifest = read_project_manifest(project_dir)
         if project_manifest.get("dataset_validation_status") == "failed":
             return False
+
+        if project_manifest.get("h5ad_conversion_status") in {"queued", "running", "failed"}:
+            if not _prepare_anndata(project_dir, job_id):
+                return False
+            project_manifest = read_project_manifest(project_dir)
+
+        if project_manifest.get("group_comparison"):
+            project_manifest = _prepare_group_cells(project_dir)
 
         expression_path = project_manifest.get("expression_path")
         if not expression_path:
@@ -406,6 +513,12 @@ def prepare_project_dataset_for_algorithms(project_id: str, job_id: str) -> bool
         # pseudotime path is present.
         should_estimate_pseudotime = (
             parse_bool(project_manifest.get("estimate_pseudotime"))
+            # Two datasets are ordered separately, further down. Both together
+            # are ordered only to choose the genes that the datasets share.
+            and (
+                not project_manifest.get("group_comparison")
+                or (trajectory_enabled and gene_ordering_source == "calculate")
+            )
             and (
                 not project_manifest.get("pseudotime_path")
                 or bool(project_manifest.get("pseudotime_estimated"))
@@ -529,9 +642,21 @@ def prepare_project_dataset_for_algorithms(project_id: str, job_id: str) -> bool
             read_project_manifest(project_dir),
             source_expression,
         )
+        if project_manifest.get("group_comparison"):
+            _prepare_group_scopes(project_dir, preprocessed_expression)
+            if parse_bool(project_manifest.get("estimate_pseudotime")):
+                _estimate_dataset_pseudotime(project_id)
 
         mark_project_dataset_validated(project_dir, job_id)
         return True
+    except GroupComparisonError as exc:
+        mark_project_setup_failure(
+            project_dir,
+            job_id,
+            str(exc),
+            error_type="group_comparison",
+        )
+        return False
     except MatrixValidationRuntimeError as exc:
         mark_project_setup_failure(
             project_dir,
@@ -744,6 +869,25 @@ def build_algorithm_scopes(
         except Exception:
             cell_count = 0
 
+    comparison = project_manifest.get("group_comparison")
+    if comparison:
+        # Two datasets are never analyzed as one. The halves of each
+        # only measure noise for the differential analysis.
+        one, two = comparison["group_a"], comparison["group_b"]
+        labels = (one, two, *(f"{name}, half {n}" for name in (one, two) for n in (1, 2)))
+        scope_ids = GROUP_SCOPES
+        if str(algorithm_id).strip().upper() in GROUP_COMPARISON_ALGORITHMS:
+            scope_ids = (*GROUP_SCOPES, *HALF_SCOPES)
+        return [
+            AlgorithmScope(
+                scope_id=scope_id,
+                label=label,
+                scope_type="group" if scope_id in GROUP_SCOPES else "half",
+                cell_count=comparison["edges"]["cells_per_group"] // (1 if scope_id in GROUP_SCOPES else 2),
+            )
+            for scope_id, label in zip(scope_ids, labels)
+        ]
+
     scopes = [
         AlgorithmScope(
             scope_id="global",
@@ -757,12 +901,74 @@ def build_algorithm_scopes(
     return scopes
 
 
+def _dataset_failure_reason(
+    project_dir: Path, scope: AlgorithmScope, algorithm_id: str, error: Exception,
+) -> str:
+    """Name the cause when a dataset has no cell order to work with."""
+    if scope.scope_type == "group" and get_algorithm_by_id(algorithm_id)["requires_pseudotime"]:
+        from .pseudotime_service import read_estimation_status
+
+        folder = project_dir / "scopes" / scope.scope_id
+        status = read_estimation_status(folder) or {}
+        if status.get("status") == "Failed" and status.get("error_message"):
+            return f"Pseudotime could not be estimated: {status['error_message']}"
+    return str(error)
+
+
+def prepare_group_scope_manifest(
+    project_dir: Path,
+    project_manifest: dict,
+    scope_manifest: dict,
+    scope: AlgorithmScope,
+    algorithm_id: str,
+) -> dict:
+    """Point one method at one group's cells, with the same genes in each group."""
+    paths = {
+        scope_id: project_dir / "scopes" / scope_id / "ExpressionData.raw.csv"
+        for scope_id in (*GROUP_SCOPES, *HALF_SCOPES)
+    }
+    expression = paths[scope.scope_id]
+    run_dir = expression.parent / "methods" / algorithm_id
+    gene_count = int(project_manifest["group_comparison"]["edges"]["gene_count"])
+    limit = resolve_algorithm_gene_limit(algorithm_id, project_manifest, "maxGenes") or gene_count
+    if algorithm_id == "PPCOR":
+        # Partial correlation needs more distinct cells than genes in every
+        # resampled run, and a resample keeps about 63% of the cells.
+        limit = min(limit, scope.cell_count // 2)
+    if limit < gene_count:
+        genes = shared_method_genes([paths[scope_id] for scope_id in GROUP_SCOPES], limit)
+        gene_count = len(genes)
+        limited = run_dir / "ExpressionData.csv"
+        limited.parent.mkdir(parents=True, exist_ok=True)
+        read_expression_frame(expression).loc[genes].to_csv(
+            limited, index_label="", lineterminator="\n"
+        )
+        expression = limited
+    dataset = {}
+    if scope.scope_type == "group":
+        dataset = read_project_manifest(dataset_folder(project_dir, scope.scope_id[-1]))
+    scope_manifest.update(
+        # Each dataset has its own cell order. The random halves need none.
+        pseudotime_path=dataset.get("pseudotime_path"),
+        cluster_labels_path=dataset.get("cluster_labels_path"),
+        expression_path=str(expression),
+        preprocessed_expression_path=str(run_dir / "preprocessed" / "ExpressionData.csv"),
+        preprocessing=dataset_preprocessing(project_manifest),
+        # A shorter list would make a slightly lower rank look like absence.
+        ranked_edges_per_target_limit=group_edge_limit(
+            gene_count, int(project_manifest.get("ranked_edges_per_target_limit") or 20)
+        ),
+    )
+    return scope_manifest
+
+
 def prepare_scope_manifest(
     project_dir: Path,
     project_manifest: dict,
     scope: AlgorithmScope,
     *,
     has_cluster_scopes: bool,
+    algorithm_id: str = "",
 ) -> dict:
     scope_manifest = {
         **project_manifest,
@@ -777,6 +983,11 @@ def prepare_scope_manifest(
     dataset_suffix = scope.scope_id if has_cluster_scopes else None
     if dataset_suffix:
         scope_manifest["beeline_dataset_id"] = f"{project_manifest.get('project_id')}_{dataset_suffix}"
+
+    if scope.scope_type in {"group", "half"}:
+        return prepare_group_scope_manifest(
+            project_dir, project_manifest, scope_manifest, scope, algorithm_id
+        )
 
     if scope.scope_type != "cluster" or not scope.selected_column_indices:
         return scope_manifest
@@ -1415,7 +1626,7 @@ def run_single_algorithm_task(project_id: str, job_id: str, algorithm_id: str) -
         )
 
         scopes = build_algorithm_scopes(project_manifest, algorithm_id)
-        has_cluster_scopes = any(scope.scope_type == "cluster" for scope in scopes)
+        has_cluster_scopes = any(scope.scope_type != "global" for scope in scopes)
         runnable_scopes = [scope for scope in scopes if not scope.skipped]
         skipped_scopes = [scope for scope in scopes if scope.skipped]
         completed_scope_results: dict[str, dict] = {}
@@ -1430,6 +1641,7 @@ def run_single_algorithm_task(project_id: str, job_id: str, algorithm_id: str) -
                 project_manifest,
                 scope,
                 has_cluster_scopes=has_cluster_scopes,
+                algorithm_id=algorithm_id,
             )
             runtime_key = (
                 f"{algorithm_id}__{scope.scope_id}" if has_cluster_scopes else None
@@ -1461,23 +1673,37 @@ def run_single_algorithm_task(project_id: str, job_id: str, algorithm_id: str) -
 
                 update_job_state(scoped_project_dir, scoped_job_id, **kwargs)
 
-            beeline_result = run_beeline_with_progress(
-                project_id,
-                job_id,
-                algorithm_id,
-                scoped_update_job_state,
-                stop_event=control.stop_event,
-                on_process_start=lambda process: set_task_process(
+            try:
+                beeline_result = run_beeline_with_progress(
                     project_id,
                     job_id,
                     algorithm_id,
-                    process,
-                ),
-                elapsed_started_at=started_at_timestamp,
-                project_manifest_override=scope_manifest,
-                runtime_key=runtime_key,
-                scope_label=scope.label,
-            )
+                    scoped_update_job_state,
+                    stop_event=control.stop_event,
+                    on_process_start=lambda process: set_task_process(
+                        project_id,
+                        job_id,
+                        algorithm_id,
+                        process,
+                    ),
+                    elapsed_started_at=started_at_timestamp,
+                    project_manifest_override=scope_manifest,
+                    runtime_key=runtime_key,
+                    scope_label=scope.label,
+                )
+            except AlgorithmStoppedError:
+                raise
+            except Exception as exc:
+                if scope.scope_type not in {"group", "half"} or control.stop_event.is_set():
+                    raise
+                # The other dataset can still be shown. Without both networks
+                # this method sits out the differential analysis.
+                traceback.print_exc()
+                scope.skip_reason = _dataset_failure_reason(project_dir, scope, algorithm_id, exc)
+                skipped_scopes.append(scope)
+                if scope.scope_id == GROUP_SCOPES[-1] and not completed_scope_results:
+                    raise RuntimeError(scope.skip_reason) from exc
+                continue
             beeline_result = archive_beeline_result_artifacts(
                 project_dir,
                 algorithm_id,
@@ -1530,7 +1756,7 @@ def run_single_algorithm_task(project_id: str, job_id: str, algorithm_id: str) -
         if algorithm_id == "CELLORACLE":
             actual_result["expression_contract"] = {
                 "version": CELLORACLE_INPUT_CONTRACT_VERSION,
-                "mode": resolve_celloracle_expression_mode(project_manifest),
+                "mode": resolve_celloracle_expression_mode(scope_manifest),
             }
 
         saved_result_path = write_algorithm_result(
@@ -1976,6 +2202,7 @@ def stop_and_delete_project(project_id: str) -> None:
     finalize_project_stop(project_id, summary.get("stopping_targets", []))
 
     shutil.rmtree(project_dir, ignore_errors=True)
+    remove_project_runtime_mirror(project_id)
 
 
 def prepare_algorithm_task_for_rerun(

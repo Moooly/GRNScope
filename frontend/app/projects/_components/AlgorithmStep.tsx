@@ -89,7 +89,7 @@ export default function AlgorithmStep({
 
     return (
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">
+        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
           {title}
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -209,8 +209,8 @@ export default function AlgorithmStep({
                       </span>
                     </span>
                     <span
-                      className={`text-slate-400 transition ${
-                        showUnavailable ? "rotate-180 text-[#1b75a6]" : ""
+                      className={`text-slate-500 transition ${
+                        showUnavailable ? "rotate-180 text-brand" : ""
                       }`}
                       aria-hidden="true"
                     >

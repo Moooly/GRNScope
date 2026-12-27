@@ -4,6 +4,9 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { API_BASE } from "./_lib/apiConfig";
 import { apiFetch } from "./_lib/clientIdentity";
+import { modalDialog } from "./_lib/modalDialog";
+import { MODAL_EXIT_MS } from "./_lib/motion";
+import { useEscapeKey } from "./_lib/useEscapeKey";
 
 export type ContactSupportContext = {
   question?: string;
@@ -31,10 +34,8 @@ function projectIdFromPageUrl(pageUrl?: string | null) {
     const projectId = decodeURIComponent(match[1]);
     return projectId === "sample" ? "demo" : projectId;
   } catch {
-    const match = candidate.match(/\/projects\/([^/?#]+)/);
-    if (!match?.[1]) return "";
-    const projectId = decodeURIComponent(match[1]);
-    return projectId === "sample" ? "demo" : projectId;
+    // A malformed escape in a copied address should not break the dialog.
+    return "";
   }
 }
 
@@ -50,20 +51,9 @@ export default function ContactSupportModal({
   const [errorMessage, setErrorMessage] = useState("");
   const [isClosing, setIsClosing] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    panelRef.current?.focus();
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [open]);
+  useEscapeKey(open, requestClose);
 
   useEffect(() => {
     if (!open) return;
@@ -99,11 +89,12 @@ export default function ContactSupportModal({
       closeTimerRef.current = null;
       setIsClosing(false);
       onClose();
-    }, 480);
+    }, MODAL_EXIT_MS);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (status === "sending" || isClosing) return;
     const trimmedQuestion = question.trim();
     if (!trimmedQuestion) {
       setStatus("error");
@@ -124,9 +115,8 @@ export default function ContactSupportModal({
         body: JSON.stringify({
           question: trimmedQuestion,
           reply_to_email: replyToEmail.trim() || null,
-          page_url:
-            context.pageUrl ||
-            (typeof window !== "undefined" ? window.location.href : null),
+          // Drop the fragment: it can hold a private project link.
+          page_url: (context.pageUrl || window.location.href).split("#")[0],
           project_id: trimmedProjectId || null,
           algorithm_id: context.algorithmId || null,
         }),
@@ -157,62 +147,53 @@ export default function ContactSupportModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 px-6 py-10 backdrop-blur-sm ${
+      className={`fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 p-2 sm:px-6 sm:py-8 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
       onClick={requestClose}
     >
       <div
-        ref={panelRef}
+        ref={modalDialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        tabIndex={-1}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            requestClose();
-          }
-          if (event.key !== "Tab") return;
-          const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
-          ));
-          const first = controls[0];
-          const last = controls[controls.length - 1];
-          if (!first || !last) { event.preventDefault(); return; }
-          if (event.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) {
-            event.preventDefault(); last.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault(); first.focus();
-          }
-        }}
-        className={`max-h-[calc(100dvh-5rem)] w-full max-w-lg overflow-y-auto rounded-[1.75rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
+        className={`max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-4 sm:max-h-[calc(100dvh-4rem)] sm:p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
           isClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-5">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#1b75a6]">
+            <p className="text-xs font-bold uppercase tracking-widest text-brand">
               Contact
             </p>
-            <h2 id={titleId} className="mt-2 text-2xl font-bold tracking-tight text-slate-950">
-              Tell us what happened
+            <h2 id={titleId} className="mt-2 text-xl font-bold tracking-tight text-ink sm:text-2xl">
+              How can we help?
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
               Describe the question or error you encountered. The current page will be included automatically.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={requestClose}
+            aria-label="Close contact form"
+            className="-mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-ink"
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="m3 3 10 10M3 13 13 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
 
         {status === "sent" ? (
-          <div className="mt-6 rounded-[1.25rem] border border-emerald-100 bg-emerald-50 p-4 text-sm font-bold text-emerald-700">
+          <div className="mt-6 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm font-bold text-emerald-700">
             Message sent. We will review it soon.
           </div>
         ) : (
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
             <label className="block">
-              <span className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">
+              <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
                 Project ID (optional)
               </span>
               <input
@@ -222,13 +203,13 @@ export default function ContactSupportModal({
                 maxLength={120}
                 autoCapitalize="none"
                 spellCheck={false}
-                className="mt-2 w-full rounded-[1.1rem] border border-slate-200 bg-white px-4 py-3 font-mono text-sm font-semibold text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-400 focus:border-[#1b75a6] focus:ring-4 focus:ring-sky-100"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 font-mono text-sm font-semibold text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-500 focus:border-brand focus:ring-4 focus:ring-sky-100"
                 placeholder="Project ID"
               />
             </label>
 
             <label className="block">
-              <span className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">
+              <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
                 Your question
               </span>
               <textarea
@@ -236,26 +217,26 @@ export default function ContactSupportModal({
                 onChange={(event) => setQuestion(event.target.value)}
                 rows={6}
                 maxLength={4000}
-                className="mt-2 w-full resize-y rounded-[1.1rem] border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#1b75a6] focus:bg-white focus:ring-4 focus:ring-sky-100"
+                className="mt-2 w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand focus:bg-white focus:ring-4 focus:ring-sky-100"
                 placeholder="Describe the problem, what you expected, or what you need help with."
               />
             </label>
 
             <label className="block">
-              <span className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">
+              <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
                 Email for reply (optional)
               </span>
               <input
                 value={replyToEmail}
                 onChange={(event) => setReplyToEmail(event.target.value)}
                 type="email"
-                className="mt-2 w-full rounded-[1.1rem] border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#1b75a6] focus:ring-4 focus:ring-sky-100"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-brand focus:ring-4 focus:ring-sky-100"
                 placeholder="name@example.com"
               />
             </label>
 
             {status === "error" && (
-              <p className="rounded-[1rem] border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
+              <p className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
                 {errorMessage}
               </p>
             )}
@@ -264,14 +245,14 @@ export default function ContactSupportModal({
               <button
                 type="button"
                 onClick={requestClose}
-                className="rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                className="grn-action grn-action-secondary"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={status === "sending"}
-                className="rounded-full bg-[#1b75a6] px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-sky-900/15 transition hover:bg-[#16638f] disabled:cursor-not-allowed disabled:opacity-60"
+                className="grn-action grn-action-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {status === "sending" ? "Sending..." : "Send message"}
               </button>

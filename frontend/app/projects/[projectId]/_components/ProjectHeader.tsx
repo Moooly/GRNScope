@@ -1,10 +1,16 @@
-import { formatFileNameForDisplay } from "../../_components/FileNameDisplay";
+import { formatFileNameForDisplay } from "../../_lib/formatFileName";
 import type { ReactNode } from "react";
 
 type ProjectHeaderProps = {
   projectName: string;
+  /** Replaces the plain heading; it must contain the page's h1. */
+  title?: ReactNode;
   projectId?: string | null;
+  share?: ReactNode;
   projectDescription?: string;
+  actions?: ReactNode;
+  progressPercent?: number | null;
+  alertBanner?: ReactNode;
   overallStatus?: string | null;
   projectContext?: ReactNode;
   viewSelector?: ReactNode;
@@ -13,8 +19,13 @@ type ProjectHeaderProps = {
 
 export default function ProjectHeader({
   projectName,
+  title,
   projectId,
+  share,
   projectDescription,
+  actions,
+  progressPercent,
+  alertBanner,
   overallStatus,
   projectContext,
   viewSelector,
@@ -24,41 +35,72 @@ export default function ProjectHeader({
   const displayProjectName = formatFileNameForDisplay(projectName, 44);
 
   return (
-    <header className={`border-b border-[#213f54]/35 ${viewSelector ? "" : "pb-6"}`}>
-      <div className="mb-2 flex flex-wrap items-center gap-3">
-        <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#1b75a6]">
-          Project detail
-        </p>
-        {projectId ? (
-          <span
-            className="inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-xs font-bold text-slate-600"
-            title={`Project ID: ${projectId}`}
-          >
-            <span className="uppercase tracking-[0.16em] text-slate-400">
-              Project ID
-            </span>
-            <span className="min-w-0 select-all overflow-hidden text-ellipsis whitespace-nowrap font-mono text-slate-800">
-              {projectId}
-            </span>
-          </span>
+    <header className="relative">
+      <div className="grn-enter relative z-[55] flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-[1_1_15rem]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {title ?? (
+              <h1
+                className="min-w-0 max-w-full text-xl font-bold tracking-tight text-ink sm:text-2xl sm:leading-tight"
+                title={projectName}
+              >
+                <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                  {displayProjectName}
+                </span>
+              </h1>
+            )}
+
+            {projectId ? (
+              <span
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-white/85 px-2.5 py-0.5 text-xs font-semibold text-slate-500"
+                title={`Project ID: ${projectId}`}
+              >
+                <span className="uppercase tracking-widest text-slate-500">ID</span>
+                <span className="min-w-0 select-all overflow-hidden text-ellipsis whitespace-nowrap font-mono text-slate-700">
+                  {projectId}
+                </span>
+              </span>
+            ) : null}
+
+            {share}
+          </div>
+        </div>
+
+        {actions ? (
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {actions}
+          </div>
         ) : null}
       </div>
-      <h1
-        className="min-w-0 max-w-full text-3xl font-bold tracking-tight text-slate-950 sm:text-[2.15rem] lg:text-[2.35rem] lg:leading-[1.05]"
-        title={projectName}
-      >
-        <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
-          {displayProjectName}
-        </span>
-      </h1>
+
       {projectDescription ? (
-        <p className="mt-4 max-w-3xl text-base leading-7 text-slate-700">
+        <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
           {projectDescription}
         </p>
       ) : null}
-      {projectContext}
+
+      {alertBanner ? <div className="mt-3">{alertBanner}</div> : null}
+
+      {typeof progressPercent === "number" ? (
+        <div
+          className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-slate-200/80"
+          role="progressbar"
+          aria-label="Overall analysis progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPercent}
+        >
+          <div
+            className="h-full rounded-full bg-brand transition-[width] duration-500 ease-out"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+      ) : null}
+
+      {projectContext ? <div className="grn-enter grn-enter-2">{projectContext}</div> : null}
+
       {viewSelector || projectActions ? (
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
           {viewSelector ? <div>{viewSelector}</div> : null}
           {projectActions ? <div className="pb-2">{projectActions}</div> : null}
         </div>

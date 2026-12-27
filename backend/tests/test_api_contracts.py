@@ -31,13 +31,13 @@ def request() -> Request:
 
 async def capture_demo_responses() -> dict:
     with patch("app.api.project_reads.list_project_directories", return_value=[]):
-        project_list = await project_reads.list_projects(request(), Response())
-    project_detail = await project_reads.get_project("demo", request(), Response())
-    project_metadata = await project_reads.get_project_metadata("demo", request(), Response())
-    result_list = await results.get_project_results("demo", request(), Response())
+        project_list = project_reads.list_projects(request(), Response())
+    project_detail = project_reads.get_project("demo", request(), Response())
+    project_metadata = project_reads.get_project_metadata("demo", request(), Response())
+    result_list = results.get_project_results("demo", request(), Response())
 
     responses = {
-        "algorithm": algorithm.read_algorithm("PIDC"),
+        "algorithm": algorithm.read_algorithm("PIDC", Response()),
         "project_list": project_list,
         "project_detail": project_detail,
         "project_metadata": project_metadata,
@@ -76,8 +76,13 @@ def test_read_routes_expose_response_schemas() -> None:
     assert "/api/projects/create-pending" in paths
     assert "/api/projects/{project_id}/upload-and-start" in paths
     assert "/api/projects/{project_id}/elastic-net" in paths
-    assert len(paths) == 43
-    assert sum(len(methods) for methods in paths.values()) == 45
+    assert "/api/projects/{project_id}/status" in paths
+    assert "put" in paths["/api/projects/{project_id}/completion-email"]
+    assert {"get", "post", "delete"} == set(paths["/api/projects/{project_id}/share-link"])
+    assert set(paths["/api/projects/{project_id}/expression-report"]) == {"post"}
+    assert set(paths["/api/projects/{project_id}/pathways"]) == {"post"}
+    assert len(paths) == 51
+    assert sum(len(methods) for methods in paths.values()) == 55
     expected = [
         "/api/algorithms",
         "/api/algorithms/recommended",
@@ -119,8 +124,8 @@ def test_job_and_result_envelopes_keep_manifest_fields() -> None:
     )
     assert json.dumps(encoded, sort_keys=True) == json.dumps(payload, sort_keys=True)
 
-    result = asyncio.run(
-        results.get_algorithm_result("demo", "PIDC", request(), Response(), limit=2)
+    result = results.get_algorithm_result(
+        "demo", "PIDC", request(), Response(), limit=2
     )
     encoded_result = AlgorithmResultResponse.model_validate(result).model_dump(
         exclude_unset=True, mode="json"

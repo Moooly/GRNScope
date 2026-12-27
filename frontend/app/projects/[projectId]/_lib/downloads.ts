@@ -38,7 +38,8 @@ function serializedSvg(svg: SVGSVGElement) {
   clone.querySelectorAll<SVGElement>("[data-export-fill]").forEach((node) => node.setAttribute("fill", node.dataset.exportFill ?? ""));
   clone.querySelectorAll<SVGElement>("[data-export-stroke]").forEach((node) => node.setAttribute("stroke", node.dataset.exportStroke ?? ""));
   clone.querySelectorAll<SVGElement>("[data-export-weight]").forEach((node) => node.setAttribute("font-weight", node.dataset.exportWeight ?? ""));
-  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  // XMLSerializer writes the SVG namespace on the outermost element.
+  clone.removeAttribute("xmlns");
   clone.style.fontFamily = WEBSITE_FONT_FAMILY;
 
   const viewBox = clone.viewBox.baseVal;
@@ -84,11 +85,68 @@ function serializedSvg(svg: SVGSVGElement) {
     background.setAttribute("fill", "white");
     clone.insertBefore(background, clone.firstChild);
   }
-  return {
-    markup: new XMLSerializer().serializeToString(clone),
-    width,
-    height,
-  };
+  // Export annotations independently of page styles, transient focus and zoom controls.
+  clone.querySelectorAll("[tabindex]").forEach(node => node.removeAttribute("tabindex"));
+  const caption = clone.dataset.figureCaption;
+  if (caption) {
+    clone.removeAttribute("class");
+    clone.removeAttribute("style");
+    clone.setAttribute("font-family", WEBSITE_FONT_FAMILY);
+    const ns = "http://www.w3.org/2000/svg";
+    const lines: string[] = [];
+    // Wrap at clause boundaries first, keeping short labels with their values.
+    const maxChars = Math.max(1, Math.floor(width / 7));
+    for (const part of caption.split(" · ")) {
+      const last = lines.at(-1);
+      if (last && last.length + part.length + 3 <= maxChars) {
+        lines[lines.length - 1] += " · " + part;
+        continue;
+      }
+      let line = "";
+      for (const word of part.split(/\s+/)) {
+        if (line && line.length + word.length + 1 > maxChars) {
+          lines.push(line);
+          line = "";
+        }
+        line += (line ? " " : "") + word;
+      }
+      lines.push(line);
+    }
+    const header = 18 * lines.length + 22;
+    const padding = 12;
+    const output = document.createElementNS(ns, "svg");
+    const finalWidth = width + padding * 2;
+    const finalHeight = height + header + padding;
+    output.setAttribute("width", String(finalWidth));
+    output.setAttribute("height", String(finalHeight));
+    output.setAttribute("viewBox", `0 0 ${finalWidth} ${finalHeight}`);
+    output.setAttribute("font-family", WEBSITE_FONT_FAMILY);
+    const title = document.createElementNS(ns, "title");
+    title.textContent = caption;
+    const background = document.createElementNS(ns, "rect");
+    background.setAttribute("width", "100%");
+    background.setAttribute("height", "100%");
+    background.setAttribute("fill", "white");
+    output.append(title, background);
+    lines.forEach((line, i) => {
+      const text = document.createElementNS(ns, "text");
+      text.setAttribute("x", String(padding));
+      text.setAttribute("y", String(21 + i * 18));
+      text.setAttribute("font-size", "12");
+      text.setAttribute("font-weight", "700");
+      text.setAttribute("fill", "#1e3040");
+      text.textContent = line;
+      output.append(text);
+    });
+    const rule = document.createElementNS(ns, "path");
+    rule.setAttribute("d", `M${padding} ${header - 9}h${width}`);
+    rule.setAttribute("stroke", "#bdcbd4");
+    clone.setAttribute("x", String(padding));
+    clone.setAttribute("y", String(header));
+    output.append(rule, clone);
+    return { markup: new XMLSerializer().serializeToString(output), width: finalWidth, height: finalHeight };
+  }
+  return { markup: new XMLSerializer().serializeToString(clone), width, height };
 }
 
 export function downloadSvg(svg: SVGSVGElement, filename: string, emit: FileSink = downloadBlob) {

@@ -51,7 +51,8 @@ async def exercise():
     background=BackgroundTasks()
     uploaded=await projects.upload_project_dataset_and_start(project_id, background, request, Response(),
         expression_matrix=UploadFile(filename='synthetic.csv',file=io.BytesIO(content)),
-        pseudotime=None,ground_truth=None,cluster_labels=None,gene_ordering=None,custom_tf_list=None)
+        pseudotime=None,ground_truth=None,cluster_labels=None,gene_ordering=None,custom_tf_list=None,
+        cell_labels=None,second_expression_matrix=None)
     print(json.dumps({'upload':uploaded}),flush=True)
     assert uploaded['ok'],uploaded
     await background()
@@ -67,7 +68,7 @@ async def exercise():
     assert all(t['status']=='Completed' for t in manifest['tasks']),manifest
     counts={}
     for algorithm in ['PEARSON','GENIE3','CELLORACLE']:
-        payload=await results.get_algorithm_result(project_id,algorithm,request,Response(),limit=0)
+        payload=results.get_algorithm_result(project_id,algorithm,request,Response(),limit=0)
         assert payload['result']['top_edges'],algorithm
         counts[algorithm]=len(payload['result']['top_edges'])
     print(json.dumps({'fresh_inference_edges':counts}),flush=True)

@@ -57,18 +57,18 @@ export default function ProjectCard({
     typeof project.cellCount === "number" ? project.cellCount.toLocaleString() : "-";
 
   return (
-    <article className="group relative flex h-[9.75rem] flex-col rounded-[1.1rem] border border-slate-200 bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:border-[#1b75a6]/25 hover:shadow-[0_12px_28px_rgba(15,23,42,0.08)]">
+    <article className="group relative flex h-[9.75rem] flex-col rounded-2xl border border-slate-200 bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:border-brand/25 hover:shadow-[0_12px_28px_rgba(15,23,42,0.08)]">
       <Link
         href={`/projects/${project.id}`}
         aria-label={`Open ${project.name}`}
-        className="absolute inset-0 z-10 rounded-[1.1rem] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/20"
+        className="absolute inset-0 z-10 rounded-2xl"
       />
 
       <div className="pointer-events-none relative z-20 flex flex-1 flex-col">
         <div className="flex items-start gap-2">
           <h3
             title={project.name}
-            className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-6 tracking-[-0.015em] text-slate-900"
+            className="min-w-0 flex-1 truncate text-base font-semibold leading-6 tracking-tight text-slate-900"
           >
             {project.name}
           </h3>
@@ -84,10 +84,10 @@ export default function ProjectCard({
                 aria-haspopup="menu"
                 aria-expanded={isMenuOpen}
                 aria-label="Project actions"
-                className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1b75a6]/15 ${
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition ${
                   isMenuOpen
                     ? "bg-slate-100 text-slate-700"
-                    : "text-slate-300 hover:bg-slate-100 hover:text-slate-700"
+                    : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 }`}
               >
                 <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true">
@@ -112,7 +112,7 @@ export default function ProjectCard({
                         setIsMenuOpen(false);
                         onRename(project);
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition hover:bg-brand-tint hover:text-brand"
                     >
                       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
                         <path d="M13.2 3.8 15.5 6.1M4 16h2.4l8.4-8.4-2.4-2.4L4 13.6V16Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -136,7 +136,7 @@ export default function ProjectCard({
                       className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition ${
                         canStop
                           ? "text-amber-700 hover:bg-amber-50"
-                          : "cursor-not-allowed text-slate-300"
+                          : "cursor-not-allowed text-slate-400"
                       }`}
                     >
                       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
@@ -169,37 +169,37 @@ export default function ProjectCard({
           ) : null}
         </div>
         <div className="mt-1.5 flex min-w-0 items-center gap-2">
-          <span className={`inline-flex h-[1.375rem] shrink-0 items-center gap-1.5 rounded-full px-2 text-[11px] font-semibold leading-none ring-1 ring-inset ${status.badgeClassName}`}>
+          <span className={`inline-flex h-[1.375rem] shrink-0 items-center gap-1.5 rounded-full px-2 text-xs font-semibold leading-none ring-1 ring-inset ${status.badgeClassName}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${status.dotClassName}`} aria-hidden="true" />
             {status.label}
           </span>
-          <span className="truncate text-[11px] font-medium leading-5 text-slate-400">
+          <span className="truncate text-xs font-medium leading-5 text-slate-500">
             Created {createdAtLabel}
           </span>
         </div>
 
         <div className="mt-auto grid grid-cols-[0.8fr_0.8fr_1.4fr] gap-3 border-t border-slate-100 pt-3">
           <div>
-            <p className="text-[15px] font-semibold leading-5 tabular-nums text-slate-800">
+            <p className="text-base font-semibold leading-5 tabular-nums text-slate-800">
               {geneSummary}
             </p>
-            <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+            <p className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-slate-500">
               Genes
             </p>
           </div>
           <div>
-            <p className="text-[15px] font-semibold leading-5 tabular-nums text-slate-800">
+            <p className="text-base font-semibold leading-5 tabular-nums text-slate-800">
               {cellSummary}
             </p>
-            <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+            <p className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-slate-500">
               Cells
             </p>
           </div>
           <div>
-            <p className="text-[15px] font-semibold leading-5 tabular-nums text-slate-800">
+            <p className="text-base font-semibold leading-5 tabular-nums text-slate-800">
               {algorithmSummary}
             </p>
-            <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+            <p className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-slate-500">
               Algorithms
             </p>
           </div>
@@ -273,6 +273,13 @@ function getProjectStatus(project: Project) {
       label: "Running",
       badgeClassName: "bg-sky-50 text-sky-700 ring-sky-200/80",
       dotClassName: "bg-sky-500",
+    };
+  }
+  if (tasks.some((task) => task.status === "Stopping") || latestJob.overall_status === "Stopping") {
+    return {
+      label: "Stopping",
+      badgeClassName: "bg-amber-50 text-amber-700 ring-amber-200/80",
+      dotClassName: "bg-amber-500",
     };
   }
   if (

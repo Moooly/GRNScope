@@ -56,7 +56,7 @@ export async function buildPublicationFigure(source: Core, context: NetworkFigur
       `Selection: ${context.selectionRule || "Displayed relationships"}`,
       `${T === PALETTES.soft ? "Blue" : "Orange"} circles are transcription factors; ${T === PALETTES.soft ? "yellow" : "grey"} circles are other genes. Node diameter runs linearly (1:10) from the smallest to the largest value of ${sizeBy === "out" ? "the number of displayed genes each gene regulates" : sizeBy === "in" ? "the number of displayed regulators of each gene" : "displayed connections"}. Layout distance represents connectivity, not biological distance; connected genes are drawn a fixed rim-to-rim distance apart where the topology allows; in dense networks each gene is placed by its three strongest edges. Edges passing under an unrelated gene are drawn lighter.`,
       "All edges share one colour. Arrowhead = activation, bar = repression, no tip = sign unknown. A solid line has a resolved direction (the tip marks the regulated gene); a dashed line has no resolved direction (the tip sits at the listed target).",
-      `Line width: ${widthBy === "support" ? "number of selected methods reporting the relationship" : "evidence (per-target rank, 0–1)"}.${hasConfidence ? " Opacity: bootstrap confidence (≥ 0.8 solid, 0.5–0.8 45%, < 0.5 15%); relationships without a verified value are solid." : ""}`,
+      `Line width: ${widthBy === "support" ? "number of selected methods reporting the relationship" : "evidence (per-target rank, 0–1)"}.${hasConfidence ? " Opacity: bootstrap confidence (≥ 0.8 solid, 0.5–0.8 60%, < 0.5 35%); relationships without a verified value are solid." : ""}`,
       ...(pins.length ? [`Pinned labels: ${pins.join(", ")}`] : []),
     ];
     const measure = document.createElement("canvas").getContext("2d");
@@ -115,6 +115,7 @@ export async function buildPublicationFigure(source: Core, context: NetworkFigur
     add("desc", {}, descriptions.join("\n"));
     add("rect", { width: WIDTH, height, fill: T.ground });
     text(32, 34, "Regulatory network", 24);
+    text(WIDTH - 32, 33, `${source.nodes().length} genes  ·  ${shownEdges.length} edges  ·  ${methodCount} methods`).setAttribute("text-anchor", "end");
     const drawing = document.importNode(parsed.documentElement, true);
     drawing.setAttribute("x", "0"); drawing.setAttribute("y", "48");
     drawing.setAttribute("width", String(WIDTH)); drawing.setAttribute("height", String(GRAPH_HEIGHT));

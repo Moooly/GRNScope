@@ -26,17 +26,17 @@
 }
 
 .grn-edge-count-eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #1b75a6;
+  color: var(--color-brand);
 }
 
 .grn-edge-count-delta {
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
@@ -91,7 +91,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: rgb(27 117 166 / 0.1);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #35708f;
 }
@@ -108,9 +108,9 @@
   border: 1px solid rgb(27 117 166 / 0.28);
   border-radius: 999px;
   background: #ffffff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  color: #1b75a6;
+  color: var(--color-brand);
   transition:
     background 0.15s,
     border-color 0.15s;

@@ -142,19 +142,21 @@ def load_project_data(project_dir: Path, *, demo: bool = False) -> dict:
     add(
         "original",
         "expression",
-        project.get("expression_source_path") or project.get("expression_path"),
+        project.get("expression_source_path") or project.get("expression_full_path") or project.get("expression_path"),
         metadata.get("expression_filename") or project.get("expression_filename"),
     )
     if not project.get("pseudotime_estimated"):
         add(
             "original",
             "pseudotime",
-            project.get("pseudotime_source_path") or project.get("pseudotime_path"),
+            project.get("pseudotime_full_path") or project.get("pseudotime_source_path") or project.get("pseudotime_path"),
             metadata.get("pseudotime_filename") or project.get("pseudotime_filename"),
         )
     for role, path_key, name_key in (
         ("ground_truth", "ground_truth_path", "ground_truth_filename"),
         ("cluster_labels", "cluster_labels_path", "cluster_labels_filename"),
+        ("second_expression", "second_expression_path", "second_expression_filename"),
+        ("cell_labels", "cell_labels_path", "cell_labels_filename"),
         ("gene_ordering", "gene_ordering_path", "gene_ordering_filename"),
         ("tf_list", "custom_tf_list_path", "custom_tf_list_filename"),
     ):

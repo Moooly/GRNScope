@@ -1,17 +1,24 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 import csv
+import gzip
+import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+from starlette.responses import StreamingResponse
 
 from ..api_contracts import AlgorithmResultResponse, ProjectResultsResponse
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_owner
+from .client_identity import cache_publicly, get_or_create_client_id, require_project_reader
 from ..repositories.job_repository import read_jobs_manifest
+from ..services.group_comparison_service import dataset_folder
 from ..services.result_service import read_algorithm_result
 from ..services.bootstrap_benchmark_service import saved_bootstrap_benchmark
 from ..services.beeline_service import (
@@ -30,6 +37,7 @@ from ..services.demo_service import (
     get_demo_ranked_edges_path,
     is_demo_project,
 )
+from ..services.literature_link_service import build_literature_links
 from ..services.visualization_context_service import (
     build_ground_truth_context,
     build_visualization_context,
@@ -60,7 +68,7 @@ def get_elastic_net(project_id: str, payload: ElasticNetRequest, request: Reques
         project_dir = get_demo_project_root()
     else:
         project_dir = PROJECTS_ROOT / project_id
-        require_project_owner(project_dir, owner_id)
+        require_project_reader(project_dir, owner_id, request)
     try:
         return {"ok": True, **project_elastic_net(
             project_dir, [(pair.source, pair.target) for pair in payload.pairs], payload.scope_id,
@@ -110,9 +118,141 @@ CLIENT_RESULT_EDGE_FIELDS = {
 
 @lru_cache(maxsize=128)
 def cached_repeat_run_stability(
-    ranked_edge_paths: tuple[tuple[str, str], ...],
+    ranked_edge_files: tuple[tuple[str, str, int, int], ...],
 ) -> dict:
-    return compute_repeat_run_spearman_from_paths(dict(ranked_edge_paths))
+    return compute_repeat_run_spearman_from_paths({run: path for run, path, _, _ in ranked_edge_files})
+
+
+_RESULT_PAYLOAD_CACHE_LIMIT = 96
+_result_payload_cache: OrderedDict[tuple, dict] = OrderedDict()
+# Compressed bodies: a full batch can be 20 MB of JSON but is 1 MB gzipped.
+_batch_cache: OrderedDict[tuple, tuple[bytes, str]] = OrderedDict()
+_path_stats_cache: OrderedDict[tuple, dict] = OrderedDict()
+_result_cache_lock = Lock()
+
+
+def _stat_signature(path: Path | None) -> tuple[str, int, int] | None:
+    if path is None:
+        return None
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (str(path), st.st_mtime_ns, st.st_size)
+
+
+def _cache_get(cache: OrderedDict, key: tuple):
+    with _result_cache_lock:
+        value = cache.get(key)
+        if value is not None:
+            cache.move_to_end(key)
+        return value
+
+
+def _cache_put(cache: OrderedDict, key: tuple, value, limit: int) -> None:
+    with _result_cache_lock:
+        cache[key] = value
+        cache.move_to_end(key)
+        while len(cache) > limit:
+            cache.popitem(last=False)
+
+
+def _accepts_gzip(header: str) -> bool:
+    for item in header.lower().split(","):
+        name, _, params = item.partition(";")
+        if name.strip() != "gzip":
+            continue
+        if not params:
+            return True
+        try:
+            return float(params.partition("=")[2]) > 0
+        except ValueError:
+            return False
+    return False
+
+
+def _batch_response(request: Request, response: Response, key: tuple, build) -> Response:
+    """Send a batch that is serialized and compressed once, then reused.
+
+    ``response`` already holds the cookie and cache headers.
+    """
+    entry = _cache_get(_batch_cache, key)
+    if entry is None:
+        body = json.dumps(build(), separators=(",", ":")).encode("utf-8")
+        entry = (gzip.compress(body, 5, mtime=0), f'W/"{hashlib.sha256(body).hexdigest()[:32]}"')
+        _cache_put(_batch_cache, key, entry, 24)
+    packed, etag = entry
+    response.headers["ETag"] = etag
+    response.headers["Vary"] = "Accept-Encoding"
+    validators = {tag.strip() for tag in request.headers.get("if-none-match", "").split(",")}
+    if etag in validators or etag[2:] in validators or "*" in validators:
+        reply = Response(status_code=304)
+    elif _accepts_gzip(request.headers.get("accept-encoding", "")):
+        response.headers["Content-Encoding"] = "gzip"
+        reply = Response(content=packed, media_type="application/json")
+    else:
+        reply = Response(content=gzip.decompress(packed), media_type="application/json")
+        # Keep the outer gzip middleware from compressing a gzip;q=0 response.
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            reply.headers["Content-Encoding"] = "identity"
+    reply.raw_headers.extend(response.raw_headers)
+    return reply
+
+
+def _pack_edges(payload: dict) -> dict:
+    """Share field names only for uniform rows. Never change cached objects."""
+    rows = payload.get("top_edges")
+    if not rows or len(rows) < 2:
+        return payload
+    fields = tuple(rows[0])
+    if any(tuple(row) != fields for row in rows):
+        return payload
+    return {**payload, "edge_fields": fields, "top_edges": [list(row.values()) for row in rows]}
+
+
+def _pack_result(result: dict) -> dict:
+    packed = _pack_edges(result)
+    if result.get("scopes"):
+        packed = {**packed, "scopes": {
+            key: _pack_edges(scope) for key, scope in result["scopes"].items()
+        }}
+    return packed
+
+
+def _load_batch(algorithm_ids: list[str], load, compact: bool = False) -> dict[str, dict]:
+    batch = {}
+    for algorithm_id in algorithm_ids:
+        try:
+            result = load(algorithm_id)
+            batch[algorithm_id] = _pack_result(result) if compact else result
+        except FileNotFoundError:
+            continue
+    return batch
+
+
+def _cached_beeline_path_stats(
+    ranked_edges_path: Path,
+    reference_edges: list[dict],
+    gt_signature: tuple,
+) -> dict:
+    stat_sig = _stat_signature(ranked_edges_path)
+    if stat_sig is None:
+        return compute_beeline_path_stats(ranked_edges_path, reference_edges)
+    cache_key = (stat_sig, gt_signature)
+    cached = _cache_get(_path_stats_cache, cache_key)
+    if cached is not None:
+        return cached
+    stats = compute_beeline_path_stats(ranked_edges_path, reference_edges)
+    _cache_put(_path_stats_cache, cache_key, stats, 256)
+    return stats
+
+
+def _stored_result_stat(project_dir: Path, algorithm_id: str) -> tuple[str, int, int] | None:
+    primary = project_dir / "results" / algorithm_id.upper() / "result.json"
+    sig = _stat_signature(primary)
+    if sig is not None:
+        return sig
+    return _stat_signature(project_dir / "results" / f"{algorithm_id}.json")
 
 
 def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
@@ -129,6 +269,13 @@ def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
     if not reference_edges:
         return result
 
+    gt_signature = (
+        str(project_dir),
+        ground_truth.get("filename"),
+        ground_truth.get("eligible_edge_count"),
+        ground_truth.get("analysis_gene_count"),
+    )
+
     def stats_for_payload(payload: dict) -> dict | None:
         run_paths = payload.get("run_ranked_edges_paths")
         path_value = None
@@ -141,9 +288,10 @@ def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
         if not path_value:
             return None
         try:
-            return compute_beeline_path_stats(
+            return _cached_beeline_path_stats(
                 Path(str(path_value)),
                 reference_edges,
+                gt_signature,
             )
         except (OSError, UnicodeError, ValueError):
             return None
@@ -173,18 +321,19 @@ def attach_beeline_path_stats(result: dict, project_dir: Path) -> dict:
 
 
 @router.get("/api/projects/{project_id}/visualization-context")
-async def get_visualization_context(
+def get_visualization_context(
     project_id: str,
     request: Request,
     response: Response,
     genes: str | None = None,
+    group: Literal["a", "b"] | None = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         project_dir = get_demo_project_root()
     else:
         project_dir = PROJECTS_ROOT / project_id
-        require_project_owner(project_dir, owner_id)
+        require_project_reader(project_dir, owner_id, request)
 
     requested_genes = [
         value.strip()
@@ -193,9 +342,12 @@ async def get_visualization_context(
     ]
     try:
         context = build_visualization_context(
-            project_dir=project_dir,
+            project_dir=project_dir if is_demo_project(project_id)
+            else dataset_folder(project_dir, group),
             requested_genes=requested_genes,
         )
+        if is_demo_project(project_id):
+            cache_publicly(response)
         return {
             "ok": True,
             "project_id": project_id,
@@ -205,6 +357,43 @@ async def get_visualization_context(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/api/projects/{project_id}/literature-links")
+def get_literature_links(project_id: str, request: Request, response: Response):
+    owner_id = get_or_create_client_id(request, response)
+    if is_demo_project(project_id):
+        project_dir = get_demo_project_root()
+        cache_publicly(response)
+    else:
+        project_dir = PROJECTS_ROOT / project_id
+        require_project_reader(project_dir, owner_id, request)
+    try:
+        context = build_literature_links(project_dir=project_dir)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"ok": True, "project_id": project_id, **context}
+
+
+class PathwayRequest(BaseModel):
+    genes: list[str] = Field(max_length=20_000)
+    regulator: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/api/projects/{project_id}/pathways")
+def get_pathways(project_id: str, payload: PathwayRequest, request: Request, response: Response):
+    from ..services.pathway_service import project_pathways
+
+    owner_id = get_or_create_client_id(request, response)
+    if is_demo_project(project_id):
+        project_dir = get_demo_project_root()
+    else:
+        project_dir = PROJECTS_ROOT / project_id
+        require_project_reader(project_dir, owner_id, request)
+    try:
+        return {"ok": True, **project_pathways(project_dir=project_dir, genes=payload.genes, without=payload.regulator)}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 def compact_result_for_client(result: dict) -> dict:
@@ -307,15 +496,17 @@ def compact_result_for_client(result: dict) -> dict:
 
         repeat_run_stability = summary.get("repeat_run_stability")
         if not isinstance(repeat_run_stability, dict) and isinstance(run_paths, dict):
-            normalized_paths = tuple(
-                sorted(
-                    (str(run_id), str(path))
-                    for run_id, path in run_paths.items()
-                    if path
-                )
-            )
-            if normalized_paths:
-                repeat_run_stability = cached_repeat_run_stability(normalized_paths)
+            files = []
+            for run_id, path in run_paths.items():
+                if not path:
+                    continue
+                try:
+                    stat = Path(path).stat()
+                except OSError:
+                    continue
+                files.append((str(run_id), str(path), stat.st_mtime_ns, stat.st_size))
+            if run_paths:
+                repeat_run_stability = cached_repeat_run_stability(tuple(sorted(files)))
 
         early_stopping = summary.get("early_stopping")
         compact_early_stopping = None
@@ -423,12 +614,19 @@ def compact_result_for_client(result: dict) -> dict:
         return compact_summary
 
     compact_scopes = {}
+    edges_per_target = int(
+        (result.get("confidence_summary") or {}).get("max_regulators_per_target") or 20
+    )
     scopes = result.get("scopes")
     if isinstance(scopes, dict):
         for scope_id, scope_payload in scopes.items():
             if not isinstance(scope_payload, dict):
                 continue
+            if scope_payload.get("scope_type") == "half":
+                continue  # Only a chance baseline; never a network to browse.
             scope_edges = scope_payload.get("top_edges") or []
+            if scope_payload.get("scope_type") == "group":
+                scope_edges = strongest_per_target(scope_edges, edges_per_target)
             compact_scopes[str(scope_id)] = {
                 "scope_id": scope_payload.get("scope_id") or scope_id,
                 "scope_label": scope_payload.get("scope_label") or scope_id,
@@ -470,11 +668,25 @@ def compact_result_for_client(result: dict) -> dict:
         "beeline_path_stats": result.get("beeline_path_stats"),
         "bootstrap_benchmark": result.get("bootstrap_benchmark"),
         "top_edges": compact_edges,
-        "scope_order": result.get("scope_order"),
+        "scope_order": [
+            scope_id for scope_id in result.get("scope_order") or []
+            if scope_id in compact_scopes
+        ] or None,
         "scopes": compact_scopes or None,
     }
 
     return {key: value for key, value in compact.items() if value is not None}
+
+
+def strongest_per_target(edges: list, limit: int) -> list:
+    """The usual edge list of a group network, which is stored longer."""
+    seen: dict = {}
+    kept = []
+    for edge in sorted(edges, key=lambda e: -(e.get("score") or 0)):
+        seen[edge.get("target")] = seen.get(edge.get("target"), 0) + 1
+        if seen[edge.get("target")] <= limit:
+            kept.append(edge)
+    return kept
 
 
 def limit_result_edges(result: dict, limit: int) -> dict:
@@ -516,6 +728,23 @@ def limit_result_edges(result: dict, limit: int) -> dict:
         trimmed["scopes"] = trimmed_scopes
 
     return trimmed
+
+
+def share_global_scope_edges(result: dict) -> dict:
+    """Send the global scope's edges once.
+
+    The global scope repeats ``top_edges`` verbatim, which doubles a payload
+    that can reach 10 MB. The client restores the missing list on arrival.
+    """
+    scopes = result.get("scopes") or {}
+    if "group_a" in scopes:
+        # Two datasets: the client reads each one from its own scope.
+        return {**result, "top_edges": []}
+    scope = scopes.get("global")
+    if not scope or not result.get("top_edges") or scope.get("top_edges") != result["top_edges"]:
+        return result
+    shared = {key: value for key, value in scope.items() if key != "top_edges"}
+    return {**result, "scopes": {**scopes, "global": shared}}
 
 
 def iter_result_edges(result: dict):
@@ -677,7 +906,7 @@ def read_demo_algorithm_result_from_csv(algorithm_id: str) -> dict:
     response_model=ProjectResultsResponse,
     response_model_exclude_unset=True,
 )
-async def get_project_results(project_id: str, request: Request, response: Response):
+def get_project_results(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         results = []
@@ -719,7 +948,7 @@ async def get_project_results(project_id: str, request: Request, response: Respo
 
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     try:
         jobs_manifest = read_jobs_manifest(project_dir)
@@ -734,11 +963,19 @@ async def get_project_results(project_id: str, request: Request, response: Respo
 
         results = []
         for task in latest_job.get("tasks", []):
+            # Settings may rewrite an existing result without changing the job
+            # ID or the task completion time. Invalidate the tab's cached rows.
+            revision = None
+            if task.get("status") == "Completed" and task.get("algorithm_id"):
+                sig = _stored_result_stat(project_dir, task["algorithm_id"])
+                if sig:
+                    revision = f"{sig[1]}-{sig[2]}"
             results.append(
                 {
                     "algorithm_id": task.get("algorithm_id"),
                     "status": task.get("status"),
                     "result_path": task.get("result_path"),
+                    "result_revision": revision,
                     "error_message": task.get("error_message"),
                     "error_type": task.get("error_type"),
                     "started_at": task.get("started_at"),
@@ -755,7 +992,6 @@ async def get_project_results(project_id: str, request: Request, response: Respo
                     "estimated_remaining_max_seconds": task.get(
                         "estimated_remaining_max_seconds"
                     ),
-                    "run_metadata": task.get("run_metadata"),
                     "latest_attempt_status": task.get("latest_attempt_status"),
                     "latest_attempt_error_message": task.get(
                         "latest_attempt_error_message"
@@ -780,7 +1016,7 @@ async def get_project_results(project_id: str, request: Request, response: Respo
 
 
 @router.get("/api/projects/{project_id}/gene-selection-audit")
-async def get_gene_selection_audit(
+def get_gene_selection_audit(
     project_id: str,
     request: Request,
     response: Response,
@@ -795,7 +1031,7 @@ async def get_gene_selection_audit(
         )
 
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     normalized_algorithm_id = str(algorithm_id or "").strip().upper()
     normalized_stage = str(stage or "").strip().lower()
@@ -872,12 +1108,119 @@ async def get_gene_selection_audit(
     }
 
 
+def _load_demo_algorithm_result(algorithm_id: str, limit: int | None = None) -> dict:
+    demo_path: Path | None = None
+    demo_kind = "json"
+    try:
+        demo_path = get_demo_algorithm_result_path(algorithm_id)
+    except FileNotFoundError:
+        demo_kind = "csv"
+        demo_path = get_demo_ranked_edges_path(algorithm_id)
+    cache_key = ("demo", algorithm_id.upper(), demo_kind, _stat_signature(demo_path), limit)
+    result = _cache_get(_result_payload_cache, cache_key)
+    if result is None:
+        result = (
+            read_demo_algorithm_result_from_json(algorithm_id)
+            if demo_kind == "json"
+            else read_demo_algorithm_result_from_csv(algorithm_id)
+        )
+        if limit and limit > 0:
+            result = limit_result_edges(result, limit)
+        result = share_global_scope_edges(result)
+        _cache_put(_result_payload_cache, cache_key, result, _RESULT_PAYLOAD_CACHE_LIMIT)
+    return result
+
+
+def _load_project_algorithm_result(
+    project_dir: Path, algorithm_id: str, limit: int | None = None
+) -> dict:
+    result_sig = _stored_result_stat(project_dir, algorithm_id)
+    manifest_sig = _stat_signature(project_dir / "project.json")
+    metadata_sig = _stat_signature(project_dir / "metadata.json")
+    cache_key = ("project", str(project_dir), algorithm_id.upper(), result_sig, manifest_sig, metadata_sig, limit)
+    result = _cache_get(_result_payload_cache, cache_key) if result_sig is not None else None
+    if result is None:
+        stored_result = read_algorithm_result(project_dir, algorithm_id)
+        compact = compact_result_for_client(
+            attach_beeline_path_stats(stored_result, project_dir)
+        )
+        if limit and limit > 0:
+            compact = limit_result_edges(compact, limit)
+        compact = share_global_scope_edges(compact)
+        result = attach_gene_coordinates_to_result(
+            compact, project_coordinate_species(read_project_manifest(project_dir))
+        )
+        if result_sig is not None:
+            _cache_put(_result_payload_cache, cache_key, result, _RESULT_PAYLOAD_CACHE_LIMIT)
+    return result
+
+
+@router.get("/api/projects/{project_id}/results/batch")
+def get_algorithm_results_batch(
+    project_id: str,
+    request: Request,
+    response: Response,
+    algorithms: str | None = None,
+    limit: int | None = None,
+    compact: bool = False,
+):
+    """Return multiple completed algorithm payloads in one cached JSON response."""
+    owner_id = get_or_create_client_id(request, response)
+    requested_ids = [
+        item.strip().upper()
+        for item in str(algorithms or "").split(",")
+        if item.strip()
+    ]
+
+    if is_demo_project(project_id):
+        target_ids = requested_ids or get_demo_algorithm_ids()
+        cache_publicly(response)
+        return _batch_response(
+            request, response, ("demo-batch", tuple(target_ids), limit, compact),
+            lambda: {
+                "ok": True,
+                "project_id": project_id,
+                "results": _load_batch(target_ids, lambda item: _load_demo_algorithm_result(item, limit), compact),
+                "is_demo": True,
+                "read_only": True,
+            },
+        )
+
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_reader(project_dir, owner_id, request)
+
+    if not requested_ids:
+        jobs_manifest = read_jobs_manifest(project_dir)
+        latest_job = jobs_manifest[-1] if jobs_manifest else None
+        requested_ids = [
+            str(task.get("algorithm_id")).strip().upper()
+            for task in (latest_job.get("tasks", []) if latest_job else [])
+            if task.get("status") == "Completed" and task.get("algorithm_id")
+        ]
+
+    stat_sigs = tuple(_stored_result_stat(project_dir, alg_id) for alg_id in requested_ids)
+    manifest_sig = _stat_signature(project_dir / "project.json")
+    metadata_sig = _stat_signature(project_dir / "metadata.json")
+    batch_key = ("project-batch", str(project_dir), tuple(requested_ids), stat_sigs, manifest_sig, metadata_sig, limit, compact)
+    response.headers["Cache-Control"] = "private, no-cache"
+    return _batch_response(
+        request, response, batch_key,
+        lambda: {
+            "ok": True,
+            "project_id": project_id,
+            "results": _load_batch(
+                requested_ids, lambda item: _load_project_algorithm_result(project_dir, item, limit), compact
+            ),
+        },
+    )
+
+
 @router.get(
     "/api/projects/{project_id}/results/{algorithm_id}",
     response_model=AlgorithmResultResponse,
     response_model_exclude_unset=True,
 )
-async def get_algorithm_result(
+def get_algorithm_result(
     project_id: str,
     algorithm_id: str,
     request: Request,
@@ -887,12 +1230,8 @@ async def get_algorithm_result(
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         try:
-            try:
-                result = read_demo_algorithm_result_from_json(algorithm_id)
-            except FileNotFoundError:
-                result = read_demo_algorithm_result_from_csv(algorithm_id)
-            if limit and limit > 0:
-                result = limit_result_edges(result, limit)
+            result = _load_demo_algorithm_result(algorithm_id, limit)
+            cache_publicly(response)
             return {
                 "ok": True,
                 "project_id": project_id,
@@ -908,18 +1247,11 @@ async def get_algorithm_result(
 
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     try:
-        stored_result = read_algorithm_result(project_dir, algorithm_id)
-        compact = compact_result_for_client(
-            attach_beeline_path_stats(stored_result, project_dir)
-        )
-        if limit and limit > 0:
-            compact = limit_result_edges(compact, limit)
-        result = attach_gene_coordinates_to_result(
-            compact, project_coordinate_species(read_project_manifest(project_dir))
-        )
+        result = _load_project_algorithm_result(project_dir, algorithm_id, limit)
+        response.headers["Cache-Control"] = "private, no-cache"
         return {
             "ok": True,
             "project_id": project_id,
@@ -930,3 +1262,50 @@ async def get_algorithm_result(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class ExpressionReportRequest(BaseModel):
+    scope_id: str = Field(default="global", min_length=1, max_length=256)
+    gene: str = Field(min_length=1, max_length=512)
+    targets: list[str] = Field(default_factory=list, max_length=50)
+    export: bool = False
+
+
+@router.get("/api/projects/{project_id}/group-comparison")
+def get_group_comparison(project_id: str, request: Request, response: Response):
+    from ..services.group_comparison_service import group_comparison_report
+
+    owner_id = get_or_create_client_id(request, response)
+    if is_demo_project(project_id):
+        raise HTTPException(status_code=404, detail="This demo dataset has no differential network analysis.")
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_reader(project_dir, owner_id, request)
+    try:
+        return {"ok": True, **group_comparison_report(project_dir)}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/api/projects/{project_id}/expression-report")
+def get_expression_report(project_id: str, payload: ExpressionReportRequest, request: Request, response: Response):
+    from ..services.regulatory_activity import expression_report
+
+    owner_id = get_or_create_client_id(request, response)
+    if is_demo_project(project_id):
+        project_dir = get_demo_project_root()
+    else:
+        project_dir = PROJECTS_ROOT / project_id
+        require_project_reader(project_dir, owner_id, request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        result = expression_report(project_dir, payload.scope_id, payload.gene, payload.targets, export=payload.export)
+        if payload.export:
+            return StreamingResponse(result, media_type="text/csv", headers={
+                "Cache-Control": "private, no-store",
+                "Content-Disposition": 'attachment; filename="cell-scores.csv"',
+            })
+        return result
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Expression data unavailable for this scope.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

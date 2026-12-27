@@ -1,7 +1,9 @@
 import type { Core, EdgeSingular, NodeCollection, NodeSingular } from "cytoscape";
 import { PALETTES, DEFAULT_PALETTE, type Palette, type PaletteName } from "./theme";
 import { widthEnds, type EdgeWidthBy, type NodeSizeBy } from "./encoding";
-import { planLabels, type LabelCandidate } from "./labels";
+import { LABEL_GAP, planLabels, type LabelCandidate } from "./labels";
+import { CONFIDENCE_OPACITY } from "./encoding";
+import { COMMUNITY_PAD, communityColor, communityMarkup, communityTint, graphCommunities } from "./communities";
 
 /**
  * The network as a journal figure: one double-column panel (183 mm wide) that
@@ -65,13 +67,22 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
 
   const nameMm = PAPER.namePt * PT, keyMm = PAPER.keyPt * PT;
   const netW = PAPER.widthMm - 2 * PAPER.marginMm;
-  // Fit: circles and the names that may run past them stay inside the frame.
+  const PX = 96 / 25.4, gapMm = LABEL_GAP / PX;
+  // Community areas, when the network on screen shows them.
+  const shown = source.scratch("communities") as ReadonlyMap<string, number> | undefined;
+  const areas = shown ? graphCommunities(source, shown) : [];
+  const rim = areas.length ? COMMUNITY_PAD : 0;
+  // Fit: circles and the names beside them stay inside the frame.
   const model = nodes.map(n => ({ n, id: n.id(), p: n.position(), r: Number(n.data("diameter")) / 2, name: String(n.data("fullLabel") ?? n.id()) }));
   let s = 1;
   for (let i = 0; i < 4; i += 1) {
-    const halfX = (m: typeof model[number]) => Math.max(m.r, (textWidth(m.name, nameMm, true) / 2 + 0.4) / s);
+    const halfX = (m: typeof model[number]) => {
+      const name = textWidth(m.name, nameMm, true) + 0.4;
+      return name <= m.r * s * 1.9 ? m.r + rim : m.r + Math.max(rim, (name + gapMm) / s);
+    };
+    const halfY = (m: typeof model[number]) => m.r + rim + (nameMm * 1.15 + gapMm) / s;
     const x0 = Math.min(...model.map(m => m.p.x - halfX(m))), x1 = Math.max(...model.map(m => m.p.x + halfX(m)));
-    const y0 = Math.min(...model.map(m => m.p.y - Math.max(m.r, nameMm / s))), y1 = Math.max(...model.map(m => m.p.y + Math.max(m.r, nameMm / s)));
+    const y0 = Math.min(...model.map(m => m.p.y - halfY(m))), y1 = Math.max(...model.map(m => m.p.y + halfY(m)));
     s = Math.min(netW / Math.max(1e-6, x1 - x0), PAPER.maxNetworkHeightMm / Math.max(1e-6, y1 - y0));
     if (i === 3) {
       const netH = Math.max(PAPER.minNetworkHeightMm, (y1 - y0) * s);
@@ -86,6 +97,14 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
     const rad = new Map(model.map(m => [m.id, m.r * scale]));
     const ink = T.activates;
     const parts: string[] = [];
+    if (areas.length) {
+      const origin = at({ x: 0, y: 0 });
+      parts.push(`<g transform="translate(${f(origin.x)} ${f(origin.y)}) scale(${Number(scale.toFixed(6))})">${communityMarkup(areas)}</g>`);
+      areas.forEach(a => {
+        const p = at({ x: a.label.x, y: a.label.y - rim });
+        parts.push(`<text x="${f(p.x)}" y="${f(p.y - 0.7)}" font-family="${font}" font-weight="bold" font-size="${f(keyMm)}" text-anchor="middle" fill="${communityColor(a.group)}">C${a.group}</text>`);
+      });
+    }
 
     // Links: weakest first. A reciprocal pair gets two parallel lanes.
     const pairKey = (a: string, b: string) => a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -97,7 +116,9 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
       const a = pos.get(sId), b = pos.get(tId);
       if (!a || !b || sId === tId) return;
       const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
-      const lane = (pairCount.get(pairKey(sId, tId)) ?? 1) > 1 ? (sId < tId ? 0.55 : -0.55) : 0;
+      // A reversed link already reverses the normal. The same signed offset
+      // places the two tips on opposite sides of the centreline.
+      const lane = (pairCount.get(pairKey(sId, tId)) ?? 1) > 1 ? 0.55 : 0;
       const nx = -u.y * lane, ny = u.x * lane;
       const w = PAPER.linkPt[Math.max(0, Math.min(3, Number(e.data("widthStep")) || 0))] * PT;
       const gap = 0.45;
@@ -121,16 +142,23 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
 
     // Names: every gene in small networks; in large ones, a name is dropped
     // rather than printed over another name (planned at 96 px per inch).
-    const PX = 96 / 25.4;
     const candidates: LabelCandidate[] = model.map(m => {
       const c = pos.get(m.id)!;
       return { id: m.id, x: c.x * PX, y: c.y * PX, radius: (rad.get(m.id) ?? 0) * PX, width: textWidth(m.name, nameMm, true) * PX + 2, height: nameMm * 1.15 * PX, priority: 0, degree: m.n.degree(false) };
     });
-    const placed = planLabels(candidates, PAPER.widthMm * PX, (netH + 2 * PAPER.marginMm) * PX, candidates.length, [], model.length <= 60);
+    const placed = planLabels(candidates, PAPER.widthMm * PX, (netH + 2 * PAPER.marginMm) * PX, candidates.length, [], model.length <= 60,
+      edges.length <= 400 ? (edges.toArray() as EdgeSingular[]).map(e => {
+        const a = pos.get(e.source().id())!, b = pos.get(e.target().id())!;
+        return { x1: a.x * PX, y1: a.y * PX, x2: b.x * PX, y2: b.y * PX };
+      }) : []);
     model.forEach(m => {
-      if (!placed.has(m.id)) return;
-      const c = pos.get(m.id)!;
-      parts.push(`<text x="${f(c.x)}" y="${f(c.y + nameMm * 0.35)}" font-family="${font}" font-style="italic" font-size="${f(nameMm)}" text-anchor="middle" fill="${T.label}">${esc(m.name)}</text>`);
+      const spot = placed.get(m.id);
+      if (!spot) return;
+      const c = { x: (spot.rect.x1 + spot.rect.x2) / 2 / PX, y: (spot.rect.y1 + spot.rect.y2) / 2 / PX };
+      const name = (paint: string) => `<text x="${f(c.x)}" y="${f(c.y + nameMm * 0.35)}" font-family="${font}" font-style="italic" font-size="${f(nameMm)}" text-anchor="middle" ${paint}>${esc(m.name)}</text>`;
+      // A thin white edge keeps a name readable where a link still passes under it.
+      if (spot.side !== "center") parts.push(name(`fill="#ffffff" stroke="#ffffff" stroke-width="0.7" stroke-linejoin="round"`));
+      parts.push(name(`fill="${T.label}"`));
     });
 
     // One-line key, wrapping between groups at the figure width.
@@ -151,11 +179,13 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
     const sizes: Part = { w: k * 3.8, draw: (x, y) => [0.28, 0.43, 0.62].map((r, i) => `<circle cx="${f(x + k * (0.5 + i * 1.3))}" cy="${f(y)}" r="${f(k * r)}" fill="#8a949e"/>`).join("") };
     const sizeLabel = sizeBy === "out" ? "Node size: targets" : sizeBy === "in" ? "Node size: regulators" : "Node size: connections";
     const widths: Part = { w: k * 5.4, draw: (x, y) => PAPER.linkPt.map((pt, i) => `<path d="M${f(x + i * k * 1.35)} ${f(y)}H${f(x + i * k * 1.35 + k)}" stroke="${ink}" stroke-width="${f(pt * PT)}"/>`).join("") };
-    const fades: Part = { w: k * 4, draw: (x, y) => [0.15, 0.45, 1].map((o, i) => `<path d="M${f(x + i * k * 1.35)} ${f(y)}H${f(x + i * k * 1.35 + k)}" stroke="${ink}" stroke-width="${f(PAPER.linkPt[2] * PT)}" opacity="${o}"/>`).join("") };
+    const fades: Part = { w: k * 4, draw: (x, y) => [...CONFIDENCE_OPACITY].reverse().map((o, i) => `<path d="M${f(x + i * k * 1.35)} ${f(y)}H${f(x + i * k * 1.35 + k)}" stroke="${ink}" stroke-width="${f(PAPER.linkPt[2] * PT)}" opacity="${o}"/>`).join("") };
     // Plain ASCII/Latin-1 ends so the standard PDF fonts can set them.
     const [low, high] = widthBy === "support" ? widthEnds(widthBy, methodCount) : ["<0.5", "0.9–1"];
     const groups: Part[][] = [
+      [text(`${nodes.length} genes  ·  ${edges.length} edges`)],
       [...(hasTF ? [dot(T.tf), text("TF")] : []), ...(hasGene ? [dot(T.node), text("Other gene")] : [])],
+      ...(areas.length ? [[...areas.slice(0, 3).map(a => dot(communityTint(a.group, 0.45))), text("Shaded areas: communities")]] : []),
       [sizes, text(`${sizeLabel} (larger = more)`)],
       [...(signs.has(1) ? [act, text("Activation")] : []), ...(signs.has(-1) ? [rep, text("Repression")] : []), ...(signs.has(0) ? [plain, text("Sign unknown")] : []), ...(undirected ? [dashed, text("Direction unknown")] : [])],
       [text(widthBy === "support" ? "Methods" : "Evidence", "#8a949e"), text(low), widths, text(high)],
@@ -171,6 +201,7 @@ export function buildPaperFigure(source: Core, options: PaperFigureOptions = {})
       if (row.length && used + need > netW) { rows.push([g]); used = gw(g); } else { row.push(g); used += need; }
     });
     const keyTop = PAPER.marginMm + netH + k * 1.4;
+    parts.push(`<path d="M${PAPER.marginMm} ${f(keyTop - k)}h${f(netW)}" stroke="#b3bfc8" stroke-width="0.16"/>`);
     rows.forEach((row, r) => {
       let x = PAPER.marginMm + 0.5;
       const y = keyTop + r * lineH;

@@ -1,10 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { FigureSvg } from "./FigureReveal";
+import { playTrajectory } from "./trajectoryMotion";
+import { memo, useCallback, useEffectEvent, useId, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { useFileDownloads } from "./OutputExportContext";
+import { quartiles } from "../_lib/figureStatistics";
 import DownloadMenu from "./DownloadMenu";
+import ViewJumpBar from "./ViewJumpBar";
+import { HELP_TRIGGER_CLASS } from "./figureTheme";
+import {
+  FormulaBox as TrajectoryFormula,
+  HelpDialog,
+  InsightPanel,
+  InsightEmptyState as EmptyTrajectory,
+} from "./InsightPrimitives";
 import { useElasticNet } from "../_hooks/useElasticNet";
 import { trajectoryDisplayOrientation } from "../_lib/trajectoryOrientation";
 import {
@@ -181,31 +191,6 @@ function smoothSvgPath(points: ChartPoint[]) {
 const CELL_CANVAS_WIDTH = 1200;
 const CELL_CANVAS_HEIGHT = 500;
 
-function EmptyTrajectory({
-  title,
-  detail,
-}: {
-  title: string;
-  detail: string;
-}) {
-  return (
-    <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
-      <p className="text-base font-extrabold text-slate-950">{title}</p>
-      <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
-        {detail}
-      </p>
-    </div>
-  );
-}
-
-function TrajectoryFormula({ children }: { children: ReactNode }) {
-  return (
-    <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-slate-900 [&_math]:mx-auto [&_math]:min-w-max [&_math]:text-[1.05rem] sm:[&_math]:text-[1.15rem]">
-      {children}
-    </div>
-  );
-}
-
 function TrajectoryHelpModal({
   mode,
   trajectory,
@@ -219,78 +204,31 @@ function TrajectoryHelpModal({
   expressionLabel: string;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const isCells = mode === "cells";
   const isFittedSlingshotCurve =
     trajectory.embedding?.path_source === "slingshot_curve";
-  const titleId = `${mode}-trajectory-help-title`;
-  const summaryId = `${mode}-trajectory-help-summary`;
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId={`${mode}-trajectory-help-title`}
+      summaryId={`${mode}-trajectory-help-summary`}
+      title={
+        isCells
+          ? "Understanding the cell trajectory"
+          : mode === "timing"
+            ? "Understanding regulator and target plots"
+            : "Understanding the expression timeline"
+      }
+      summary={
+        isCells
+          ? "How cells, pseudotime, lineages, and the trajectory path are displayed."
+          : mode === "timing"
+            ? "How network edges are placed on the trajectory and how the lag is measured."
+            : "How gene trends are fitted, scaled, ordered, and exported."
+      }
+      closeLabel={`Close ${isCells ? "cell trajectory" : mode === "timing" ? "regulator and target" : "expression timeline"} help`}
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={summaryId}
-        className="flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id={titleId}
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              {isCells
-                ? "Understanding the cell trajectory"
-                : mode === "timing"
-                  ? "Understanding regulator and target plots"
-                  : "Understanding the expression timeline"}
-            </h3>
-            <p id={summaryId} className="mt-1 text-sm leading-5 text-slate-500">
-              {isCells
-                ? "How cells, pseudotime, lineages, and the trajectory path are displayed."
-                : mode === "timing"
-                  ? "How network edges are placed on the trajectory and how the lag is measured."
-                  : "How gene trends are fitted, scaled, ordered, and downloaded."}
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label={`Close ${isCells ? "cell trajectory" : mode === "timing" ? "regulator and target" : "expression timeline"} help`}
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           {isCells ? (
             <>
               <section>
@@ -521,10 +459,7 @@ function TrajectoryHelpModal({
               </section>
             </>
           )}
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -557,6 +492,7 @@ function CellTrajectoryChart({
   const bottom = 32;
   const width = CELL_CANVAS_WIDTH;
   const height = CELL_CANVAS_HEIGHT;
+  const totalHeight = height + 185;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -599,10 +535,10 @@ function CellTrajectoryChart({
   const renderedHeight = ySpan / unitsPerPixel;
   const originX = left + (plotWidth - renderedWidth) / 2;
   const originY = top + (plotHeight - renderedHeight) / 2;
-  const xPosition = (value: number) =>
-    originX + ((value - xMin) / xSpan) * renderedWidth;
-  const yPosition = (value: number) =>
-    originY + (1 - (value - yMin) / ySpan) * renderedHeight;
+  const xPosition = useCallback((value: number) =>
+    originX + ((value - xMin) / xSpan) * renderedWidth, [originX, xMin, xSpan, renderedWidth]);
+  const yPosition = useCallback((value: number) =>
+    originY + (1 - (value - yMin) / ySpan) * renderedHeight, [originY, yMin, ySpan, renderedHeight]);
 
   const activeValues = embedding.points
     .map((point) => point.pseudotime[lineageName])
@@ -615,6 +551,20 @@ function CellTrajectoryChart({
     x: xPosition(point.x),
     y: yPosition(point.y),
   }));
+  const maskId = useId();
+  const traceable = activeChartPoints.length > 1;
+  const cells = useMemo(() => embedding.points
+    .filter(point => typeof point.pseudotime[lineageName] === "number")
+    .sort((a, b) => a.pseudotime[lineageName]! - b.pseudotime[lineageName]!),
+  [embedding, lineageName]);
+  const cellSteps = useMemo(() => {
+    const steps: Array<typeof cells> = Array.from({ length: 24 }, () => []);
+    cells.forEach(point => {
+      const progress = (point.pseudotime[lineageName]! - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin);
+      steps[Math.min(23, Math.floor(progress * 24))].push(point);
+    });
+    return steps.filter(step => step.length);
+  }, [cells, lineageName, pseudotimeMin, pseudotimeMax]);
   const activePathData = smoothSvgPath(activeChartPoints);
   const arrowTip = activeChartPoints.at(-1);
   const arrowFrom = activeChartPoints.at(-2) ?? arrowTip;
@@ -629,6 +579,46 @@ function CellTrajectoryChart({
   // Marks are drawn inside the zoomed group, so divide by k to hold their
   // on-screen size steady while zooming.
   const strokeScale = 1 / k;
+  // Panning only changes the outer translation. Reuse the entire dot layer.
+  const cellMarks = useMemo(() => (
+    <>
+      <g data-plot-enter="cell">
+      {embedding.points.map((point) => {
+        if (typeof point.pseudotime[lineageName] === "number") return null;
+        return (
+          <circle
+            key={point.cell}
+            cx={xPosition(point.x)}
+            cy={yPosition(point.y)}
+            r={3.2 * strokeScale}
+            fill="#d6dbe0"
+          >
+            <title>{`${point.cell} · not in ${lineageName}`}</title>
+          </circle>
+        );
+      })}
+      </g>
+      {/* Grouped from early to late: the order in which they first appear. */}
+      {cellSteps.map((step, index) => <g key={index} data-plot-enter="cell">{step.map(point => {
+        const pseudotime = point.pseudotime[lineageName] as number;
+        const progress =
+          (pseudotime - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin);
+        return (
+          <circle
+            key={point.cell}
+            cx={xPosition(point.x)}
+            cy={yPosition(point.y)}
+            r={4.2 * strokeScale}
+            fill={interpolateColor(progress)}
+            stroke="#ffffff"
+            strokeWidth={0.6 * strokeScale}
+          >
+            <title>{`${point.cell} · pseudotime ${formatAxisValue(pseudotime)}`}</title>
+          </circle>
+        );
+      })}</g>)}
+    </>
+  ), [embedding, cellSteps, lineageName, xPosition, yPosition, strokeScale, pseudotimeMin, pseudotimeMax]);
   const activeStrokeDasharray = isFittedSlingshotCurve
     ? undefined
     : `${8 * strokeScale} ${6 * strokeScale}`;
@@ -678,14 +668,22 @@ function CellTrajectoryChart({
     if (!svg) return null;
     const rect = svg.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
-    const scale = Math.min(rect.width / width, rect.height / height);
+    const scale = Math.min(rect.width / width, rect.height / totalHeight);
     const offsetX = rect.left + (rect.width - width * scale) / 2;
-    const offsetY = rect.top + (rect.height - height * scale) / 2;
+    const offsetY = rect.top + (rect.height - totalHeight * scale) / 2;
     return {
       x: (clientX - offsetX) / scale,
       y: (clientY - offsetY) / scale,
     };
   };
+
+  const handleWheel = useEffectEvent((event: WheelEvent) => {
+    if ((!event.ctrlKey && !event.metaKey) || !event.deltaY) return;
+    const point = toViewBox(event.clientX, event.clientY);
+    if (!point || point.y < 0 || point.y > height || point.x < 0 || point.x > width) return;
+    event.preventDefault();
+    applyZoom(Math.exp(-event.deltaY * 0.01), point.x, point.y);
+  });
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -694,17 +692,9 @@ function CellTrajectoryChart({
     // two-finger scrolling does not, and is left alone so the page scrolls.
     // Registered natively because React's synthetic onWheel is passive and
     // cannot preventDefault.
-    const handleWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      if (!event.deltaY) return;
-      event.preventDefault();
-      const point = toViewBox(event.clientX, event.clientY);
-      if (!point) return;
-      applyZoom(Math.exp(-event.deltaY * 0.01), point.x, point.y);
-    };
     svg.addEventListener("wheel", handleWheel, { passive: false });
     return () => svg.removeEventListener("wheel", handleWheel);
-  });
+  }, [lineageName]);
 
   const zoomAboutCentre = (factor: number) =>
     applyZoom(factor, left + plotWidth / 2, top + plotHeight / 2);
@@ -723,15 +713,15 @@ function CellTrajectoryChart({
     densityCounts[bin] += 1;
   });
   const densityMax = Math.max(1, ...densityCounts);
+  const summary = quartiles(activeValues);
   const stripLeft = left + 40;
   const stripWidth = plotWidth - 80;
-  const stripTop = height + 26;
+  const stripTop = height + 52;
   const stripHeight = 46;
   const barTop = stripTop + stripHeight + 4;
   const { ticks: pseudotimeTicks, step: pseudotimeStep } = niceTicks(pseudotimeMin, pseudotimeMax, 6);
   const stripX = (value: number) =>
     stripLeft + ((value - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin)) * stripWidth;
-  const totalHeight = height + 150;
 
   const tipLabel = (points: ChartPoint[], name: string, active: boolean) => {
     const tip = points.at(-1);
@@ -757,7 +747,9 @@ function CellTrajectoryChart({
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <svg
+      <FigureSvg
+        key={lineageName}
+        reveal={playTrajectory}
         ref={svgRef}
         viewBox={`0 0 ${width} ${totalHeight}`}
         // Whole figure (map and cell-count strip) stays within one screen: the
@@ -766,11 +758,12 @@ function CellTrajectoryChart({
         className={`block h-auto w-full ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
         fontFamily="Arial, Helvetica, sans-serif"
         role="img"
+        data-figure-caption={`${embedding.method} · ${lineageName} · ${activeValues.length} displayed lineage cells · ${isFittedSlingshotCurve ? "Fitted Slingshot curve" : "Pseudotime trajectory"}`}
         aria-label={`${embedding.method} cell embedding colored by ${lineageName} pseudotime (viridis, dark early to yellow late), with cell density along pseudotime below. Drag to pan; pinch or use the zoom controls to magnify.`}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           const point = toViewBox(event.clientX, event.clientY);
-          if (!point || point.y > height) return;
+          if (!point || point.y < 0 || point.y > height || point.x < 0 || point.x > width) return;
           panRef.current = {
             pointerId: event.pointerId,
             startX: point.x,
@@ -788,10 +781,10 @@ function CellTrajectoryChart({
           if (!point) return;
           const rawX = pan.originX + (point.x - pan.startX);
           const rawY = pan.originY + (point.y - pan.startY);
-          setTransform((current) => ({
-            ...current,
-            ...clampPan(current.k, rawX, rawY),
-          }));
+          setTransform((current) => {
+            const { x, y } = clampPan(current.k, rawX, rawY);
+            return x === current.x && y === current.y ? current : { k: current.k, x, y };
+          });
         }}
         onPointerUp={(event) => {
           if (panRef.current?.pointerId === event.pointerId) {
@@ -812,41 +805,7 @@ function CellTrajectoryChart({
         <rect width={width} height={totalHeight} fill="#ffffff" />
         <g clipPath="url(#trajectory-plot-clip)">
           <g transform={`translate(${tx} ${ty}) scale(${k})`}>
-            {embedding.points.map((point) => {
-              if (typeof point.pseudotime[lineageName] === "number") return null;
-              return (
-                <circle
-                  key={point.cell}
-                  cx={xPosition(point.x)}
-                  cy={yPosition(point.y)}
-                  r={3.2 * strokeScale}
-                  fill="#d6dbe0"
-                >
-                  <title>{`${point.cell} · not in ${lineageName}`}</title>
-                </circle>
-              );
-            })}
-            {[...embedding.points]
-              .filter((point) => typeof point.pseudotime[lineageName] === "number")
-              .sort((a, b) => (a.pseudotime[lineageName] as number) - (b.pseudotime[lineageName] as number))
-              .map((point) => {
-                const pseudotime = point.pseudotime[lineageName] as number;
-                const progress =
-                  (pseudotime - pseudotimeMin) / Math.max(1e-9, pseudotimeMax - pseudotimeMin);
-                return (
-                  <circle
-                    key={point.cell}
-                    cx={xPosition(point.x)}
-                    cy={yPosition(point.y)}
-                    r={4.2 * strokeScale}
-                    fill={interpolateColor(progress)}
-                    stroke="#ffffff"
-                    strokeWidth={0.6 * strokeScale}
-                  >
-                    <title>{`${point.cell} · pseudotime ${formatAxisValue(pseudotime)}`}</title>
-                  </circle>
-                );
-              })}
+            {cellMarks}
             {embedding.paths.map((path) => {
               if (path.name === lineageName) return null;
               const chartPoints = path.points.map((point) => ({
@@ -857,7 +816,7 @@ function CellTrajectoryChart({
               const from = chartPoints.at(-2) ?? tip;
               const angle = tip && from ? (Math.atan2(tip.y - from.y, tip.x - from.x) * 180) / Math.PI : 0;
               return (
-                <g key={path.name}>
+                <g key={path.name} data-plot-enter="end">
                   <path
                     d={smoothSvgPath(chartPoints)}
                     fill="none"
@@ -879,25 +838,34 @@ function CellTrajectoryChart({
             })}
             {activePath && activeChartPoints.length ? (
               <>
-                <path
-                  d={activePathData}
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeWidth={6 * strokeScale}
-                  strokeDasharray={activeStrokeDasharray}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity="0.9"
-                />
-                <path
-                  d={activePathData}
-                  fill="none"
-                  stroke={FIG_INK}
-                  strokeWidth={2.6 * strokeScale}
-                  strokeDasharray={activeStrokeDasharray}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
+                {traceable && (
+                  <mask id={maskId} data-ui="" maskUnits="userSpaceOnUse" x={-width} y={-height} width={3 * width} height={3 * height}>
+                    <path d={activePathData} pathLength={1} fill="none" stroke="white"
+                      strokeWidth={10 * strokeScale} strokeLinejoin="round" strokeDasharray="1 1" />
+                  </mask>
+                )}
+                <g data-plot-enter={traceable ? "trace" : undefined}>
+                  <path
+                    d={activePathData}
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={6 * strokeScale}
+                    strokeDasharray={activeStrokeDasharray}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.9"
+                  />
+                  <path
+                    d={activePathData}
+                    fill="none"
+                    stroke={FIG_INK}
+                    strokeWidth={2.6 * strokeScale}
+                    strokeDasharray={activeStrokeDasharray}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </g>
+                <g data-plot-enter="start">
                 <circle
                   cx={activeChartPoints[0].x}
                   cy={activeChartPoints[0].y}
@@ -918,6 +886,8 @@ function CellTrajectoryChart({
                 >
                   Start
                 </text>
+                </g>
+                <g data-plot-enter="end">
                 {arrowTip ? (
                   <polygon
                     points="-13,-8 3,0 -13,8"
@@ -929,6 +899,7 @@ function CellTrajectoryChart({
                   />
                 ) : null}
                 {tipLabel(activeChartPoints, lineageName, true)}
+                </g>
               </>
             ) : null}
           </g>
@@ -960,9 +931,25 @@ function CellTrajectoryChart({
 
         {/* Cell density along pseudotime, with the colour key as its axis. */}
         <g>
-          <text x={stripLeft - 10} y={stripTop + 14} textAnchor="end" fontSize="13" fill={FIG_MUTED}>
-            Cells
+          <line x1={left} x2={width - right} y1={height} y2={height} stroke="#c4cdd4" />
+          <text x={stripLeft} y={height + 25} fontSize="15" fontWeight="700" fill={FIG_INK}>
+            {`${lineageName} · ${activeValues.length} displayed cells`}
           </text>
+          {summary && (
+            <g>
+              <text x={stripLeft + stripWidth} y={height + 25} fontSize="14" textAnchor="end" fill={FIG_INK}>
+                {`Median pseudotime ${summary.median.toFixed(2)}   ·   Q1–Q3   ${summary.q1.toFixed(2)}–${summary.q3.toFixed(2)}`}
+              </text>
+              <line x1={stripX(summary.q1)} x2={stripX(summary.q3)} y1={stripTop - 11} y2={stripTop - 11} stroke={FIG_INK} strokeWidth="3" />
+              <circle cx={stripX(summary.median)} cy={stripTop - 11} r="5" fill={FIG_INK} stroke="#fff" strokeWidth="1.5" />
+            </g>
+          )}
+          {[0, densityMax].map(value => (
+            <g key={value} transform={`translate(${stripLeft} ${stripTop + stripHeight * (1 - value / densityMax)})`}>
+              <text x="-9" y="4" fontSize="13" fill={FIG_INK} textAnchor="end">{value}</text>
+              <path d={`M0 0h${stripWidth}`} stroke="#dfe5ea" />
+            </g>
+          ))}
           {densityCounts.map((count, index) => {
             const barWidth = stripWidth / DENSITY_BINS;
             const barHeight = (count / densityMax) * stripHeight;
@@ -973,7 +960,7 @@ function CellTrajectoryChart({
                 y={stripTop + stripHeight - barHeight}
                 width={Math.max(0.5, barWidth - 1.5)}
                 height={barHeight}
-                fill="#8e979f"
+                fill={interpolateColor((index + 0.5) / DENSITY_BINS)}
               >
                 <title>{`${count} displayed cells`}</title>
               </rect>
@@ -1002,7 +989,7 @@ function CellTrajectoryChart({
             {`${lineageName} pseudotime`}
           </text>
         </g>
-      </svg>
+      </FigureSvg>
 
       <div className="absolute right-3 top-3 flex items-center gap-1.5 rounded-xl bg-white/90 p-1 text-xs shadow-sm ring-1 ring-slate-200">
         <button
@@ -1081,12 +1068,12 @@ function LineageMenu({
         aria-label={`Select lineage. Current lineage: ${value}`}
         className={`inline-flex h-10 max-w-[18rem] items-center gap-2 rounded-full border bg-white px-4 text-sm font-semibold transition ${
           isOpen
-            ? "border-[#1b75a6]/40 text-[#1b75a6] ring-4 ring-[#1b75a6]/[0.06]"
-            : "border-slate-200 text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+            ? "border-brand/40 text-brand ring-4 ring-brand/[0.06]"
+            : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
         }`}
       >
         <span className="text-slate-500">Lineage</span>
-        <span className="text-slate-300" aria-hidden="true">
+        <span className="text-slate-400" aria-hidden="true">
           ·
         </span>
         <span className="min-w-0 truncate font-bold text-slate-900">{value}</span>
@@ -1128,7 +1115,7 @@ function LineageMenu({
                 }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${
                   isActive
-                    ? "bg-[#f2f9fc] text-[#1b75a6]"
+                    ? "bg-brand-tint text-brand"
                     : "text-slate-700 hover:bg-slate-50"
                 }`}
               >
@@ -1136,8 +1123,8 @@ function LineageMenu({
                   {item.name}
                 </span>
                 <span
-                  className={`shrink-0 text-[11px] font-bold tabular-nums ${
-                    isActive ? "text-[#1b75a6]/75" : "text-slate-400"
+                  className={`shrink-0 text-xs font-bold tabular-nums ${
+                    isActive ? "text-brand/75" : "text-slate-500"
                   }`}
                 >
                   {item.cell_count.toLocaleString()} cells
@@ -1169,7 +1156,7 @@ function LineageMenu({
   );
 }
 
-export default function TrajectoryInsights({
+function TrajectoryInsights({
   projectId,
   scopeId = "global",
   trajectory,
@@ -1238,7 +1225,12 @@ export default function TrajectoryInsights({
       ),
     [lineages],
   );
-  const cascadeSortIndex = Math.max(0, cascadeLineages.findIndex((item) => item.name === cascadeSortName));
+  const cascadeSortIndex = Math.max(
+    0,
+    cascadeLineages.findIndex(
+      (item) => item.name === (cascadeSortName || lineage?.name || ""),
+    ),
+  );
   const cascade = useMemo(() => buildCascadeRows(cascadeLineages, cascadeSortIndex), [cascadeLineages, cascadeSortIndex]);
   const selectedGene =
     cascade.rows.find((row) => row.gene === requestedGene)?.gene ?? cascade.rows[0]?.gene ?? null;
@@ -1373,8 +1365,8 @@ export default function TrajectoryInsights({
       ]),
     ]);
   const downloadChart = async (panel: PanelKey, format: "svg" | "png") => {
-    const svg = chartRefOf(panel).current?.querySelector("svg");
-    if (!svg) throw new Error("The current chart is not available to download.");
+    const svg = chartRefOf(panel).current?.querySelector<SVGSVGElement>("svg[data-figure-caption]");
+    if (!svg) throw new Error("The current chart is not available to export.");
     if (format === "svg") {
       downloadSvg(svg, `${filenameOf(panel)}.svg`);
     } else {
@@ -1420,21 +1412,17 @@ export default function TrajectoryInsights({
 
   const panels: Array<{
     key: "cells" | "genes" | "timing";
+    badge: string;
     title: string;
     description: string;
-    chips: string[];
     actions?: ReactNode;
     body: ReactNode;
   }> = [
     {
       key: "cells",
+      badge: "A",
       title: "Cell trajectory",
       description: `${trajectory.embedding?.method ?? "2D"} view oriented from early cells on the left toward later cells on the right, coloured by pseudotime.`,
-      chips: [
-        pseudotimeSourceLabel,
-        `${lineage.cell_count.toLocaleString()} lineage cells`,
-        ...(trajectory.embedding ? [`${trajectory.embedding.sampled_cell_count.toLocaleString()} displayed`] : []),
-      ],
       body: (
           hasEmbedding && trajectory.embedding ? (
             <div ref={cellChartRef}>
@@ -1454,14 +1442,14 @@ export default function TrajectoryInsights({
     },
     {
       key: "genes",
+      badge: "B",
       title: "Gene expression timeline",
       description: lineages.length > 1
         ? "Smoothed gene trends along pseudotime, sorted by when each gene peaks. Click a lineage name to sort by that lineage."
         : "Smoothed gene trends along pseudotime, sorted by when each gene peaks.",
-      chips: [],
       actions: (
           <div className="relative">
-            <div className="flex h-9 w-56 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-[#087ead]/50 focus-within:ring-2 focus-within:ring-[#087ead]/10">
+            <div className="flex h-11 w-full items-center lg:h-9 lg:w-56 gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-500 shadow-sm transition focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/10">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
@@ -1476,12 +1464,12 @@ export default function TrajectoryInsights({
                   setIsGeneSearchOpen(true);
                 }}
                 placeholder="Find a gene"
-                className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-slate-800 outline-none placeholder:text-slate-400"
+                className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-slate-800 outline-none placeholder:text-slate-500"
                 aria-label="Find a gene"
               />
             </div>
             {isGeneSearchOpen && geneQuery.trim() ? (
-              <div className="absolute right-0 z-20 mt-2 max-h-60 w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
+              <div className="absolute right-0 z-20 mt-2 max-h-60 w-full lg:w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
                 {matchingGenes.length ? (
                   matchingGenes.map((gene) => (
                     <button
@@ -1496,10 +1484,10 @@ export default function TrajectoryInsights({
                         setGeneQuery("");
                         setIsGeneSearchOpen(false);
                       }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 transition hover:bg-sky-50 hover:text-[#087ead]"
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 transition hover:bg-sky-50 hover:text-brand"
                     >
                       <span className="italic">{gene}</span>
-                      {cascade.hidden.includes(gene) ? <span className="font-semibold text-slate-400">no clear trend</span> : null}
+                      {cascade.hidden.includes(gene) ? <span className="font-semibold text-slate-500">no clear trend</span> : null}
                     </button>
                   ))
                 ) : (
@@ -1540,20 +1528,20 @@ export default function TrajectoryInsights({
                 >
                   <div className="border-b border-slate-100 px-5 pb-4 pt-5">
                     <div className="flex items-start justify-between gap-3">
-                      <p className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#087ead]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#087ead]" aria-hidden="true" />
+                      <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-brand">
+                        <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
                         {isDefaultGene ? "Selected · earliest peak" : "Selected gene"}
                       </p>
                       {isDefaultGene ? null : (
-                        <button type="button" onClick={() => setRequestedGene(null)} className="text-[11px] font-semibold text-slate-400 transition hover:text-[#087ead]">
+                        <button type="button" onClick={() => setRequestedGene(null)} className="text-xs font-semibold text-slate-500 transition hover:text-brand">
                           Back to first
                         </button>
                       )}
                     </div>
-                    <h4 className="mt-1.5 text-[17px] font-extrabold italic leading-snug text-slate-950">{selectedGene}</h4>
-                    <table className="mt-4 w-full border-collapse text-[12.5px]">
+                    <h4 className="mt-1.5 text-lg font-extrabold italic leading-snug text-slate-950">{selectedGene}</h4>
+                    <table className="mt-4 w-full border-collapse text-dense">
                       <thead>
-                        <tr className="text-[10.5px] uppercase tracking-[0.08em] text-slate-400">
+                        <tr className="text-xs uppercase tracking-widest text-slate-500">
                           <th className="py-1 pr-2 text-left font-semibold">Lineage</th>
                           <th className="py-1 pl-2 text-right font-semibold" title="Highest value of the smoothed trend along this lineage, in expression units">Max</th>
                         </tr>
@@ -1577,7 +1565,7 @@ export default function TrajectoryInsights({
                   <div className="px-4 py-4">
                     <GeneTrendPlot gene={selectedGene} lineages={cascadeLineages} expressionLabel={expressionLabel} />
                   </div>
-                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">
+                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
                     <span>{expressionLabel}, fitted spline</span>
                     <button
                       type="button"
@@ -1589,7 +1577,7 @@ export default function TrajectoryInsights({
                           ),
                         ])
                       }
-                      className="shrink-0 font-bold text-[#087ead] transition hover:text-[#06688f]"
+                      className="tap-target shrink-0 font-bold text-brand transition hover:text-brand-strong"
                     >
                       CSV
                     </button>
@@ -1602,9 +1590,9 @@ export default function TrajectoryInsights({
     },
     {
       key: "timing",
+      badge: "C",
       title: "Regulator and target along pseudotime",
       description: "Click the target box to choose a target, pick its regulators on the left, and compare their expression on one axis.",
-      chips: [],
       body: (
           timingRows.length && timingTarget ? (
             <div className="min-w-0">
@@ -1629,7 +1617,7 @@ export default function TrajectoryInsights({
                   onUpstream={toggleUpstream}
                 />
               </div>
-              {elasticNet.error && <p className="mt-3 text-xs text-slate-500" role="status">{elasticNet.error} <button type="button" onClick={elasticNet.retry} className="font-semibold text-[#087ead]">Retry β calculation</button></p>}
+              {elasticNet.error && <p className="mt-3 text-xs text-slate-500" role="status">{elasticNet.error} <button type="button" onClick={elasticNet.retry} className="font-semibold text-brand">Retry β calculation</button></p>}
             </div>
           ) : (
             <EmptyTrajectory
@@ -1643,54 +1631,81 @@ export default function TrajectoryInsights({
 
   return (
     <div className="space-y-5">
-      {panels.map((panel) => (
-        <section key={panel.key} className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-extrabold text-slate-950">{panel.title}</h3>
-                <button
-                  type="button"
-                  onClick={() => setHelpMode(panel.key)}
-                  aria-label={`How to read ${panel.title.toLowerCase()}`}
-                  aria-haspopup="dialog"
-                  aria-controls={`${panel.key}-trajectory-help-title`}
-                  className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-                >
-                  ?
-                </button>
-              </div>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{panel.description}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-              {panel.actions}
-              {panel.key === "genes" ? null : (
-                <LineageMenu lineages={lineages} value={lineage.name} onChange={setRequestedLineageName} />
-              )}
-              <DownloadMenu
-                ariaLabel={`Download ${panel.title.toLowerCase()}`}
-                items={[
-                  { label: "Chart image", format: "PNG", onSelect: () => downloadChart(panel.key, "png") },
-                  { label: "Vector chart", format: "SVG", onSelect: () => downloadChart(panel.key, "svg") },
-                  { label: "Chart values", format: "CSV", onSelect: () => downloadData(panel.key) },
-                ]}
-              />
-            </div>
-          </div>
-          {panel.chips.length ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {panel.chips.map((chip, index) => (
-                <span
-                  key={chip}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${index === 0 && panel.key === "cells" ? "bg-sky-50 text-[#087ead]" : "bg-slate-100 text-slate-600"}`}
-                >
-                  {chip}
+      <ViewJumpBar
+        items={panels.map((panel) => ({
+          id: `trajectory-${panel.key}`,
+          label: panel.title,
+          badge: panel.badge,
+        }))}
+        meta={
+          <>
+            <span>{pseudotimeSourceLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="font-semibold tabular-nums text-slate-700">
+                {lineage.cell_count.toLocaleString()}
+              </strong>{" "}
+              lineage cells
+            </span>
+            {trajectory.embedding ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="font-semibold tabular-nums text-slate-700">
+                    {trajectory.embedding.sampled_cell_count.toLocaleString()}
+                  </strong>{" "}
+                  displayed
                 </span>
-              ))}
-            </div>
-          ) : null}
-          <div className="mt-5">{panel.body}</div>
-        </section>
+              </>
+            ) : null}
+          </>
+        }
+        controls={
+          lineages.length > 1 ? (
+            <LineageMenu
+              lineages={lineages}
+              value={lineage.name}
+              onChange={(name) => {
+                setRequestedLineageName(name);
+                setCascadeSortName(name);
+              }}
+            />
+          ) : undefined
+        }
+      />
+      {panels.map((panel) => (
+        <InsightPanel
+          key={panel.key}
+          id={`trajectory-${panel.key}`}
+          panelIndex={panel.badge}
+          title={panel.title}
+          description={panel.description}
+          controls={panel.actions}
+          titleAction={
+            <button
+              type="button"
+              onClick={() => setHelpMode(panel.key)}
+              aria-label={`How to read ${panel.title.toLowerCase()}`}
+              aria-haspopup="dialog"
+              aria-controls={`${panel.key}-trajectory-help-title`}
+              className={HELP_TRIGGER_CLASS}
+            >
+              ?
+            </button>
+          }
+          aside={
+            <DownloadMenu
+              ariaLabel={`Export ${panel.title.toLowerCase()}`}
+              items={[
+                { label: "Chart image", format: "PNG", onSelect: () => downloadChart(panel.key, "png") },
+                { label: "Vector chart", format: "SVG", onSelect: () => downloadChart(panel.key, "svg") },
+                { label: "Chart values", format: "CSV", onSelect: () => downloadData(panel.key) },
+              ]}
+            />
+          }
+        >
+          {panel.body}
+        </InsightPanel>
       ))}
       {helpMode && typeof document !== "undefined" ? (
         <TrajectoryHelpModal
@@ -1704,3 +1719,5 @@ export default function TrajectoryInsights({
     </div>
   );
 }
+
+export default memo(TrajectoryInsights);

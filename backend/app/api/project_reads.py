@@ -14,8 +14,7 @@ from ..api_contracts import (
     ProjectMetadataResponse,
 )
 from ..config import PROJECTS_ROOT
-from ..preprocessing_contract import PREPROCESSING_SCHEMA_VERSION
-from ..repositories.job_repository import read_jobs_manifest
+from ..repositories.job_repository import latest_job_for_client, read_jobs_manifest
 from ..repositories.project_repository import (
     list_project_directories,
     read_project_manifest,
@@ -26,11 +25,12 @@ from ..services.project_read_support import (
     load_known_tf_gene_names,
     migrate_legacy_matrix_validation_failure,
 )
-from ..services.pseudotime_service import get_pseudotime_estimation_state
+from ..services.pseudotime_service import STATUS_FILENAME, get_pseudotime_estimation_state
 from .client_identity import (
     get_or_create_client_id,
-    project_belongs_to_client,
-    require_project_owner,
+    manifest_owner_id,
+    public_manifest,
+    require_project_reader,
 )
 
 router = APIRouter()
@@ -41,7 +41,7 @@ router = APIRouter()
     response_model=ProjectListResponse,
     response_model_exclude_unset=True,
 )
-async def list_projects(request: Request, response: Response):
+def list_projects(request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     try:
         project_items = []
@@ -72,16 +72,17 @@ async def list_projects(request: Request, response: Response):
         for project_dir in list_project_directories():
             try:
                 project_manifest = read_project_manifest(project_dir)
-                if not project_belongs_to_client(project_dir, owner_id):
+                if manifest_owner_id(project_manifest) != owner_id:
                     continue
                 jobs_manifest = migrate_legacy_matrix_validation_failure(
                     project_dir,
                     read_jobs_manifest(project_dir),
+                    project_manifest,
                 )
-                latest_job = jobs_manifest[-1] if jobs_manifest else None
+                latest_job = latest_job_for_client(jobs_manifest)
                 metadata_manifest = {}
                 metadata_path = project_dir / "metadata.json"
-                if metadata_path.exists():
+                if not (project_manifest.get("gene_count") and project_manifest.get("cell_count")) and metadata_path.exists():
                     try:
                         metadata_manifest = json.loads(
                             metadata_path.read_text(encoding="utf-8")
@@ -108,8 +109,8 @@ async def list_projects(request: Request, response: Response):
                         ),
                         "createdAtTimestamp": created_at,
                         "datasetCount": 1,
-                        "geneCount": metadata_manifest.get("gene_count"),
-                        "cellCount": metadata_manifest.get("cell_count"),
+                        "geneCount": metadata_manifest.get("gene_count") or project_manifest.get("gene_count"),
+                        "cellCount": metadata_manifest.get("cell_count") or project_manifest.get("cell_count"),
                         "jobCount": len(jobs_manifest) if jobs_manifest else 0,
                         "latestJob": latest_job,
                         "created_at_sort": created_at,
@@ -133,12 +134,37 @@ async def list_projects(request: Request, response: Response):
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+def detail_revision(project_dir: Path) -> str:
+    stamps = []
+    for name in ("project.json", "metadata.json", STATUS_FILENAME):
+        try:
+            stat = (project_dir / name).stat()
+            stamps.append(f"{stat.st_ino}-{stat.st_mtime_ns}")
+        except FileNotFoundError:
+            stamps.append("-")
+    return "/".join(stamps)
+
+
+@router.get("/api/projects/{project_id}/status")
+def get_project_status(project_id: str, request: Request, response: Response):
+    project_dir = PROJECTS_ROOT / project_id
+    require_project_reader(project_dir, get_or_create_client_id(request, response), request)
+    revision = detail_revision(project_dir)
+    manifest = read_project_manifest(project_dir)
+    jobs = read_jobs_manifest(project_dir)
+    return {
+        "project": {key: manifest.get(key) for key in ("gene_count", "cell_count")},
+        "latest_job": latest_job_for_client(jobs),
+        "detail_revision": revision,
+    }
+
+
 @router.get(
     "/api/projects/{project_id}",
     response_model=ProjectDetailResponse,
     response_model_exclude_unset=True,
 )
-async def get_project(project_id: str, request: Request, response: Response):
+def get_project(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         demo_project = get_demo_project()
@@ -166,9 +192,10 @@ async def get_project(project_id: str, request: Request, response: Response):
         }
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     try:
+        revision = detail_revision(project_dir)
         project_manifest = read_project_manifest(project_dir)
         metadata_manifest = {}
         metadata_path = project_dir / "metadata.json"
@@ -185,13 +212,18 @@ async def get_project(project_id: str, request: Request, response: Response):
         jobs_manifest = migrate_legacy_matrix_validation_failure(
             project_dir,
             read_jobs_manifest(project_dir),
+            project_manifest,
         )
 
-        latest_job = jobs_manifest[-1] if jobs_manifest else None
+        latest_job = latest_job_for_client(jobs_manifest)
+        project = public_manifest(project_manifest)
+        if manifest_owner_id(project_manifest) != owner_id:
+            project["read_only"] = True
 
         return {
             "ok": True,
-            "project": project_manifest,
+            "detail_revision": revision,
+            "project": project,
             "latest_job": latest_job,
             "pseudotime_estimation": get_pseudotime_estimation_state(project_dir),
         }
@@ -202,13 +234,13 @@ async def get_project(project_id: str, request: Request, response: Response):
 
 
 @router.get("/api/projects/{project_id}/validation-report")
-async def download_project_validation_report(
+def download_project_validation_report(
     project_id: str,
     request: Request,
     response: Response,
 ):
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, get_or_create_client_id(request, response))
+    require_project_reader(project_dir, get_or_create_client_id(request, response), request)
     report_path = project_dir / "matrix_validation_issues.csv"
     if not report_path.exists():
         raise HTTPException(status_code=404, detail="Validation report is not available.")
@@ -224,7 +256,7 @@ async def download_project_validation_report(
     response_model=ProjectMetadataResponse,
     response_model_exclude_unset=True,
 )
-async def get_project_metadata(project_id: str, request: Request, response: Response):
+def get_project_metadata(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         manifest = load_demo_manifest()
@@ -262,7 +294,7 @@ async def get_project_metadata(project_id: str, request: Request, response: Resp
         }
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     metadata_path = project_dir / "metadata.json"
     if not metadata_path.exists():
@@ -282,7 +314,7 @@ async def get_project_metadata(project_id: str, request: Request, response: Resp
         return {
             "ok": True,
             "project_id": project_id,
-            "metadata": metadata,
+            "metadata": public_manifest(metadata),
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc

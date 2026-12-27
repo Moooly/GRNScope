@@ -9,6 +9,8 @@ export type PendingProjectUpload = {
   clusterLabelsFile: File | null;
   geneOrderingFile: File | null;
   customTfListFile: File | null;
+  cellLabelsFile: File | null;
+  secondExpressionFile: File | null;
 };
 
 type PendingProjectUploadRecord = {
@@ -62,6 +64,14 @@ function uploadProjectFilesWithXhr(
     }
     if (upload.customTfListFile) {
       formData.append("custom_tf_list", upload.customTfListFile);
+    }
+
+    if (upload.cellLabelsFile) {
+      formData.append("cell_labels", upload.cellLabelsFile);
+    }
+
+    if (upload.secondExpressionFile) {
+      formData.append("second_expression_matrix", upload.secondExpressionFile);
     }
 
     const request = new XMLHttpRequest();
@@ -120,9 +130,6 @@ export function startPendingProjectUpload(projectId: string, apiBase: string) {
   if (record.promise) return record.promise;
 
   record.promise = uploadProjectFilesWithXhr(apiBase, projectId, record.upload)
-    .then(() => {
-      uploads.delete(projectId);
-    })
     .catch(async (error) => {
       const message =
         error instanceof Error && error.message
@@ -133,6 +140,9 @@ export function startPendingProjectUpload(projectId: string, apiBase: string) {
       });
       console.error("Project file upload failed after navigation:", error);
       throw error;
+    })
+    .finally(() => {
+      if (uploads.get(projectId) === record) uploads.delete(projectId);
     });
 
   return record.promise;

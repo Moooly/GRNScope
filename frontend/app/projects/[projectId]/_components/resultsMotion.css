@@ -1,0 +1,34 @@
+/* Only the interactive workspace supplies hover emphasis. Standalone exports
+   use the series' own colours and opacity. */
+.grn-results .grn-chart-highlight { opacity: 0; pointer-events: none; }
+.grn-results g:is(:hover, :focus-visible) > .grn-chart-highlight { opacity: 1; }
+.grn-results [data-chart-series="curve"][data-muted] { opacity: .35; }
+.grn-results [data-chart-series="legend"][data-muted] { opacity: .4; }
+.grn-results [data-chart-series="bar"][data-muted] { opacity: .3; }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .grn-result-tabs [role="tab"][aria-selected="true"]::after {
+    transform-origin: center;
+    animation: grn-tab-settle 110ms ease-out;
+  }
+
+  .grn-results [data-chart-series] {
+    transition: opacity 90ms ease-out;
+  }
+
+  .grn-results .grn-histogram-bar {
+    transition: fill 80ms ease-out;
+  }
+}
+
+@keyframes grn-tab-settle {
+  from { opacity: .65; transform: scaleX(.82); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+@media screen and (hover: hover) {
+  .grn-results .grn-stability-column:hover [data-hl-bg] { fill-opacity: .05; }
+  .grn-results .grn-stability-column:hover [data-box-ink] { stroke: var(--color-brand); }
+  .grn-results .grn-stability-column:hover rect[data-box-ink] { stroke-width: 1.4; }
+  .grn-results .grn-stability-column:hover [data-name] { fill: var(--color-brand); }
+}

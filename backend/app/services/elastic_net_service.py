@@ -16,6 +16,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from ..atomic_io import atomic_write_json
+from .group_comparison_service import group_expression_path
 from .matrix_transformation_service import read_expression_frame
 from .visualization_context_service import _analysis_expression_path, read_manifest_for_visualization
 
@@ -96,7 +97,7 @@ def project_elastic_net(project_dir: Path, pairs: list[tuple[str, str]], scope_i
         if not scope_id or Path(scope_id).name != scope_id or scope_id in {".", ".."}:
             raise ValueError("Invalid network scope.")
         scope_dir = project_dir / "scopes" / scope_id
-        expression_path = next((p for p in (
+        expression_path = group_expression_path(project_dir, manifest, scope_id) or next((p for p in (
             scope_dir / "preprocessed" / "ExpressionData.csv",
             scope_dir / "ExpressionData.raw.csv",
         ) if p.is_file()), None)
@@ -109,13 +110,20 @@ def project_elastic_net(project_dir: Path, pairs: list[tuple[str, str]], scope_i
     ], separators=(",", ":"))
     key = hashlib.sha256(fingerprint.encode()).hexdigest()
     cache_path = project_dir / "derived" / "elastic_net" / f"{key}.json"
-    # A process handles one fit at a time; concurrent requests reuse its cache.
+    def read_cached_fit() -> dict | None:
+        try:
+            return json.loads(cache_path.read_text())
+        except (ValueError, OSError):
+            return None
+
+    # Cache writes are atomic. A hit can be served during another project's fit.
+    cached = read_cached_fit()
+    if cached is not None:
+        return cached
     with _fit_lock:
-        if cache_path.is_file():
-            try:
-                return json.loads(cache_path.read_text())
-            except (ValueError, OSError):
-                pass
+        cached = read_cached_fit()
+        if cached is not None:
+            return cached
         expression = read_expression_frame(expression_path)
         result = {
             "engine": "sklearn-elastic-net", "version": ENGINE_VERSION,

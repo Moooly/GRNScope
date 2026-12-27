@@ -61,7 +61,7 @@ export default function NumericStepper({
         type="button"
         onClick={() => adjust(-1)}
         disabled={atMinimum}
-        className="h-full cursor-pointer text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-35"
+        className="h-full cursor-pointer text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-brand disabled:cursor-not-allowed disabled:opacity-35"
         aria-label={`Decrease ${ariaLabel}`}
       >
         −
@@ -85,7 +85,7 @@ export default function NumericStepper({
         type="button"
         onClick={() => adjust(1)}
         disabled={atMaximum}
-        className="h-full cursor-pointer text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-35"
+        className="h-full cursor-pointer text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-brand disabled:cursor-not-allowed disabled:opacity-35"
         aria-label={`Increase ${ariaLabel}`}
       >
         +

@@ -1,3 +1,4 @@
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -200,3 +201,20 @@ class SignedEdgeContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_legacy_repeat_run_statistics_refresh_after_in_place_rerun(tmp_path):
+    first = tmp_path / "first.csv"
+    second = tmp_path / "second.csv"
+    def write(path, weights):
+        path.write_text("Gene1,Gene2,EdgeWeight\n" + "".join(
+            f"{gene},T,{weight}\n" for gene, weight in zip("ABC", weights)
+        ))
+    write(first, [1, 2, 3])
+    write(second, [1, 2, 3])
+    saved = {"confidence_summary": {}, "run_ranked_edges_paths": {"r1": str(first), "r2": str(second)}}
+    def rho():
+        return compact_result_for_client(saved)["confidence_summary"]["repeat_run_stability"]["median_rho"]
+    assert math.isclose(rho(), 1)
+    write(second, [30, 20, 10])
+    assert math.isclose(rho(), -1)

@@ -1,8 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { AlgorithmCatalogItem } from "../_lib/types";
 import ResultsEdgeCount from "./ResultsEdgeCount";
 import { useNetworkViewCounts } from "./networkViewCounts";
+
+function ThresholdInput({ value, min = 0, max, onCommit, label, disabled }: {
+  value: number; min?: number; max: number; onCommit: (value: number) => void; label: string; disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const commit = (text: string) => {
+    clearTimeout(timer.current);
+    setDraft(null);
+    if (!text) return;
+    const next = Math.max(min, Math.min(max, Number(text)));
+    if (next !== value) onCommit(next);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={label} disabled={disabled}
+    className="h-full min-w-0 border-x border-slate-200 bg-white px-0 text-center text-sm font-bold tabular-nums text-slate-900 outline-none disabled:opacity-50"
+    value={draft ?? value}
+    onChange={event => {
+      const text = event.target.value;
+      if (!/^\d*$/.test(text)) return;
+      clearTimeout(timer.current);
+      setDraft(text);
+      if (text) timer.current = setTimeout(() => commit(text), 350);
+    }}
+    onBlur={() => { if (draft !== null) commit(draft); }}
+    onKeyDown={event => {
+      if (event.key === "Enter" && draft !== null) { event.preventDefault(); commit(draft); }
+      if (event.key === "Escape") { clearTimeout(timer.current); setDraft(null); }
+    }}
+  />;
+}
 
 type ResultsControlsSectionProps = {
   completedAlgorithmIds: string[];
@@ -35,6 +66,7 @@ type ResultsControlsSectionProps = {
   onChangeConsensusThreshold: (value: number) => void;
   isConsensusView: boolean;
   compact?: boolean;
+  methodsOnly?: boolean;
   projectId?: string;
   isGuideOpen?: boolean;
   onOpenGuide?: () => void;
@@ -44,7 +76,7 @@ type SettingsPanel = "algorithms" | "confidence";
 type AlgorithmDirectionFilter = "all" | "directed" | "undirected";
 type AlgorithmSignFilter = "all" | "signed" | "unsigned";
 
-export default function ResultsControlsSection({
+function ResultsControlsSection({
   completedAlgorithmIds,
   algorithmCatalog = [],
   selectedAlgorithmIds,
@@ -68,6 +100,7 @@ export default function ResultsControlsSection({
   onChangeConsensusThreshold,
   isConsensusView,
   compact = false,
+  methodsOnly = false,
   onOpenGuide,
 }: ResultsControlsSectionProps) {
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
@@ -116,7 +149,10 @@ export default function ResultsControlsSection({
   const safeSignThreshold = Number.isFinite(signConfidenceThreshold)
     ? signConfidenceThreshold
     : 0;
-  const selectableResultScopes = resultScopes.filter((scope) => !scope.skipped);
+  // Compared groups are chosen beside the result tabs instead.
+  const selectableResultScopes = resultScopes.some((scope) => scope.type === "group")
+    ? []
+    : resultScopes.filter((scope) => !scope.skipped);
   const safeConsensusThreshold = Math.max(
     1,
     Math.min(consensusThreshold, effectiveMaxConsensusThreshold)
@@ -220,15 +256,15 @@ export default function ResultsControlsSection({
         onClick={() => setOpenPanel((currentPanel) => (currentPanel === panel ? null : panel))}
         className={`flex min-h-[54px] w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition ${
           isOpen
-            ? "network-settings-primary-action border-[#1b75a6] bg-[#1b75a6] text-white"
-            : "border-slate-200 bg-[#eef3f7] text-slate-800 hover:border-[#1b75a6]/30 hover:bg-[#e7f2f7]"
+            ? "network-settings-primary-action border-brand bg-brand text-white"
+            : "border-slate-200 bg-slate-100 text-slate-800 hover:border-brand/30 hover:bg-brand-soft"
         }`}
       >
         <span className="min-w-0 truncate text-sm font-bold">{title}</span>
         {subtitle && (
           <span
             className={`ml-auto shrink-0 truncate text-xs font-bold ${
-              isOpen ? "text-white/90" : "text-[#1b75a6]"
+              isOpen ? "text-white/90" : "text-brand"
             }`}
           >
             {subtitle}
@@ -251,27 +287,19 @@ export default function ResultsControlsSection({
       <button
         type="button"
         onClick={() => adjustPercent(value, -5, onChange)}
-        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-[#1b75a6]"
+        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-brand"
         aria-label={`Decrease ${label}`}
       >
         -
       </button>
-      <input
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        value={Math.round(value * 100)}
-        onChange={(e) => updatePercent(Number(e.target.value), onChange)}
-        className="h-full min-w-0 border-x border-slate-200 bg-white px-0 text-center text-sm font-bold tabular-nums text-slate-900 outline-none"
-        aria-label={label}
-      />
+      <ThresholdInput value={Math.round(value * 100)} max={100} onCommit={n => updatePercent(n, onChange)} label={label} />
       <span className="flex h-full items-center justify-center border-r border-slate-200 text-xs font-bold text-slate-500">
         %
       </span>
       <button
         type="button"
         onClick={() => adjustPercent(value, 5, onChange)}
-        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-[#1b75a6]"
+        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-brand"
         aria-label={`Increase ${label}`}
       >
         +
@@ -288,34 +316,18 @@ export default function ResultsControlsSection({
         type="button"
         onClick={() => adjustSupportingMethods(-1)}
         disabled={!isConsensusView || safeConsensusThreshold <= 1}
-        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-35"
+        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-brand disabled:cursor-not-allowed disabled:opacity-35"
         aria-label="Decrease supporting methods"
       >
         -
       </button>
-      <input
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        value={safeConsensusThreshold}
-        onChange={(e) => {
-          const inputValue = Number(e.target.value);
-          if (!Number.isFinite(inputValue)) return;
-          const nextValue = Math.min(
-            effectiveMaxConsensusThreshold,
-            Math.max(1, inputValue)
-          );
-          onChangeConsensusThreshold(nextValue);
-        }}
-        disabled={!isConsensusView}
-        className="h-full min-w-0 border-x border-slate-200 bg-white px-0 text-center text-sm font-bold tabular-nums text-slate-900 outline-none disabled:opacity-50"
-        aria-label="Minimum supporting methods"
-      />
+      <ThresholdInput value={safeConsensusThreshold} min={1} max={effectiveMaxConsensusThreshold}
+        disabled={!isConsensusView} onCommit={onChangeConsensusThreshold} label="Minimum supporting methods" />
       <button
         type="button"
         onClick={() => adjustSupportingMethods(1)}
         disabled={!isConsensusView || safeConsensusThreshold >= effectiveMaxConsensusThreshold}
-        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-35"
+        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-brand disabled:cursor-not-allowed disabled:opacity-35"
         aria-label="Increase supporting methods"
       >
         +
@@ -332,7 +344,7 @@ export default function ResultsControlsSection({
       <select
         value={selectedResultScopeId}
         onChange={(event) => onChangeSelectedResultScopeId?.(event.target.value)}
-        className="h-full w-full appearance-none rounded-lg border border-slate-200 bg-white py-0 pl-2 pr-7 text-center text-sm font-bold text-slate-900 outline-none transition hover:bg-slate-50 hover:text-[#1b75a6] focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
+        className="h-full w-full appearance-none rounded-lg border border-slate-200 bg-white py-0 pl-2 pr-7 text-center text-sm font-bold text-slate-900 outline-none transition hover:bg-slate-50 hover:text-brand focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
         style={{ textAlignLast: "center" }}
         aria-label="Result cluster"
       >
@@ -345,7 +357,7 @@ export default function ResultsControlsSection({
         ))}
       </select>
       <span
-        className="pointer-events-none absolute right-2.5 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center text-[10px] font-bold leading-none text-slate-500"
+        className="pointer-events-none absolute right-2.5 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center text-xs font-bold leading-none text-slate-500"
         aria-hidden="true"
       >
         ▾
@@ -358,12 +370,12 @@ export default function ResultsControlsSection({
     control: ReactNode,
     subtitle?: string
   ) => (
-    <div className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-[#eef3f7] px-3 py-2 text-left text-slate-800">
+    <div className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-left text-slate-800">
       <span className="flex min-w-0 items-center">
         <span className="min-w-0">
           <span className="block text-sm font-bold leading-tight">{title}</span>
           {subtitle && (
-            <span className="mt-0.5 block truncate text-[11px] font-semibold text-slate-500">
+            <span className="mt-0.5 block truncate text-xs font-semibold text-slate-500">
               {subtitle}
             </span>
           )}
@@ -375,7 +387,7 @@ export default function ResultsControlsSection({
 
   const sectionLabel = (title: string, accessory?: ReactNode) => (
     <div className="flex items-center justify-between gap-2 px-1 pb-0.5 pt-1">
-      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+      <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
         {title}
       </span>
       {accessory}
@@ -393,7 +405,7 @@ export default function ResultsControlsSection({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full appearance-none rounded-xl border-2 border-slate-200 bg-white px-3.5 pr-9 text-[13px] font-bold text-slate-700 outline-none transition hover:border-[#1b75a6]/30 hover:bg-[#f8fcff] focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
+        className="h-11 w-full appearance-none rounded-xl border-2 border-slate-200 bg-white px-3.5 pr-9 text-dense font-bold text-slate-700 outline-none transition hover:border-brand/30 hover:bg-brand-tint focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
         aria-label={label}
       >
         {options.map((option) => (
@@ -434,7 +446,7 @@ export default function ResultsControlsSection({
         type="button"
         onClick={() => adjustRecoveryRank(-5)}
         disabled={isApplyingConfidenceRecoveryTopFraction || requestedRecoveryRankPercent <= 1}
-        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-35"
+        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-brand disabled:cursor-not-allowed disabled:opacity-35"
         aria-label="Decrease recovery rank"
       >
         -
@@ -459,7 +471,7 @@ export default function ResultsControlsSection({
         type="button"
         onClick={() => adjustRecoveryRank(5)}
         disabled={isApplyingConfidenceRecoveryTopFraction || requestedRecoveryRankPercent >= 99}
-        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-35"
+        className="h-full text-sm font-bold text-slate-500 transition hover:bg-slate-50 hover:text-brand disabled:cursor-not-allowed disabled:opacity-35"
         aria-label="Increase recovery rank"
       >
         +
@@ -475,16 +487,16 @@ export default function ResultsControlsSection({
         <>
           <span>≥ {Math.round(safeConfidenceThreshold * 100)}%</span>
           <span
-            className="mx-2 inline-block h-3 w-px align-middle bg-current opacity-30"
+            className="mx-2 inline-block h-3 w-px align-middle bg-current opacity-30 max-sm:hidden"
             aria-hidden="true"
           />
-          <span>Top {recoveryRankPercent}% recovery</span>
+          <span className="max-sm:hidden">Top {recoveryRankPercent}% recovery</span>
         </>
       )}
       {openPanel === "confidence" && (
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-3 rounded-lg bg-[#eef3f7] px-3 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-100 px-3 py-2">
               <div className="min-w-0">
                 <span className="block text-sm font-bold text-slate-800">Confidence level</span>
               </div>
@@ -494,7 +506,7 @@ export default function ResultsControlsSection({
                 "Confidence level"
               )}
             </div>
-            <div className="rounded-lg bg-[#eef3f7] px-3 py-2">
+            <div className="rounded-lg bg-slate-100 px-3 py-2">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <span className="block text-sm font-bold text-slate-800">Recovery rank</span>
@@ -502,13 +514,13 @@ export default function ResultsControlsSection({
                 {recoveryRankControl}
               </div>
               {confidenceRecoveryUpdateError && (
-                <p className="mt-2 text-[11px] font-semibold leading-4 text-red-600">
+                <p className="mt-2 text-xs font-semibold leading-4 text-red-600">
                   {confidenceRecoveryUpdateError}
                 </p>
               )}
             </div>
           </div>
-          <p className="mt-3 border-t border-slate-200 px-1 pt-3 text-[11px] font-medium leading-4 text-slate-500">
+          <p className="mt-3 border-t border-slate-200 px-1 pt-3 text-xs font-medium leading-4 text-slate-500">
             Confidence is the share of runs in which an edge ranks in the top {requestedRecoveryRankPercent}% for its target. Changing recovery rank recalculates confidence.
           </p>
           {(hasRecoveryRankChange || isApplyingConfidenceRecoveryTopFraction) && (
@@ -517,7 +529,7 @@ export default function ResultsControlsSection({
                 type="button"
                 onClick={applyRecoveryRank}
                 disabled={!hasRecoveryRankChange || isApplyingConfidenceRecoveryTopFraction}
-                className="network-settings-primary-action rounded-full bg-[#1b75a6] px-3.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#155f87] disabled:cursor-not-allowed disabled:opacity-45"
+                className="network-settings-primary-action rounded-full bg-brand px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {isApplyingConfidenceRecoveryTopFraction
                   ? "Recalculating…"
@@ -530,13 +542,31 @@ export default function ResultsControlsSection({
     </>
   );
 
+  const activeFilterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (selectedAlgorithmIds.length > 0) {
+      parts.push(
+        selectedAlgorithmIds.length === 1
+          ? (algorithmMetaMap.get(selectedAlgorithmIds[0])?.name ?? selectedAlgorithmIds[0])
+          : `${selectedAlgorithmIds.length} methods`,
+      );
+    }
+    if (!methodsOnly && safeEvidenceThreshold > 0) {
+      parts.push(`Evidence ≥ ${Math.round(safeEvidenceThreshold * 100)}%`);
+    }
+    if (!methodsOnly && safeConfidenceThreshold > 0) {
+      parts.push(`Confidence ≥ ${Math.round(safeConfidenceThreshold * 100)}%`);
+    }
+    return parts.join(" · ");
+  }, [algorithmMetaMap, methodsOnly, safeConfidenceThreshold, safeEvidenceThreshold, selectedAlgorithmIds]);
+
   return (
     <div
       ref={settingsMenuRef}
       className={
         compact
-          ? "relative shrink-0 text-slate-900"
-          : "relative rounded-[1.5rem] border border-slate-200 bg-white p-4 text-slate-900"
+          ? "relative shrink-0 text-slate-900 max-sm:static"
+          : "relative rounded-2xl border border-slate-200 bg-white p-4 text-slate-900"
       }
     >
       <div className="flex items-center gap-2">
@@ -544,28 +574,30 @@ export default function ResultsControlsSection({
           type="button"
           onClick={() => setIsSettingsMenuOpen((current) => !current)}
           aria-expanded={isSettingsMenuOpen}
-          className={`inline-flex h-10 items-center gap-2 rounded-full border px-5 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#66d5d2]/10 ${
-            compact
-              ? isSettingsMenuOpen
-                ? "border-[#1b75a6]/35 bg-[#f2f9fc] text-[#1b75a6]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
-              : isSettingsMenuOpen
-                ? "border-[#1b75a6]/40 bg-[#f2f9fc] text-[#1b75a6]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+          title={methodsOnly ? "Select methods and scope" : activeFilterSummary ? `Active network filters: ${activeFilterSummary}` : "Filters"}
+          className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-dense max-sm:h-11 font-bold transition ${
+            isSettingsMenuOpen
+              ? "border-brand/40 bg-brand-soft text-brand"
+              : "border-slate-200 bg-white text-slate-700 hover:border-brand/30 hover:bg-brand-soft/60 hover:text-brand"
           }`}
         >
           <span
-            className="inline-flex w-5 items-center justify-center text-[19px] leading-none text-[#1b75a6]"
+            className="inline-flex w-4 items-center justify-center text-base leading-none text-brand"
             aria-hidden="true"
           >
-            ⚙
+            <svg viewBox="0 0 18 18" className="h-4 w-4" fill="none">
+              <path d="M2.5 5h13M4.75 9h8.5M7 13h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
           </span>
-          <span>Results Settings</span>
+          <span>{methodsOnly ? "Methods" : "Filters"}</span>
+          {activeFilterSummary ? (
+            <span className="hidden max-w-[20rem] truncate border-l border-slate-200 pl-2 text-xs font-medium tabular-nums text-slate-500 xl:inline">
+              {activeFilterSummary}
+            </span>
+          ) : null}
           <span
-            className={`ml-0.5 text-[11px] leading-none ${
-              isSettingsMenuOpen
-                ? "text-[#1b75a6]"
-                : "text-slate-500"
+            className={`text-xs leading-none max-sm:hidden ${
+              isSettingsMenuOpen ? "text-brand" : "text-slate-500"
             }`}
           >
             {isSettingsMenuOpen ? "▴" : "▾"}
@@ -574,15 +606,15 @@ export default function ResultsControlsSection({
       </div>
 
       {isSettingsMenuOpen && (
-        <div className={`${compact ? "network-settings-menu " : ""}absolute right-0 top-[calc(100%+10px)] z-[70] w-[min(460px,calc(100vw-3rem))] max-h-[calc(100vh-var(--grnscope-header-height)-5rem)] overflow-y-auto rounded-[1.25rem] border border-slate-200 bg-white p-4 shadow-[0_24px_64px_-28px_rgba(15,23,42,0.42)] sm:p-5`}>
+        <div className={`${compact ? "network-settings-menu " : ""}absolute right-0 top-[calc(100%+10px)] z-[70] w-[min(460px,calc(100vw-3rem))] max-sm:inset-x-2 max-sm:top-[calc(100%+6px)] max-sm:w-auto max-h-[calc(100vh-var(--grnscope-header-height)-5rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_24px_64px_-28px_rgba(15,23,42,0.42)] sm:p-5`}>
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-[#1b75a6]">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-brand">
               Results settings
             </h2>
             <button
               type="button"
               onClick={onOpenGuide}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#1b75a6]/20 bg-[#f2f9fc] text-xs font-bold text-[#1b75a6] transition hover:border-[#1b75a6]/35 hover:bg-[#e8f5fb]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand/20 bg-brand-tint text-xs font-bold text-brand transition hover:border-brand/35 hover:bg-brand-soft"
               aria-label="Open results controls guide"
               title="Open results controls guide"
             >
@@ -593,9 +625,9 @@ export default function ResultsControlsSection({
           {viewCounts && <ResultsEdgeCount {...viewCounts} />}
 
           <div className="space-y-1.5">
-            {sectionLabel("Filters")}
-            {panelHeader("algorithms", "Algorithms")}
-            {openPanel === "algorithms" && (
+            {!methodsOnly && sectionLabel("Filters")}
+            {!methodsOnly && panelHeader("algorithms", "Algorithms")}
+            {(methodsOnly || openPanel === "algorithms") && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
                 <div className="relative mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {compactSelect(
@@ -634,7 +666,7 @@ export default function ResultsControlsSection({
                     <button
                       type="button"
                       onClick={resetAlgorithmFilters}
-                      className="absolute right-0 top-[calc(100%+6px)] z-10 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-500 shadow-sm transition hover:border-[#1b75a6]/20 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+                      className="absolute right-0 top-[calc(100%+6px)] z-10 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-500 shadow-sm transition hover:border-brand/20 hover:bg-brand-tint hover:text-brand"
                     >
                       Reset
                     </button>
@@ -650,10 +682,10 @@ export default function ResultsControlsSection({
                       return (
                         <label
                           key={algorithmId}
-                          className={`flex min-h-[46px] min-w-0 cursor-pointer items-center justify-center rounded-xl border-2 px-2 text-center text-[13px] font-bold transition ${
+                          className={`flex min-h-[46px] min-w-0 cursor-pointer items-center justify-center rounded-xl border-2 px-2 text-center text-dense font-bold transition ${
                             checked
-                              ? "border-[#9cc8df] bg-[#f2f9fc] text-[#1b75a6]"
-                              : "border-slate-200 bg-white text-slate-600 hover:border-[#9cc8df] hover:bg-[#f8fcff] hover:text-[#1b75a6]"
+                              ? "border-brand-line bg-brand-tint text-brand"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-brand-line hover:bg-brand-tint hover:text-brand"
                           }`}
                         >
                           <input
@@ -668,44 +700,48 @@ export default function ResultsControlsSection({
                     })}
                   </div>
                 ) : (
-                  <div className="rounded-lg border border-dashed border-slate-200 bg-white px-3 py-4 text-center text-[11px] font-bold text-slate-500">
+                  <div className="rounded-lg border border-dashed border-slate-200 bg-white px-3 py-4 text-center text-xs font-bold text-slate-500">
                     No completed algorithms match these filters.
                   </div>
                 )}
               </div>
             )}
 
-            {confidencePanel}
+            {!methodsOnly && confidencePanel}
             {selectableResultScopes.length > 1 &&
               inlineRow("Result cluster", resultScopeControl())}
-            {inlineRow(
-              "Evidence",
-              inlinePercentControl(
-                safeEvidenceThreshold,
-                onChangeEvidenceThreshold,
-                "Evidence"
-              )
-            )}
-            {inlineRow(
-              "Direction confidence",
-              inlinePercentControl(
-                safeDirectionThreshold,
-                onChangeDirectionConfidenceThreshold,
-                "Direction confidence"
-              )
-            )}
-            {inlineRow(
-              "Sign confidence",
-              inlinePercentControl(
-                safeSignThreshold,
-                onChangeSignConfidenceThreshold,
-                "Sign confidence"
-              )
-            )}
-            {inlineRow("Minimum supporting methods", inlineMethodsControl())}
+            {!methodsOnly && <>
+              {inlineRow(
+                "Evidence",
+                inlinePercentControl(
+                  safeEvidenceThreshold,
+                  onChangeEvidenceThreshold,
+                  "Evidence"
+                )
+              )}
+              {inlineRow(
+                "Direction confidence",
+                inlinePercentControl(
+                  safeDirectionThreshold,
+                  onChangeDirectionConfidenceThreshold,
+                  "Direction confidence"
+                )
+              )}
+              {inlineRow(
+                "Sign confidence",
+                inlinePercentControl(
+                  safeSignThreshold,
+                  onChangeSignConfidenceThreshold,
+                  "Sign confidence"
+                )
+              )}
+              {inlineRow("Minimum supporting methods", inlineMethodsControl())}
+              </>}
           </div>
         </div>
       )}
     </div>
   );
 }
+
+export default memo(ResultsControlsSection);

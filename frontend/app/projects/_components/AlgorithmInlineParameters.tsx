@@ -259,7 +259,7 @@ export default function AlgorithmInlineParameters({
           aria-checked={Boolean(value)}
           onClick={() => setField(parameter.name, !Boolean(value), true)}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition ${
-            value ? "bg-[#1b75a6]" : "bg-slate-300"
+            value ? "bg-brand" : "bg-slate-300"
           }`}
         >
           <span
@@ -293,7 +293,7 @@ export default function AlgorithmInlineParameters({
     const controlClass = `box-border h-9 w-full rounded-lg border bg-white px-3 text-sm text-slate-900 outline-none transition focus:ring-2 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
       error
         ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100"
-        : "border-slate-200 hover:border-slate-300 focus:border-[#087ead] focus:ring-[#087ead]/15"
+        : "border-slate-200 hover:border-slate-300 focus:border-brand focus:ring-brand/15"
     }`;
 
     return (
@@ -303,7 +303,7 @@ export default function AlgorithmInlineParameters({
             {parameter.label ?? parameter.name}
           </label>
           {hint ? (
-            <span className="shrink-0 text-[11px] font-normal text-slate-400">{hint}</span>
+            <span className="shrink-0 text-xs font-normal text-slate-500">{hint}</span>
           ) : null}
         </div>
         {options.length > 0 ? (
@@ -324,7 +324,7 @@ export default function AlgorithmInlineParameters({
             </select>
             <svg
               viewBox="0 0 12 12"
-              className="pointer-events-none absolute right-3 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute right-3 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500"
               fill="none"
               aria-hidden="true"
             >
@@ -357,7 +357,7 @@ export default function AlgorithmInlineParameters({
           />
         )}
         {error ? (
-          <p id={errorId} className="mt-1.5 text-[11px] font-medium text-rose-600">
+          <p id={errorId} className="mt-1.5 text-xs font-medium text-rose-600">
             {error}
           </p>
         ) : null}
@@ -372,14 +372,14 @@ export default function AlgorithmInlineParameters({
   const inputParameters = parameters.filter((parameter) => !isBoolParam(parameter));
 
   return (
-    <div className="relative rounded-2xl border border-[#1b75a6]/30 bg-[#f4f9fc] p-6 shadow-sm">
-      <div className="mb-5 flex items-center justify-between gap-3 border-b border-[#1b75a6]/10 pb-4">
+    <div className="relative rounded-2xl border border-brand/30 bg-brand-tint p-6 shadow-sm">
+      <div className="mb-5 flex items-center justify-between gap-3 border-b border-brand/10 pb-4">
         <p className="text-sm font-semibold text-slate-950">{algorithm.name} parameters</p>
         <div className="flex items-center gap-4">
           <button
             type="button"
             onClick={resetToDefaults}
-            className="text-xs font-medium text-slate-500 transition hover:text-[#1b75a6]"
+            className="text-xs font-medium text-slate-500 transition hover:text-brand"
           >
             Reset to defaults
           </button>
@@ -387,7 +387,7 @@ export default function AlgorithmInlineParameters({
             href={`/algorithms/${encodeURIComponent(algorithm.id)}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#1b75a6] transition hover:text-[#155f87]"
+            className="inline-flex items-center gap-1 text-xs font-medium text-brand transition hover:text-brand-strong"
           >
             Method details
             <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" aria-hidden="true">
@@ -407,7 +407,7 @@ export default function AlgorithmInlineParameters({
         <div
           className={
             inputParameters.length > 0
-              ? "mt-5 border-t border-[#1b75a6]/10 pt-5"
+              ? "mt-5 border-t border-brand/10 pt-5"
               : ""
           }
         >

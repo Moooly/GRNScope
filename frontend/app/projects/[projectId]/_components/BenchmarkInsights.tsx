@@ -1,13 +1,11 @@
 "use client";
 
 import {
-  useEffect,
+  memo,
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import type {
   AlgorithmCatalogItem,
   AlgorithmResultEdge,
@@ -26,6 +24,14 @@ import {
 } from "../_lib/benchmark";
 import { useFileDownloads } from "./OutputExportContext";
 import DownloadMenu from "./DownloadMenu";
+import ViewJumpBar, { type ViewJumpItem } from "./ViewJumpBar";
+import { HELP_TRIGGER_CLASS, PANEL_INDEX_CLASS } from "./figureTheme";
+import {
+  FormulaBox as BenchmarkFormula,
+  HelpDialog,
+  InsightEmptyState as EmptyState,
+  InsightPanel as Panel,
+} from "./InsightPrimitives";
 import {
   CurveSmallMultiples,
   DIRECTION_COLORS,
@@ -103,59 +109,6 @@ function edgeKey(source: string, target: string) {
 }
 
 
-function EmptyState({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/70 px-6 py-14 text-center">
-      <p className="text-base font-bold text-slate-950">{title}</p>
-      <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
-        {detail}
-      </p>
-    </div>
-  );
-}
-
-function Panel({
-  title,
-  titleAction,
-  description,
-  children,
-  aside,
-}: {
-  title: string;
-  titleAction?: ReactNode;
-  description?: string;
-  children: ReactNode;
-  aside?: ReactNode;
-}) {
-  return (
-    <section className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h3 className="text-lg font-extrabold text-slate-950">{title}</h3>
-            {titleAction}
-          </div>
-          {description ? (
-            <p className="mt-1 text-sm leading-6 text-slate-600">
-              {description}
-            </p>
-          ) : null}
-        </div>
-        {aside}
-      </div>
-      <div className="mt-5">{children}</div>
-    </section>
-  );
-}
-
-function BenchmarkFormula({ children }: { children: ReactNode }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-slate-900 [&_math]:mx-auto [&_math]:min-w-max [&_math]:text-[1.05rem] sm:[&_math]:text-[1.15rem]">
-      {children}
-    </div>
-  );
-}
-
 function BenchmarkSummaryHelpModal({
   candidateGeneCount,
   possibleEdges,
@@ -179,71 +132,19 @@ function BenchmarkSummaryHelpModal({
   exampleRow: BenchmarkRow;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const exampleTruePositives = Math.round(
     exampleRow.precisionAtK * exampleRow.earlyPrecisionSelectedCount,
   );
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="benchmark-summary-help-title"
+      summaryId="benchmark-summary-help-summary"
+      title="Understanding the benchmark summary"
+      summary="How predictions are ranked and compared with the uploaded reference."
+      closeLabel="Close benchmark summary help"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="benchmark-summary-help-title"
-        aria-describedby="benchmark-summary-help-summary"
-        className="flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="benchmark-summary-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding the benchmark summary
-            </h3>
-            <p
-              id="benchmark-summary-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              How predictions are ranked and compared with the uploaded reference.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close benchmark summary help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">Current evaluation universe</h4>
             <p className="mt-2">
@@ -390,7 +291,9 @@ function BenchmarkSummaryHelpModal({
               reports how many saved networks were scored. This is a descriptive range,
               not a 95% confidence interval or a significance test. A single saved run
               has a square but no whiskers. The dashed line at 1 is the random baseline.
-              Other accuracy columns still describe the final aggregated network.
+              A saved run with no nonzero predictions among the evaluated gene pairs
+              counts as one run at the random baseline (AUPRC ratio = 1).
+              Other accuracy columns describe the final aggregated network.
             </p>
             <p className="mt-2">
               Missing or unreadable run files are excluded; an asterisk beside the
@@ -402,7 +305,7 @@ function BenchmarkSummaryHelpModal({
             </p>
           </section>
           <section className="mt-5 border-t border-slate-100 pt-5">
-            <h4 className="font-extrabold text-slate-900">Reading and downloading the summary</h4>
+            <h4 className="font-extrabold text-slate-900">Reading and exporting the summary</h4>
             <p className="mt-2">
               Methods are ranked by their mean rank over AUPRC ratio, early precision ratio
               and AUROC (the bar on the left). In each column, circle size and shade compare
@@ -413,10 +316,7 @@ function BenchmarkSummaryHelpModal({
               selected-edge counts, directionality, stability and runtime.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -427,66 +327,15 @@ function CurvePerformanceHelpModal({
   randomBaseline: number;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="curve-performance-help-title"
+      summaryId="curve-performance-help-summary"
+      title="Understanding the precision-recall and ROC curves"
+      summary="How ranked predictions become precision–recall and ROC curves."
+      closeLabel="Close precision-recall and ROC curves help"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="curve-performance-help-title"
-        aria-describedby="curve-performance-help-summary"
-        className="flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="curve-performance-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding the precision-recall and ROC curves
-            </h3>
-            <p
-              id="curve-performance-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              How ranked predictions become precision–recall and ROC curves.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close precision-recall and ROC curves help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">One ranking, many thresholds</h4>
             <p className="mt-2">
@@ -565,7 +414,7 @@ function CurvePerformanceHelpModal({
           </section>
 
           <section className="mt-5 border-t border-slate-100 pt-5">
-            <h4 className="font-extrabold text-slate-900">Interaction and downloads</h4>
+            <h4 className="font-extrabold text-slate-900">Interaction and exports</h4>
             <p className="mt-2">
               Each small panel shows one method in black (the consensus in blue) with every
               other method in light grey behind it, so each curve can be read on its own and
@@ -574,10 +423,7 @@ function CurvePerformanceHelpModal({
               curve types.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -592,7 +438,6 @@ function AdditionalBenchmarkHelpModal({
   referenceMotifs: MotifCounts;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const isMotif = kind === "motif";
   const title = isMotif
     ? "Understanding motif count ratios"
@@ -601,64 +446,15 @@ function AdditionalBenchmarkHelpModal({
     ? "How small regulatory patterns are counted and compared with the reference."
     : "How correct and incorrect top-ranked edges are classified using the reference.";
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="additional-benchmark-help-title"
+      summaryId="additional-benchmark-help-summary"
+      title={title}
+      summary={summary}
+      closeLabel={"Close " + (isMotif ? "motif ratio" : "top-prediction path") + " help"}
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="additional-benchmark-help-title"
-        aria-describedby="additional-benchmark-help-summary"
-        className="flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="additional-benchmark-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              {title}
-            </h3>
-            <p
-              id="additional-benchmark-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              {summary}
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label={"Close " + (isMotif ? "motif ratio" : "top-prediction path") + " help"}
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           {isMotif ? (
             <>
               <section>
@@ -716,7 +512,7 @@ function AdditionalBenchmarkHelpModal({
                   ].map(([label, value]) => (
                     <div key={String(label)} className="rounded-xl border border-sky-100 bg-sky-50/60 p-3">
                       <p className="text-lg font-extrabold tabular-nums text-slate-900">{value}</p>
-                      <p className="text-[11px] font-semibold text-slate-500">{label}</p>
+                      <p className="text-xs font-semibold text-slate-500">{label}</p>
                     </div>
                   ))}
                 </div>
@@ -775,7 +571,7 @@ function AdditionalBenchmarkHelpModal({
               </section>
 
               <section className="mt-5 border-t border-slate-100 pt-5">
-                <h4 className="font-extrabold text-slate-900">Reading and downloading the bars</h4>
+                <h4 className="font-extrabold text-slate-900">Reading and exporting the bars</h4>
                 <p className="mt-2">
                   Each bar is normalized to 100% of that method&apos;s selected predictions;
                   segment width is its share of the bar, from exact reference edges (black)
@@ -787,10 +583,7 @@ function AdditionalBenchmarkHelpModal({
               </section>
             </>
           )}
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -1010,7 +803,7 @@ function directionSignCounts(
 
 export type StabilityPoint = { algorithmId: string; medianRho: number | null; runCount: number };
 
-export default function BenchmarkInsights({
+function BenchmarkInsights({
   groundTruth,
   loading,
   algorithmMetaMap,
@@ -1125,18 +918,22 @@ export default function BenchmarkInsights({
       });
     });
     // Rank-average consensus of every selected method (DREAM5).
-    const consensus =
+    const consensusRankedEdges =
       rows.length >= 2
+        ? (consensusEdges(rows.map((row) => row.rankedEdges), candidateGenes) as AlgorithmResultEdge[])
+        : null;
+    const consensus =
+      consensusRankedEdges
         ? benchmarkAlgorithm({
             algorithmId: CONSENSUS_ID,
-            edges: consensusEdges(rows.map((row) => row.rankedEdges), candidateGenes) as AlgorithmResultEdge[],
+            edges: consensusRankedEdges,
             truth,
             truthSigns,
             possibleEdges,
             runtimeSeconds: 0,
             methodSupportsDirection: true,
             candidateGenes,
-            motifEdges: consensusEdges(rows.map((row) => row.rankedEdges), candidateGenes) as AlgorithmResultEdge[],
+            motifEdges: consensusRankedEdges,
             motifReferenceEdgeCount,
             pathStats: null,
           })
@@ -1248,6 +1045,7 @@ export default function BenchmarkInsights({
     ...methodRows.map((row) => toFigureRow(row)),
     ...(consensusRow ? [toFigureRow(consensusRow, true)] : []),
   ];
+  const emptyMethods = [...methodRows, ...(consensusRow ? [consensusRow] : [])].filter(row => row.evaluatedEdges === 0);
   const ranks = overallRanks(figureRows);
   const topRow =
     [...methodRows].sort((a, b) => (ranks.get(a.algorithmId) ?? 0) - (ranks.get(b.algorithmId) ?? 0))[0] ?? methodRows[0];
@@ -1263,7 +1061,7 @@ export default function BenchmarkInsights({
       direction: directionSvgRef,
     };
     const svg = refs[key].current;
-    if (!svg) throw new Error("The figure is not available to download.");
+    if (!svg) throw new Error("The figure is not available to export.");
     if (format === "svg") downloadSvg(svg, `${filename}.svg`);
     else await downloadSvgPng(svg, `${filename}.png`, 3);
   };
@@ -1278,22 +1076,64 @@ export default function BenchmarkInsights({
       aria-label={labelText}
       aria-haspopup="dialog"
       aria-controls={controls}
-      className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
+      className={HELP_TRIGGER_CLASS}
     >
       ?
     </button>
   );
   const allRows = consensusRow ? [...methodRows, consensusRow] : methodRows;
 
+  const benchmarkJumpItems: ViewJumpItem[] = [
+    { id: "benchmark-summary", label: "Summary", badge: "A" },
+    { id: "benchmark-curves", label: "PR & ROC curves", badge: "B" },
+    { id: "benchmark-motifs", label: "Motifs", badge: "C" },
+    { id: "benchmark-direction", label: "Direction & sign", badge: "D" },
+    { id: "benchmark-paths", label: "Path context", badge: "E" },
+  ];
+
   return (
     <div className="space-y-5">
+      <ViewJumpBar
+        items={benchmarkJumpItems}
+        meta={
+          <>
+            <span>
+              <strong className="font-semibold tabular-nums text-slate-700">
+                {benchmark.candidateGeneCount.toLocaleString()}
+              </strong>{" "}
+              genes
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <strong className="font-semibold tabular-nums text-slate-700">
+                {benchmark.eligibleReferenceEdges.toLocaleString()}
+              </strong>{" "}
+              ref edges
+              {activationReferenceCount !== null || inhibitionReferenceCount !== null
+                ? ` (${[
+                    activationReferenceCount !== null ? `+${activationReferenceCount.toLocaleString()}` : null,
+                    inhibitionReferenceCount !== null ? `−${inhibitionReferenceCount.toLocaleString()}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" / ")})`
+                : ""}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              π = <strong className="font-semibold tabular-nums text-slate-700">{benchmark.randomBaseline.toFixed(3)}</strong>
+            </span>
+          </>
+        }
+      />
       <Panel
+        id="benchmark-summary"
+        panelIndex="A"
         title="Benchmark summary"
         titleAction={helpButton(() => setIsBenchmarkHelpOpen(true), "How to read the benchmark summary", "benchmark-summary-help-title")}
         description="How well each method recovers the uploaded reference network, ranked; values no better than random are grey."
         aside={
           <DownloadMenu
-            ariaLabel="Download benchmark summary"
+            ariaLabel="Export benchmark summary"
             items={[
               ...figureItems("summary", "benchmark-summary"),
               {
@@ -1378,37 +1218,19 @@ export default function BenchmarkInsights({
           />
         }
       >
-        <p className="flex flex-wrap gap-x-2 gap-y-1 border-y border-slate-100 py-3 text-xs leading-5 text-slate-500">
-          <span>
-            <strong className="font-bold text-slate-700">{benchmark.candidateGeneCount.toLocaleString()}</strong> genes
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <strong className="font-bold text-slate-700">{benchmark.possibleEdges.toLocaleString()}</strong> possible directed interactions
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <strong className="font-bold text-slate-700">{benchmark.eligibleReferenceEdges.toLocaleString()}</strong> reference interactions
-            {activationReferenceCount !== null || inhibitionReferenceCount !== null
-              ? ` (${[
-                  activationReferenceCount !== null ? `${activationReferenceCount.toLocaleString()} activating` : null,
-                  inhibitionReferenceCount !== null ? `${inhibitionReferenceCount.toLocaleString()} inhibitory` : null,
-                ]
-                  .filter(Boolean)
-                  .join(", ")})`
-              : ""}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            random precision <strong className="font-bold text-slate-700">{benchmark.randomBaseline.toFixed(3)}</strong>
-          </span>
-        </p>
-        <div className="mt-4">
+        <div>
+          {emptyMethods.length > 0 && (
+            <p className="mb-3 text-sm text-slate-600">
+              No predicted edges among the evaluated gene pairs for {emptyMethods.map(row => row.algorithmId).join(", ")}.
+              {" "}AUPRC is shown at the random baseline.
+            </p>
+          )}
           <SummaryHeatmap rows={figureRows} showSigned={signedMetricsAvailable} showStability={showStability} svgRef={summarySvgRef} />
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-500">
-          Square: median across saved bootstrap runs; whiskers: observed min–max, not a 95% CI.
-          Other accuracy columns describe the final network. * Marks missing run files.
+          {figureRows.some((row) => (row.bootstrap?.run_count ?? 0) > 0)
+            ? "Square: median across saved bootstrap runs; whiskers: observed min–max, not a 95% CI. Other accuracy columns describe the final network. * Marks missing run files."
+            : "Accuracy columns describe the final network. No bootstrap runs were saved for this project."}
         </p>
       </Panel>
       {isBenchmarkHelpOpen && typeof document !== "undefined" ? (
@@ -1428,44 +1250,46 @@ export default function BenchmarkInsights({
 
 
       <Panel
+        id="benchmark-curves"
+        panelIndex="B"
         title="Precision-recall and ROC curves"
         titleAction={helpButton(() => setIsCurveHelpOpen(true), "How to read the precision-recall and ROC curves", "curve-performance-help-title")}
         description="One panel per method, in black; the other methods in grey for context; dashed = random."
-        aside={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="group" aria-label="Curve type">
-              {(["pr", "roc"] as const).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  aria-pressed={curveKind === kind}
-                  onClick={() => setCurveKind(kind)}
-                  className={`rounded-md px-3 py-1.5 transition ${curveKind === kind ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
-                >
-                  {kind === "pr" ? "Precision–recall" : "ROC"}
-                </button>
-              ))}
-            </div>
-            <DownloadMenu
-              ariaLabel="Download precision-recall and ROC curves"
-              items={[
-                ...figureItems("curve", curveKind === "pr" ? "precision-recall-curves" : "roc-curves"),
-                {
-                  label: "Curve values",
-                  format: "CSV",
-                  description: "Both curves for every method.",
-                  onSelect: () =>
-                    downloadCsv("precision-recall-roc-curves.csv", [
-                      ["curve", "algorithm", "x", "y"],
-                      ...allRows.flatMap((row) => [
-                        ...row.pr.map((point) => ["precision-recall", row.algorithmId, point.x, point.y]),
-                        ...row.roc.map((point) => ["roc", row.algorithmId, point.x, point.y]),
-                      ]),
-                    ]),
-                },
-              ]}
-            />
+        controls={
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="group" aria-label="Curve type">
+            {(["pr", "roc"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={curveKind === kind}
+                onClick={() => setCurveKind(kind)}
+                className={`tap-target rounded-lg px-3 py-1.5 transition ${curveKind === kind ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+              >
+                {kind === "pr" ? "Precision–recall" : "ROC"}
+              </button>
+            ))}
           </div>
+        }
+        aside={
+          <DownloadMenu
+            ariaLabel="Export precision-recall and ROC curves"
+            items={[
+              ...figureItems("curve", curveKind === "pr" ? "precision-recall-curves" : "roc-curves"),
+              {
+                label: "Curve values",
+                format: "CSV",
+                description: "Both curves for every method.",
+                onSelect: () =>
+                  downloadCsv("precision-recall-roc-curves.csv", [
+                    ["curve", "algorithm", "x", "y"],
+                    ...allRows.flatMap((row) => [
+                      ...row.pr.map((point) => ["precision-recall", row.algorithmId, point.x, point.y]),
+                      ...row.roc.map((point) => ["roc", row.algorithmId, point.x, point.y]),
+                    ]),
+                  ]),
+              },
+            ]}
+          />
         }
       >
         <CurveSmallMultiples rows={figureRows} kind={curveKind} randomBaseline={benchmark.randomBaseline} svgRef={curveSvgRef} />
@@ -1475,14 +1299,15 @@ export default function BenchmarkInsights({
       ) : null}
 
       <div className="grid gap-5 xl:grid-cols-2 xl:items-stretch">
-          <section className="min-w-0 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          <section id="benchmark-motifs" data-reveal="Motif counts" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-extrabold text-slate-950">Motif counts relative to the reference</h3>
+                <span className={PANEL_INDEX_CLASS} aria-hidden="true">C</span>
+                <h3 className="text-base font-extrabold text-slate-950 wrap-anywhere sm:text-lg">Motif counts relative to the reference</h3>
                 {helpButton(() => setAdditionalBenchmarkHelp("motif"), "How to read motif counts", "additional-benchmark-help-title")}
               </div>
               <DownloadMenu
-                ariaLabel="Download motif counts"
+                ariaLabel="Export motif counts"
                 items={[
                   ...figureItems("motif", "motif-counts"),
                   {
@@ -1502,9 +1327,10 @@ export default function BenchmarkInsights({
                 ]}
               />
             </div>
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 min-w-0">
               <MotifHeatmap
                 svgRef={motifSvgRef}
+                reference={[benchmark.referenceMotifs.feedbackLoops, benchmark.referenceMotifs.feedForwardLoops, benchmark.referenceMotifs.mutualInteractions]}
                 rows={byAuprc.map((row) => ({
                   id: row.algorithmId,
                   ratios: (["feedbackLoops", "feedForwardLoops", "mutualInteractions"] as const).map((key) => {
@@ -1515,11 +1341,14 @@ export default function BenchmarkInsights({
               />
             </div>
           </section>
-          <section className="min-w-0 rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <h3 className="text-lg font-extrabold text-slate-950">Direction and sign of recovered edges</h3>
+          <section id="benchmark-direction" data-reveal="Direction and sign" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className={PANEL_INDEX_CLASS} aria-hidden="true">D</span>
+                <h3 className="text-base font-extrabold text-slate-950 wrap-anywhere sm:text-lg">Direction and sign of recovered edges</h3>
+              </div>
               <DownloadMenu
-                ariaLabel="Download direction and sign"
+                ariaLabel="Export direction and sign"
                 items={[
                   ...figureItems("direction", "direction-and-sign"),
                   {
@@ -1541,7 +1370,7 @@ export default function BenchmarkInsights({
                 ]}
               />
             </div>
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 min-w-0">
               <StackedBars
                 svgRef={directionSvgRef}
                 ariaLabel="Direction and sign of predicted edges on reference gene pairs"
@@ -1561,14 +1390,15 @@ export default function BenchmarkInsights({
             </div>
           </section>
           </div>
-          <section className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          <section id="benchmark-paths" data-reveal="Top predictions" className="scroll-mt-[calc(var(--grnscope-header-height)+4.25rem)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-extrabold text-slate-950">How the top predictions compare with the reference</h3>
+                <span className={PANEL_INDEX_CLASS} aria-hidden="true">E</span>
+                <h3 className="text-base font-extrabold text-slate-950 wrap-anywhere sm:text-lg">How the top predictions compare with the reference</h3>
                 {helpButton(() => setAdditionalBenchmarkHelp("path"), "How to read top-prediction paths", "additional-benchmark-help-title")}
               </div>
               <DownloadMenu
-                ariaLabel="Download top-prediction path context"
+                ariaLabel="Export top-prediction path context"
                 items={[
                   ...figureItems("path", "top-prediction-path-context"),
                   {
@@ -1596,7 +1426,7 @@ export default function BenchmarkInsights({
               Each method&apos;s {`top ${benchmark.eligibleReferenceEdges} predictions`}: exact reference edges, and for wrong ones the length of the
               shortest reference path between the two genes (short paths are near misses).
             </p>
-            <div className="mt-3 overflow-x-auto">
+            <div className="mt-3 min-w-0">
               <StackedBars
                 svgRef={pathSvgRef}
                 ariaLabel="Top predictions by distance in the reference network"
@@ -1624,3 +1454,5 @@ export default function BenchmarkInsights({
     </div>
   );
 }
+
+export default memo(BenchmarkInsights);

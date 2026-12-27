@@ -1,12 +1,19 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { NewProjectButton } from "../_components/ProjectActions";
 import { useRouter, useSearchParams } from "next/navigation";
-import CreateProjectFlow, {
-  type CreateProjectPrefill,
-} from "./_components/CreateProjectFlow";
+import type { CreateProjectPrefill } from "./_components/CreateProjectFlow";
+
+const CreateProjectFlow = dynamic(
+  () => import("./_components/CreateProjectFlow"),
+  { ssr: false },
+);
 
 import type { GeneSelectionStage } from "./_components/CreateProjectModal";
+import ExpressionUpload from "./_components/ExpressionUpload";
 import ProjectCard, { getProjectStatusLabel } from "./_components/ProjectCard";
 import ProjectsToolbar, {
   type ProjectSortKey,
@@ -20,6 +27,7 @@ import RenameProjectModal from "./_components/RenameProjectModal";
 import { API_BASE } from "../_lib/apiConfig";
 import { startPolling } from "../_lib/polling";
 import { apiFetch } from "../_lib/clientIdentity";
+import { MODAL_EXIT_MS } from "../_lib/motion";
 import {
   loadProjectHistory as fetchProjectHistory,
   readCachedProjectHistory,
@@ -122,7 +130,8 @@ function ProjectsPageContent() {
     const order = [
       "Running",
       "Queued",
-      "Partial",
+      "Stopping",
+      "Partially completed",
       "Completed",
       "Stopped",
       "Failed",
@@ -176,6 +185,7 @@ function ProjectsPageContent() {
     if (searchParams.get("create") !== "1") return;
     let isCancelled = false;
     const sourceProjectId = searchParams.get("source");
+    const preselectedAlgorithm = searchParams.get("algorithm")?.trim().toUpperCase();
 
     const openCreateFlow = async () => {
       let nextPrefill: CreateProjectPrefill | undefined;
@@ -245,6 +255,8 @@ function ProjectsPageContent() {
         } catch {
           nextPrefill = undefined;
         }
+      } else if (preselectedAlgorithm) {
+        nextPrefill = { selectedIds: [preselectedAlgorithm] };
       }
 
       if (isCancelled) return;
@@ -259,8 +271,8 @@ function ProjectsPageContent() {
     };
   }, [searchParams, router]);
 
-  const openBlankCreateFlow = () => {
-    setCreatePrefill(undefined);
+  const openCreate = (expressionFile?: File, secondGroupFile?: File) => {
+    setCreatePrefill(expressionFile ? { expressionFile, secondGroupFile } : undefined);
     setIsCreateOpen(true);
   };
 
@@ -319,7 +331,7 @@ function ProjectsPageContent() {
         const responses = await Promise.all(
           activeProjectIds.map(async (projectId) => {
             try {
-              const response = await apiFetch(`${API_BASE}/projects/${projectId}`, { signal });
+              const response = await apiFetch(`${API_BASE}/projects/${projectId}/status`, { signal });
               if (!response.ok) return null;
               const data = await response.json();
               return {
@@ -375,7 +387,7 @@ function ProjectsPageContent() {
       writeCachedProjectHistory(nextProjects);
       return nextProjects;
     });
-    router.push(`/projects/${project.id}`);
+    router.push(`/projects/${project.id}?submitted=1`);
   };
 
   // --- Delete flow ---
@@ -391,13 +403,14 @@ function ProjectsPageContent() {
     window.setTimeout(() => {
       setProjectPendingDelete(null);
       setIsDeleteModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmDeleteProject = async () => {
     if (!projectPendingDelete) return;
     try {
       setIsDeletingProject(true);
+      setDeleteError(null);
       const response = await apiFetch(
         `${API_BASE}/projects/${projectPendingDelete.id}`,
         { method: "DELETE" },
@@ -412,7 +425,7 @@ function ProjectsPageContent() {
       window.setTimeout(() => {
         setProjectPendingDelete(null);
         setIsDeleteModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
       window.setTimeout(() => {
         setProjectHistory((currentProjects) => {
           const nextProjects = currentProjects.filter(
@@ -443,7 +456,7 @@ function ProjectsPageContent() {
     window.setTimeout(() => {
       setProjectPendingRename(null);
       setIsRenameModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmRenameProject = async (newName: string) => {
@@ -476,7 +489,7 @@ function ProjectsPageContent() {
       window.setTimeout(() => {
         setProjectPendingRename(null);
         setIsRenameModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
     } catch {
       setRenameError("Could not connect to the server.");
     } finally {
@@ -497,7 +510,7 @@ function ProjectsPageContent() {
     window.setTimeout(() => {
       setProjectPendingStop(null);
       setIsStopModalClosing(false);
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const handleConfirmStopProject = async () => {
@@ -505,6 +518,7 @@ function ProjectsPageContent() {
     const targetProjectId = projectPendingStop.id;
     try {
       setIsStoppingProject(true);
+      setStopError(null);
       const response = await apiFetch(
         `${API_BASE}/projects/${targetProjectId}/stop`,
         { method: "POST" },
@@ -517,7 +531,7 @@ function ProjectsPageContent() {
       window.setTimeout(() => {
         setProjectPendingStop(null);
         setIsStopModalClosing(false);
-      }, 280);
+      }, MODAL_EXIT_MS);
     } catch {
       setStopError("Could not connect to the server.");
     } finally {
@@ -536,21 +550,11 @@ function ProjectsPageContent() {
   const showEmptyLibrary = !isLoading && visibleProjectHistory.length === 0;
 
   return (
-    <main className="min-h-screen bg-[#f7fbff] text-slate-900">
-      <section className="mx-auto max-w-[1260px] px-6 pb-16 pt-10 lg:px-10 lg:pb-20 lg:pt-14">
-        <div className="flex items-start justify-between gap-6">
-          <div className="min-w-0">
-            <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-              Your projects
-            </h1>
-          </div>
-          <button
-            type="button"
-            onClick={openBlankCreateFlow}
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
-          >
-            + New project
-          </button>
+    <main className="bg-canvas text-slate-900">
+      <section className="site-width pb-14 pt-7 sm:pt-10 lg:pb-20">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-4xl">Projects</h1>
+          <NewProjectButton onClick={() => openCreate()} />
         </div>
 
         {historyError && (
@@ -562,8 +566,19 @@ function ProjectsPageContent() {
 
         {isLoading ? (
           <ProjectsLoadingSkeleton />
-        ) : historyError && projectHistory.length === 0 ? null : showEmptyLibrary ? (
-          <EmptyProjectsLibrary />
+        ) : historyError && visibleProjectHistory.length === 0 ? null : showEmptyLibrary ? (
+          <div className="mt-6">
+            <ExpressionUpload onFile={openCreate} />
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 text-sm font-semibold text-brand">
+              <Link href="/projects/demo-interferon" className="inline-flex min-h-11 items-center gap-1.5 hover:underline">
+                Open demo
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3 13 13 3M4 3h9v9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </Link>
+              <Link prefetch={false} href="/help#inputs" className="inline-flex min-h-11 items-center hover:underline">File requirements</Link>
+            </div>
+          </div>
         ) : (
           <>
             <ProjectsToolbar
@@ -614,29 +629,23 @@ function ProjectsPageContent() {
           </>
         )}
 
-        {deleteError ? (
-          <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            {deleteError}
-          </div>
+        {isCreateOpen ? (
+          <CreateProjectFlow
+            open={isCreateOpen}
+            onClose={() => {
+              setIsCreateOpen(false);
+              setCreatePrefill(undefined);
+            }}
+            onProjectCreated={handleProjectCreated}
+            initialValues={createPrefill}
+          />
         ) : null}
-
-        {stopError ? (
-          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700">
-            {stopError}
-          </div>
-        ) : null}
-
-        <CreateProjectFlow
-          open={isCreateOpen}
-          onClose={() => setIsCreateOpen(false)}
-          onProjectCreated={handleProjectCreated}
-          initialValues={createPrefill}
-        />
 
         <DeleteProjectModal
           project={projectPendingDelete}
           isDeleting={isDeletingProject}
           isClosing={isDeleteModalClosing}
+          error={deleteError}
           onCancel={handleCancelDeleteProject}
           onConfirm={handleConfirmDeleteProject}
         />
@@ -647,6 +656,7 @@ function ProjectsPageContent() {
           queuedCount={stopQueuedCount}
           isStopping={isStoppingProject}
           isClosing={isStopModalClosing}
+          error={stopError}
           onCancel={handleCancelStopProject}
           onConfirm={handleConfirmStopProject}
         />
@@ -666,7 +676,7 @@ function ProjectsPageContent() {
 
 export default function ProjectsPage() {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-[#f7fbff]" />}>
+    <Suspense fallback={<main className="bg-canvas" />}>
       <ProjectsPageContent />
     </Suspense>
   );
@@ -674,7 +684,7 @@ export default function ProjectsPage() {
 
 function NoMatchingProjects({ onClear }: { onClear: () => void }) {
   return (
-    <div className="mt-6 rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+    <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
       <h2 className="text-lg font-bold text-slate-950">No matching projects</h2>
       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
         No projects match your current search and filters.
@@ -682,21 +692,10 @@ function NoMatchingProjects({ onClear }: { onClear: () => void }) {
       <button
         type="button"
         onClick={onClear}
-        className="mt-5 inline-flex h-10 items-center justify-center rounded-full border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+        className="mt-5 inline-flex h-10 items-center justify-center rounded-full border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
       >
         Clear filters
       </button>
-    </div>
-  );
-}
-
-function EmptyProjectsLibrary() {
-  return (
-    <div className="mt-8 rounded-[1.5rem] border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-      <h2 className="text-lg font-bold text-slate-950">No projects yet</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
-        Create your first project to upload an expression matrix and run GRN inference algorithms.
-      </p>
     </div>
   );
 }
@@ -707,7 +706,7 @@ function ProjectsLoadingSkeleton() {
       {[0, 1, 2].map((idx) => (
         <div
           key={idx}
-          className="h-[9.75rem] animate-pulse rounded-[1.1rem] border border-slate-200 bg-white p-4"
+          className="h-[9.75rem] animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
         >
           <div className="h-4 w-32 rounded-full bg-slate-100" />
           <div className="mt-3 h-3 w-24 rounded-full bg-slate-100" />

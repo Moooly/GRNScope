@@ -1,6 +1,6 @@
 "use client";
 
-import { createPortal } from "react-dom";
+import { HelpDialog } from "./InsightPrimitives";
 
 type NetworkHelpModalProps = {
   onClose: () => void;
@@ -10,58 +10,17 @@ type NetworkHelpModalProps = {
 
 export default function NetworkHelpModal({
   onClose,
-  isClosing = false,
   galaxy = false,
 }: NetworkHelpModalProps) {
-  return createPortal(
-  <div
-    className={`fixed inset-0 z-[9999] flex min-h-screen items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] ${
-      isClosing
-        ? "animate-modal-overlay-out"
-        : "animate-modal-overlay"
-    }`}
-    onClick={onClose}
-    role="presentation"
-  >
-    <section
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="network-visual-guide-title"
-      aria-describedby="network-visual-guide-summary"
-      className={`network-help-modal flex max-h-[min(800px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white text-slate-900 shadow-2xl ${
-        isClosing
-          ? "animate-modal-panel-out"
-          : "animate-modal-panel"
-      }`}
-      onClick={(event) => event.stopPropagation()}
+  return (
+    <HelpDialog
+      titleId="network-visual-guide-title"
+      summaryId="network-visual-guide-summary"
+      title="Understanding the network"
+      summary="How genes, regulations, evidence, confidence, and controls work together."
+      closeLabel="Close visual guide"
+      onClose={onClose}
     >
-      <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-        <div>
-          <h3
-            id="network-visual-guide-title"
-            className="text-lg font-extrabold tracking-tight text-slate-950"
-          >
-            Understanding the network
-          </h3>
-          <p
-            id="network-visual-guide-summary"
-            className="mt-1 text-sm leading-5 text-slate-500"
-          >
-            How genes, regulations, evidence, confidence, and controls
-            work together.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-          aria-label="Close visual guide"
-        >
-          ×
-        </button>
-      </header>
-
-      <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
         <section>
           <h4 className="font-extrabold text-slate-900">
             What is currently drawn
@@ -84,7 +43,7 @@ export default function NetworkHelpModal({
         <section className="mt-5 border-t border-slate-100 pt-5">
           <h4 className="font-extrabold text-slate-900">Reading the atlas</h4>
           {galaxy ? <>
-            <p className="mt-2">Blue circles are transcription factors; yellow circles are other genes. The gene name sits inside its circle and may extend past a small one. Bigger circles have more edges; choose what size counts under Display → Node size: the genes it regulates (Targets), all its connections, or its regulators. All edges share one dark grey; their tips and line style carry the meaning. Click a count in the Edges line above the network to show only those edges; genes keep their places. Line width (Display → Line width) shows evidence or method support in four fixed steps; opacity shows bootstrap confidence (solid ≥ 0.8, faint 0.5–0.8, very faint below 0.5; relationships without a verified value are solid). Strong relationships are drawn on top of weak ones, and a edge that passes under a gene it does not connect is drawn lighter.</p>
+            <p className="mt-2">Blue circles are transcription factors; yellow circles are other genes. The gene name sits inside its circle, or beside it when the circle is too small. Bigger circles have more edges; choose what size counts under Display → Node size: the genes it regulates (Targets), all its connections, or its regulators. All edges share one dark grey; their tips and line style carry the meaning. Click a count in the Edges line above the network to show only those edges; genes keep their places. Line width (Display → Line width) shows evidence or method support in four fixed steps; opacity shows bootstrap confidence (solid ≥ 0.8, lighter 0.5–0.8, lightest below 0.5; relationships without a verified value are solid). Strong relationships are drawn on top of weak ones, and a edge that passes under a gene it does not connect is drawn lighter.</p>
             <p className="mt-2">Activation uses an arrowhead (→), repression a perpendicular bar (⊣), and a edge with no tip has an unresolved sign. A solid line has a resolved direction, and its tip marks the regulated gene. A dashed line has no resolved direction; its tip sits at the listed target and should not be read as proven direction. Separate lanes keep reciprocal records distinguishable.</p>
             <p className="mt-2">The force layout aims for the same rim-to-rim length on every edge, and single-edge genes sit on an arc around their hub. In dense networks only each gene’s three strongest edges (by evidence) position it; every edge is still drawn, and weaker ones may be long. The network opens at evidence ≥ 0.5; change this in Results Settings. Focus neighborhood shows all matching direct relationships of the selected gene. Layout groups describe connectivity, not biological modules.</p>
             <p className="mt-2">Select a gene to pin its label. Pinned names have first priority; in larger networks names that would overlap are hidden until you zoom. Display → Spacing moves genes apart without changing their sizes or zoom, and Display → Reset layout recomputes the arrangement. The corner button next to − and + fits the whole network in view. Selection and width changes preserve node positions; changing Node size recomputes the layout. Arrow keys browse genes; Escape clears selection.</p>
@@ -93,6 +52,29 @@ export default function NetworkHelpModal({
             <p className="mt-2">Shape identifies transcription factors and other genes. Arrowheads indicate predicted activation; perpendicular bar tips indicate predicted repression. Tips are placed at the affected gene; when direction is unresolved, the edge retains its sign color but has no tip. Line width shows the selected metric.</p>
             <p className="mt-2">Connected groups describe topology, not proven biological modules. Export includes the current view, legend, methods and filter context.</p>
           </>}
+        </section>
+
+        <section className="mt-5 border-t border-slate-100 pt-5">
+          <h4 className="font-extrabold text-slate-900">Communities and network structure</h4>
+          <p className="mt-2">Communities are groups of closely connected genes. Shaded areas mark them in the Force layout. Select an area, or a row under Communities in Overview, to bring it into view and list only its genes and edges. Close it to return. Turn them off with Show communities in the display settings. Communities depend only on which genes are linked, not on their known functions. Network structure in the Overview panel gives the number of communities, the density and the regulatory patterns of the displayed edges. All of these change with the filters.</p>
+        </section>
+
+        <section className="mt-5 border-t border-slate-100 pt-5">
+          <h4 className="font-extrabold text-slate-900">Strong, moderate and weak predictions</h4>
+          <p className="mt-2">Click an edge to see how firm it is. The label uses bootstrap confidence, the share of repeat runs that find the edge again: <strong>strong</strong> is 80% or more, <strong>moderate</strong> is 50–80%, and <strong>weak</strong> is below 50%. These are the same steps as line opacity. An edge without repeat runs has no label. The direction is called almost a tie when its confidence is below 10%, and the effect is called unclear when fewer than half of the runs agree on it. A strong prediction is stable in your data, but it is not proof of regulation.</p>
+        </section>
+
+        <section className="mt-5 border-t border-slate-100 pt-5">
+          <h4 className="font-extrabold text-slate-900">Checking edges against the literature</h4>
+          <p className="mt-2">For human and mouse projects, each edge is compared with <a className="font-semibold text-brand underline" href="https://zenodo.org/records/25057309" target="_blank" rel="noreferrer">CollecTRI2</a>, a collection of published regulator–target links. This does not change any score or rank.</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li><strong>Reported</strong>: listed by a curated source or by at least two papers.</li>
+            <li><strong>Limited</strong>: found by text mining in one paper.</li>
+            <li><strong>Not found</strong>: the regulator is in the database, but this edge is not. The edge may still be real.</li>
+            <li><strong>Can’t check</strong>: the database does not cover the regulator, or a gene name was not recognized.</li>
+          </ul>
+          <p className="mt-2"><strong>Mouse projects:</strong> the database lists human genes, so each mouse gene is first matched to its human counterpart using <a className="font-semibold text-brand underline" href="https://www.informatics.jax.org/homology.shtml" target="_blank" rel="noreferrer">MGI</a>. A report is about the matching human genes and may not come from mouse. Genes without one clear match, such as <em>Ins1</em> and <em>Ins2</em>, can’t be checked.</p>
+          <p className="mt-2">An edge with no resolved direction is checked both ways. The ≠ mark means the reported effect is the opposite of the inferred one. The number expected by chance assumes each regulator had random targets from your project. Well-studied genes have more reports, so the real count can be higher for that reason alone. A report may come from another tissue or condition, and it is not proof that the edge is active in your cells.</p>
         </section>
 
         <section className="mt-5 border-t border-slate-100 pt-5">
@@ -407,10 +389,6 @@ export default function NetworkHelpModal({
             </details>
           </div>
         </section>
-
-      </div>
-    </section>
-  </div>,
-    document.body,
+    </HelpDialog>
   );
 }

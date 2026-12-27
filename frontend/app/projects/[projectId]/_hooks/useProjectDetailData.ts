@@ -11,7 +11,7 @@ import type {
 import { startPolling } from "../../../_lib/polling";
 import { loadCompletedAlgorithmResults, COMPLETED_RESULTS_ERROR_MESSAGE } from "../_lib/loadResults";
 import { API_BASE } from "../../../_lib/apiConfig";
-import type { BackendAlgorithmEntry } from "../../../_lib/apiContracts";
+import { cachedAlgorithms, fetchActiveAlgorithms, type AlgorithmEntry } from "../../../algorithms/_lib/catalog";
 import { apiFetch } from "../../../_lib/clientIdentity";
 import {
   getCachedResults,
@@ -19,30 +19,8 @@ import {
 } from "../_lib/resultsCache";
 
 const POLL_INTERVAL_MS = 5000;
-// Phase-1 (fast first paint) loads only the strongest edges per algorithm; the
-// full untrimmed set is fetched in the background right after.
-const FIRST_PAINT_EDGE_LIMIT = 800;
-
-function getDockerVersion(dockerImage: string) {
-  const parts = dockerImage.split(":");
-  return parts.length > 1 ? parts[parts.length - 1] : dockerImage;
-}
-
-function mapBackendAlgorithm(algorithm: BackendAlgorithmEntry): AlgorithmCatalogItem {
-  return {
-    id: algorithm.id,
-    name: algorithm.name,
-    description: algorithm.description,
-    category: algorithm.category,
-    requiresPseudotime: algorithm.requires_pseudotime,
-    directed: algorithm.directed,
-    signed: algorithm.signed,
-    publication: algorithm.publication_title,
-    year: algorithm.year,
-    journal: algorithm.journal,
-    dockerVersion: getDockerVersion(algorithm.docker_image),
-    paperUrl: algorithm.publication_url,
-  };
+function projectCatalog(entries: AlgorithmEntry[]): AlgorithmCatalogItem[] {
+  return entries.map(item => ({ ...item, description: item.tagline }));
 }
 
 type UseProjectDetailDataArgs = {
@@ -65,7 +43,9 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
   const [pseudotimeEstimation, setPseudotimeEstimation] =
     useState<PseudotimeEstimationState>(null);
   const [algorithmResults, setAlgorithmResults] = useState<Record<string, AlgorithmStoredResult>>({});
-  const [algorithmCatalog, setAlgorithmCatalog] = useState<AlgorithmCatalogItem[]>([]);
+  const [algorithmCatalog, setAlgorithmCatalog] = useState<AlgorithmCatalogItem[]>(
+    () => projectCatalog(cachedAlgorithms() ?? []),
+  );
   const [isLoadingCompletedResults, setIsLoadingCompletedResults] = useState(false);
   const [completedResultsError, setCompletedResultsError] = useState("");
   const [isLoadingProject, setIsLoadingProject] = useState(true);
@@ -89,17 +69,11 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`${API_BASE}/algorithms`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const data = (await response.json()) as BackendAlgorithmEntry[];
-        if (!controller.signal.aborted) {
-          setAlgorithmCatalog(data.filter((algorithm) => algorithm.active).map(mapBackendAlgorithm));
-        }
-      })
-      .catch(() => {});
+    void fetchActiveAlgorithms(controller.signal)
+      .then(items => { if (!controller.signal.aborted) setAlgorithmCatalog(projectCatalog(items)); })
+      .catch(() => { /* The project and its files remain accessible offline. */ });
     return () => controller.abort();
-  }, []);
+  }, [reloadNonce]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -114,7 +88,10 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
     const publishMetadata = (value: MetadataManifest | null) =>
       setMetadata((previous) => JSON.stringify(previous) === JSON.stringify(value) ? previous : value);
 
-    const run = async (initial = false) => {
+    let detailRevision: string | undefined;
+    let resultSignature: string | undefined;
+    let coordinateSpecies: string | null = null;
+    const run = async (initial = false, poll = false) => {
       if (disposed) return;
       request?.abort();
       const controller = new AbortController();
@@ -127,8 +104,7 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
         setAlgorithmResults(results);
       };
       setError("");
-      setCompletedResultsError("");
-      setIsLoadingCompletedResults(true);
+      if (!poll) { setCompletedResultsError(""); setIsLoadingCompletedResults(true); }
       if (initial) {
         setIsLoadingProject(true);
         setProject(null);
@@ -138,69 +114,88 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
         setAlgorithmResults({});
         activeTasksRef.current = false;
       }
-      const metadataPromise = apiFetch(`${API_BASE}/projects/${projectId}/metadata`, {
-        signal: controller.signal,
-      }).then(async (response) => {
-        if (!response.ok) return;
-        const payload = await response.json();
-        if (current()) publishMetadata(payload.metadata ?? null);
-      }).catch(() => {});
-
+      let metadataPromise: Promise<void> | undefined;
       let projectLoaded = false;
       try {
-        let response: Response | undefined;
-        for (let attempt = 0; attempt < (initial ? 3 : 1); attempt += 1) {
-          try {
-            response = await apiFetch(`${API_BASE}/projects/${projectId}`, { signal: controller.signal });
-            if (response.ok || response.status === 404) break;
-          } catch {
+        let job: ProjectJob | null = null;
+        let refreshDetails = true;
+        if (poll) {
+          const response = await apiFetch(`${API_BASE}/projects/${projectId}/status`, { signal: controller.signal });
+          if (!response.ok || !current()) return;
+          const status = await response.json();
+          if (!current()) return;
+          projectLoaded = true;
+          job = status.latest_job ?? null;
+          refreshDetails = !status.detail_revision || status.detail_revision !== detailRevision;
+        }
+        if (refreshDetails) {
+          // Kick off metadata in parallel with project manifest on initial load
+          // to eliminate a sequential network waterfall.
+          const earlyMetadataFetch = initial
+            ? apiFetch(`${API_BASE}/projects/${projectId}/metadata`, { signal: controller.signal }).catch(() => null)
+            : null;
+          let response: Response | undefined;
+          for (let attempt = 0; attempt < (initial ? 3 : 1); attempt += 1) {
+            try {
+              response = await apiFetch(`${API_BASE}/projects/${projectId}`, { signal: controller.signal });
+              if (response.ok || response.status === 404) break;
+            } catch {
+              if (!current()) return;
+            }
+            if (initial && attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500));
             if (!current()) return;
           }
-          if (initial && attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500));
+          if (!response?.ok) throw new Error("We couldn't load this project. Please try again.");
+          const payload = await response.json();
           if (!current()) return;
+          projectLoaded = true;
+          const declaredSpecies = String(payload.project?.preprocessing?.dataset_species ?? payload.project?.dataset_species ?? "").trim().toLowerCase();
+          coordinateSpecies = isDemoRoute ? "human" : ["human", "mouse"].includes(declaredSpecies) ? declaredSpecies : null;
+          job = payload.latest_job ?? null;
+          publishProject(payload.project ?? null);
+          setPseudotimeEstimation(payload.pseudotime_estimation ?? null);
+          setIsLoadingProject(false);
+          metadataPromise = (earlyMetadataFetch ?? apiFetch(`${API_BASE}/projects/${projectId}/metadata`, { signal: controller.signal }))
+            .then(async metaResponse => {
+              if (!metaResponse?.ok) return;
+              const data = await metaResponse.json();
+              if (current()) {
+                publishMetadata(data.metadata ?? null);
+                detailRevision = payload.detail_revision;
+              }
+            }).catch(() => {});
         }
-        if (!response?.ok) throw new Error("We couldn't load this project. Please try again.");
-        const payload = await response.json();
-        if (!current()) return;
-        projectLoaded = true;
-        const declaredSpecies = String(payload.project?.preprocessing?.dataset_species ?? payload.project?.dataset_species ?? "").trim().toLowerCase();
-        const coordinateSpecies = isDemoRoute ? "human" : ["human", "mouse"].includes(declaredSpecies) ? declaredSpecies : null;
-        const job = (payload.latest_job ?? null) as ProjectJob | null;
         const active = (job?.tasks ?? []).some((task) => ["Queued", "Running", "Stopping"].includes(task.status));
         activeTasksRef.current = active;
-        publishProject(payload.project ?? null);
         setLatestJob((previous) => JSON.stringify(previous) === JSON.stringify(job) ? previous : job);
-        setPseudotimeEstimation(payload.pseudotime_estimation ?? null);
-        setIsLoadingProject(false);
+        const signature = JSON.stringify([coordinateSpecies, job?.job_id, job?.tasks.filter(t => t.status === "Completed")]);
+        if (poll && signature === resultSignature) return;
+        setCompletedResultsError("");
+        setIsLoadingCompletedResults(true);
 
-        if (initial) {
-          const cached = !active ? getCachedResults(projectId, job?.job_id) : undefined;
-          if (cached) {
-            // Revalidate result revisions below: reruns may retain the job ID,
-            // including reruns initiated in another tab.
-            commitResults(cached);
-          } else {
-            try {
-              const preview = await loadCompletedAlgorithmResults(projectId, {}, {
-                signal: controller.signal, limit: FIRST_PAINT_EDGE_LIMIT, coordinateSpecies,
-              });
-              commitResults(preview);
-            } catch (previewError) {
-              if (!current()) throw previewError;
-              // A failed preview should still get a chance to load the full files.
-            }
-          }
-          if (!current()) return;
-          setIsLoadingCompletedResults(false);
+        if (initial && !active) {
+          // A rerun in another tab may keep the job ID. Validate revisions
+          // before exposing cached edges to the graph or its export actions.
+          currentResults = getCachedResults(projectId, job?.job_id) ?? {};
         }
-        const fullResults = await loadCompletedAlgorithmResults(projectId, currentResults, {
+        // Counts, exports and fitted coefficients all require complete networks.
+        const loadResults = () => loadCompletedAlgorithmResults(projectId, currentResults, {
           signal: controller.signal, coordinateSpecies,
         });
+        let fullResults;
+        try {
+          fullResults = await loadResults();
+        } catch (error) {
+          if (!initial || !current()) throw error;
+          fullResults = await loadResults();
+        }
         if (!current()) return;
+        resultSignature = signature;
         commitResults(fullResults);
         if (!active) setCachedResults(projectId, job?.job_id, fullResults);
       } catch (loadError) {
         if (!current()) return;
+        if (poll && !projectLoaded) return;
         if (projectLoaded) setCompletedResultsError(COMPLETED_RESULTS_ERROR_MESSAGE);
         else setError(loadError instanceof Error ? loadError.message : "We couldn't load this project. Please try again.");
       } finally {
@@ -216,7 +211,7 @@ export default function useProjectDetailData({ projectId, isDemoRoute }: UseProj
     refreshRef.current = { projectId, run: () => run() };
     void run(true);
     const stopPolling = startPolling(async () => {
-      if (!inFlight && activeTasksRef.current && !isDemoRoute) await run();
+      if (!inFlight && activeTasksRef.current && !isDemoRoute) await run(false, true);
     }, POLL_INTERVAL_MS);
     return () => {
       disposed = true;

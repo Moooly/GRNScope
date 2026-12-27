@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import ResultsInsightsSection from "./ResultsInsightsSection";
 import { OutputExportContext, useFileDownloads, type OutputAction, type OutputFile, type OutputExportRegistry } from "./OutputExportContext";
@@ -9,6 +9,8 @@ import type { AggregatedEdge } from "../_lib/types";
 import NetworkTablePanel from "./network/TablePanel";
 import { edgeDistributions } from "./network/distributions";
 import DownloadMenu from "./DownloadMenu";
+import GroupComparisonSection from "./GroupComparisonSection";
+import type { GroupReport } from "../_lib/groupComparison";
 
 export type ProjectInsightsExportProps = Omit<ComponentProps<typeof ResultsInsightsSection>, "view" | "onTrajectoryGenesChange">;
 const ignoreGeneChange = () => {};
@@ -25,7 +27,7 @@ function NetworkDistributionExports({ edges, methodCount }: { edges: AggregatedE
   };
   return <>
     <NetworkTablePanel edges={edges} nodes={[]} methodCount={methodCount} selectedGene={null} selectedEdgeKey={null} onSelectGene={noop} onSelectEdge={noop} onHoverEdge={noop} onHide={noop} onExportFigure={setFigure} />
-    <DownloadMenu ariaLabel="Download evidence and confidence" items={[
+    <DownloadMenu ariaLabel="Export evidence and confidence" items={[
       { label: "Figure", format: "PNG", onSelect: () => chart("png") },
       { label: "Figure", format: "SVG", onSelect: () => chart("svg") },
       { label: "Distribution table", format: "CSV", onSelect: () => {
@@ -36,9 +38,10 @@ function NetworkDistributionExports({ edges, methodCount }: { edges: AggregatedE
   </>;
 }
 
-export default function ProjectOutputExports({ insights, networkEdges, onChange, onReady }: {
+function ProjectOutputExports({ insights, networkEdges, groupReport, onChange, onReady }: {
   insights: ProjectInsightsExportProps;
   networkEdges: AggregatedEdge[];
+  groupReport?: GroupReport | null;
   onChange: (outputs: PackageOutput[]) => void;
   onReady: () => void;
 }) {
@@ -104,14 +107,18 @@ export default function ProjectOutputExports({ insights, networkEdges, onChange,
   const comparisonContext = useMemo(() => ({ registry, section: "comparison" }), [registry]);
   const trajectoryContext = useMemo(() => ({ registry, section: "trajectory" }), [registry]);
   const benchmarkContext = useMemo(() => ({ registry, section: "benchmark" }), [registry]);
+  const groupsContext = useMemo(() => ({ registry, section: "differential" }), [registry]);
   const networkContext = useMemo(() => ({ registry, section: "network" }), [registry]);
   return createPortal(
     <div aria-hidden="true" inert className="pointer-events-none fixed -left-[20000px] top-0 h-px w-[1200px] overflow-hidden opacity-0">
-      {insights.activeAlgorithmIds.length > 0 && <OutputExportContext.Provider value={networkContext}>
+      {networkEdges.length > 0 && insights.activeAlgorithmIds.length > 0 && <OutputExportContext.Provider value={networkContext}>
         <NetworkDistributionExports edges={networkEdges} methodCount={insights.activeAlgorithmIds.length} />
       </OutputExportContext.Provider>}
       {insights.activeAlgorithmIds.length > 0 && <OutputExportContext.Provider value={comparisonContext}>
         <ResultsInsightsSection {...insights} view="agreement" onTrajectoryGenesChange={ignoreGeneChange} />
+      </OutputExportContext.Provider>}
+      {groupReport?.regulators && groupReport.edges && <OutputExportContext.Provider value={groupsContext}>
+        <GroupComparisonSection report={groupReport} failed={false} onRetry={noop} running={false} methodName={id => insights.algorithmMetaMap.get(id)?.name ?? id} />
       </OutputExportContext.Provider>}
       {insights.visualizationContext?.trajectory?.available && <OutputExportContext.Provider value={trajectoryContext}>
         <ResultsInsightsSection {...insights} view="trajectory" onTrajectoryGenesChange={ignoreGeneChange} />
@@ -122,3 +129,5 @@ export default function ProjectOutputExports({ insights, networkEdges, onChange,
     </div>, document.body,
   );
 }
+
+export default memo(ProjectOutputExports);

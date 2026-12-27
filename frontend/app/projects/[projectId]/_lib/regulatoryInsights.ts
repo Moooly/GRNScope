@@ -1,0 +1,153 @@
+import type { AggregatedEdge } from "./types";
+import { hasDirection } from "../_components/networkVisualEncoding";
+
+export function orient(edges: AggregatedEdge[]) {
+  return edges.map((e) =>
+    e.direction === -1 && hasDirection(e)
+      ? { ...e, source: e.target, target: e.source, direction: 1 as const }
+      : e,
+  );
+}
+
+export type Link = { source: string; target: string; directed: boolean };
+// Deterministic local modularity maximization on the simple undirected projection.
+function communities(adj: Set<number>[]) {
+  const labels = adj.map((_, i) => i),
+    vol = adj.map((row) => row.size),
+    m = vol.reduce((a, b) => a + b, 0);
+  for (let pass = 0; pass < 40; pass++) {
+    let changed = false;
+    adj.forEach((neighbors, i) => {
+      const counts = new Map<number, number>();
+      neighbors.forEach((j) => counts.set(labels[j], (counts.get(labels[j]) ?? 0) + 1));
+      const previous = labels[i];
+      vol[previous] -= neighbors.size;
+      const gain = (label: number) => (counts.get(label) ?? 0) * m - vol[label] * neighbors.size;
+      let best = previous;
+      for (const label of counts.keys()) if (gain(label) > gain(best)) best = label;
+      vol[best] += neighbors.size;
+      labels[i] = best;
+      if (best !== previous) changed = true;
+    });
+    if (!changed) break;
+  }
+  const sizes = new Map<number, number>();
+  labels.forEach((i) => sizes.set(i, (sizes.get(i) ?? 0) + 1));
+  const sorted = [...sizes.keys()].sort((a, b) => sizes.get(b)! - sizes.get(a)! || a - b);
+  const byId = new Map(sorted.map((id, i) => [id, i + 1]));
+  return labels.map((id) => byId.get(id)!);
+}
+
+// Brandes' unweighted shortest-path dependency accumulation.
+function bridges(adj: Set<number>[]) {
+  const n = adj.length,
+    total = new Float64Array(n),
+    samples = Math.min(n, 256);
+  const sources = adj.map((_, i) => i);
+  let seed = 42;
+  for (let i = n - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = Math.floor((seed / 4294967296) * (i + 1));
+    [sources[i], sources[j]] = [sources[j], sources[i]];
+  }
+  for (const source of sources.slice(0, samples)) {
+    const dist = new Int32Array(n).fill(-1),
+      paths = new Float64Array(n),
+      dep = new Float64Array(n);
+    const queue = [source];
+    dist[source] = 0;
+    paths[source] = 1;
+    for (let k = 0; k < queue.length; k++) {
+      const v = queue[k];
+      for (const w of adj[v]) {
+        if (dist[w] === -1) {
+          dist[w] = dist[v] + 1;
+          queue.push(w);
+        }
+        if (dist[w] === dist[v] + 1) paths[w] += paths[v];
+      }
+    }
+    for (let k = queue.length - 1; k > 0; k--) {
+      const w = queue[k];
+      total[w] += dep[w];
+      for (const v of adj[w]) if (dist[v] + 1 === dist[w]) dep[v] += (paths[v] / paths[w]) * (1 + dep[w]);
+    }
+  }
+  return total.map((value) => (n > 2 ? (value * n) / samples / ((n - 1) * (n - 2)) : 0));
+}
+
+export function architecture(edges: Link[]) {
+  const genes = [...new Set(edges.flatMap((e) => [e.source, e.target]))].sort();
+  const index = new Map(genes.map((g, i) => [g, i]));
+  const n = genes.length,
+    sets = () => genes.map(() => new Set<number>());
+  const adj = sets(),
+    out = sets(),
+    incoming = sets(),
+    walk = sets();
+  for (const e of edges) {
+    const a = index.get(e.source)!,
+      b = index.get(e.target)!;
+    if (a === b) continue;
+    adj[a].add(b);
+    adj[b].add(a);
+    walk[a].add(b);
+    if (e.directed) {
+      out[a].add(b);
+      incoming[b].add(a);
+    } else walk[b].add(a);
+  }
+  let pr = genes.map(() => 1 / n);
+  for (let k = 0; k < 100; k++) {
+    const dangling = pr.reduce((s, p, i) => s + (walk[i].size ? 0 : p), 0);
+    const next = genes.map(() => (0.15 + 0.85 * dangling) / n);
+    walk.forEach((row, i) => row.forEach((j) => (next[j] += (0.85 * pr[i]) / row.size)));
+    const error = next.reduce((s, p, i) => s + Math.abs(p - pr[i]), 0);
+    pr = next;
+    if (error < 1e-10) break;
+  }
+  const group = communities(adj),
+    centrality = bridges(adj);
+  const motifs = { feedback: 0, feedforward: 0, mutual: 0 };
+  const participation = new Uint32Array(n);
+  out.forEach((row, i) =>
+    row.forEach((j) => {
+      if (j > i && out[j].has(i)) {
+        motifs.mutual++;
+        participation[i]++;
+        participation[j]++;
+      }
+      for (const k of out[j]) {
+        if (k === i) continue;
+        if (row.has(k)) {
+          motifs.feedforward++;
+          participation[i]++;
+          participation[j]++;
+          participation[k]++;
+        }
+        if (i < j && i < k && out[k].has(i)) {
+          motifs.feedback++;
+          participation[i]++;
+          participation[j]++;
+          participation[k]++;
+        }
+      }
+    }),
+  );
+  const nodes = genes.map((gene, i) => ({
+    gene,
+    group: group[i],
+    degree: adj[i].size,
+    incoming: incoming[i].size,
+    outgoing: out[i].size,
+    pageRank: pr[i],
+    between: centrality[i],
+    motifs: participation[i],
+  }));
+  return {
+    nodes,
+    motifs,
+    groups: new Set(group).size,
+    density: n < 2 ? 0 : nodes.reduce((s, v) => s + v.degree, 0) / (n * (n - 1)),
+  };
+}

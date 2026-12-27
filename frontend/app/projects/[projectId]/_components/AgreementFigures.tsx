@@ -1,5 +1,8 @@
 "use client";
 
+import { FIG_BLUES, FIG_CATEGORICAL, interpolateRamp, rampText } from "./figureTheme";
+import { FigureSvg } from "./FigureReveal";
+
 /**
  * Method-agreement figures drawn as journal figures (Comparison tab):
  *  - AgreementHeatmap: symmetric pairwise similarity matrix
@@ -11,7 +14,8 @@
  * All three are plain SVG so the PNG/SVG downloads are exactly what is shown.
  */
 
-import { useCallback, useId, useMemo, useRef, useState, type Ref } from "react";
+import { useId, useMemo, type KeyboardEvent, type Ref } from "react";
+import { useContainerWidth } from "./InsightPrimitives";
 
 export type AgreementIntersection = { key: string; members: string[]; edges: string[] };
 
@@ -21,7 +25,7 @@ const MUTED = "#6b7580";
 const UPSET_INK = "#3b3b3b"; // UpSetR default ("gray23")
 const UPSET_ABSENT = "#dcdcdc";
 const UPSET_SHADE = "#f3f3f3"; // gray88 at the UpSetR shade alpha, on white
-const SELECT = "#087ead";
+const SELECT = "#1b75a6";
 
 /* ------------------------------------------------------------------ */
 /* Clustering                                                          */
@@ -68,12 +72,39 @@ export function clusterMethods(ids: string[], similarity: (a: string, b: string)
 /* ------------------------------------------------------------------ */
 
 function blues(t: number) {
-  const stops = [[239, 245, 250], [198, 219, 239], [107, 174, 214], [33, 113, 181], [8, 48, 107]];
-  const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(x));
-  const f = x - i;
-  const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
-  return `rgb(${c[0]},${c[1]},${c[2]})`;
+  return interpolateRamp(FIG_BLUES, t);
+}
+
+/** Height is proportional to the actual average-linkage merge distance.
+ * Leaf order comes from the same tree as the two heatmaps. */
+function MethodTree({ tree, cell, left }: { tree: ClusterNode; cell: number; left: number }) {
+  const branches: React.ReactNode[] = [];
+  const baseline = 61;
+  let leaf = 0;
+  function visit(node: ClusterNode): { x: number; y: number } {
+    if (!node.left || !node.right) return { x: left + (++leaf - 0.5) * cell, y: baseline };
+    const a = visit(node.left);
+    const b = visit(node.right);
+    const y = baseline - 48 * node.height / (tree.height || 1);
+    branches.push(
+      <path key={branches.length} d={`M${a.x} ${a.y}V${y}H${b.x}V${b.y}`} fill="none" stroke="#374957" strokeWidth="1.25">
+        <title>{`${node.members.join(", ")} · merge distance ${node.height.toFixed(3)}`}</title>
+      </path>,
+    );
+    return { x: (a.x + b.x) / 2, y };
+  }
+  visit(tree);
+  return (
+    <g fontSize="10.5" fill={MUTED}>
+      {branches}
+      <text x={left - 19} y="40" textAnchor="end">1 − score</text>
+      {tree.height > 0 && <>
+        <path d={`M${left - 10} 13h-4V61h4`} fill="none" stroke={MUTED} />
+        <text x={left - 19} y="16" textAnchor="end">{Number(tree.height.toFixed(3))}</text>
+        <text x={left - 19} y="64" textAnchor="end">0</text>
+      </>}
+    </g>
+  );
 }
 
 /** Shared sizing and colour range for the agreement and regulator heatmaps. */
@@ -88,33 +119,50 @@ function heatmapTone(value: number) {
 }
 
 /** Distance from the top of the heatmap SVG to its first row of cells. */
-export function heatmapPlotTop(methods: string[]) {
+function heatmapPlotTop(methods: string[]) {
   const longest = Math.max(0, ...methods.map((id) => id.length));
   return Math.min(120, 24 + longest * 6.2);
 }
 
-/** Figure bounds also size the comparison workspace around the actual matrix. */
-export function agreementHeatmapLayout(methods: string[]) {
-  const cell = heatmapCellSize(methods.length);
-  const longestName = Math.max(0, ...methods.map((id) => id.length));
-  const left = Math.max(64, longestName * 8 + 12) + 8;
-  const top = heatmapPlotTop(methods);
-  const plotSize = methods.length * cell;
+function chartButton(selected: boolean, label: string, activate: () => void) {
   return {
-    cell,
-    left,
-    top,
-    plotSize,
-    width: left + plotSize + Math.max(86, longestName * 5 - cell / 2 + 12),
-    height: top + methods.length * HEATMAP_ROW_HEIGHT + 12,
+    role: "button",
+    tabIndex: 0,
+    "aria-label": label,
+    "aria-pressed": selected,
+    onClick: activate,
+    onKeyDown(event: KeyboardEvent<SVGGElement>) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        activate();
+      }
+    },
   };
 }
+
+/** Equal gutters center the actual cell grids, including when the summaries
+ * differ between panels. Never shrink numbers below a readable cell width. */
+export function agreementHeatmapLayout(methods: string[], labelWidth: number, available: number) {
+  const longest = Math.max(0, ...methods.map(id => id.length));
+  const gutter = Math.ceil(Math.max(120, longest * 8 + 20, labelWidth));
+  const ideal = heatmapCellSize(methods.length);
+  const fit = available ? Math.floor((available - gutter * 2) / Math.max(1, methods.length)) : ideal;
+  const cell = Math.max(34, Math.min(ideal, fit));
+  const plotSize = methods.length * cell;
+  const top = heatmapPlotTop([...methods, "Median rank"]);
+  return { cell, left: gutter, top, plotSize, width: 2 * gutter + plotSize };
+}
+type HeatmapLayout = ReturnType<typeof agreementHeatmapLayout>;
+
 /** Distance from the top of the UpSet SVG to the top of its bar axis. */
-export function upsetPlotTop(byDegree: boolean) {
+function upsetPlotTop(byDegree: boolean) {
   return byDegree ? 46 : 26;
 }
 
 export function AgreementHeatmap({
+  captionContext,
+  tree,
+  layout,
   methods,
   similarity,
   sizeOf,
@@ -125,6 +173,9 @@ export function AgreementHeatmap({
   onSelectPair,
   svgRef,
 }: {
+  captionContext?: string;
+  layout: HeatmapLayout;
+  tree?: ClusterNode | null;
   methods: string[];
   similarity: (a: string, b: string) => number;
   sizeOf: (id: string) => number;
@@ -136,15 +187,16 @@ export function AgreementHeatmap({
   onSelectPair: (pair: [string, string] | null) => void;
   svgRef?: Ref<SVGSVGElement>;
 }) {
-  const [hovered, setHovered] = useState<string | null>(null);
   const order = methods;
   const gradientId = useId().replace(/:/g, "");
   const n = order.length;
-  const { cell, left, top, plotSize, width: W, height: H } = agreementHeatmapLayout(order);
+  const { cell, left, plotSize, width: W } = layout;
+  const top = layout.top + (tree ? 60 : 0);
+  const H = top + n * HEATMAP_ROW_HEIGHT + 12;
   const rowH = HEATMAP_ROW_HEIGHT;
   const radius = 2;
   const legendHeight = Math.min(n * rowH, 160);
-  const legendX = left + plotSize + 24;
+  const legendX = left + plotSize + 65;
   const legendY = top + (n * rowH - legendHeight) / 2;
   // What a short method does to a cell, for the hover text.
   const sizeNote = (a: string, b: string) => {
@@ -155,24 +207,31 @@ export function AgreementHeatmap({
     return ` ${low} has only ${few} edge${few === 1 ? "" : "s"}${ceiling}.`;
   };
 
-  let minValue = 1;
-  for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) minValue = Math.min(minValue, similarity(order[i], order[j]));
-  const lo = Math.min(0, Math.floor(minValue * 10) / 10);
-  const scale = (v: number) => (v - lo) / (1 - lo);
+  // Colour spans the scores actually present (to the nearest 0.1), so that
+  // methods which all agree fairly well can still be told apart.
+  let minValue = 1, maxValue = -1;
+  for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) {
+    const v = similarity(order[i], order[j]);
+    minValue = Math.min(minValue, v);
+    maxValue = Math.max(maxValue, v);
+  }
+  const hi = Math.max(-0.9, Math.ceil(maxValue * 10 - 1e-9) / 10);
+  const lo = Math.min(hi - 0.1, Math.floor(minValue * 10 + 1e-9) / 10);
+  const scale = (v: number) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
 
   const valueText = (v: number) => v.toFixed(2);
 
   return (
-    <svg
+    <FigureSvg
       ref={svgRef}
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
-      style={{ display: "block" }}
+      style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
       role="group"
+      data-figure-caption={`${captionContext ? captionContext + " · " : ""}${metricLabel} · Top ${topK} edges · ${n} methods · ${tree ? "Average linkage" : "Alphabetical order"} · Off-diagonal means`}
       aria-label={`Symmetric matrix of ${metricLabel} between methods' top ${topK} edges`}
-      onMouseLeave={() => setHovered(null)}
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="1" x2="0" y2="0">
@@ -181,12 +240,19 @@ export function AgreementHeatmap({
           ))}
         </linearGradient>
       </defs>
+      {tree && <MethodTree tree={tree} cell={cell} left={left} />}
+      <text x={left - 8} y={top - 10} textAnchor="end" fontSize="11.5" fontWeight="700" fill={INK}>{metricLabel}</text>
+      <text x={left + plotSize + 27} y={top - 10} textAnchor="middle" fontSize="11" fontWeight="700" fill={INK}>Mean</text>
       {order.map((id, index) => {
         const y = top + index * rowH;
         const rowSelected = selectedPair?.[0] === id;
         const columnSelected = selectedPair?.[1] === id;
         return (
           <g key={id}>
+            <text x={left + plotSize + 27} y={y + rowH / 2 + 4} fontSize="11.5" textAnchor="middle" fill={INK}>
+              <title>Mean agreement excluding the diagonal</title>
+              {n > 1 ? (order.reduce((sum, other) => sum + (other === id ? 0 : similarity(id, other)), 0) / (n - 1)).toFixed(2) : "–"}
+            </text>
             <text x={left - 8} y={y + rowH / 2 + 4} fontSize="12.5" textAnchor="end" fill={rowSelected ? SELECT : INK} fontWeight={rowSelected ? 700 : 400} data-export-fill={INK} data-export-weight="400">
               {id}
             </text>
@@ -196,75 +262,87 @@ export function AgreementHeatmap({
           </g>
         );
       })}
-      {order.map((rowId, r) =>
-        order.map((columnId, c) => {
-          const x = left + c * cell;
-          const y = top + r * rowH;
-          if (rowId === columnId) {
+      <g data-plot-enter="fade">
+        {order.map((rowId, r) =>
+          order.map((columnId, c) => {
+            const x = left + c * cell;
+            const y = top + r * rowH;
+            if (rowId === columnId) {
+              return (
+                <g key={`self-${r}`} aria-label={`${rowId} compared with itself: ${metricLabel} 1.00`}>
+                  <title>{`${rowId} compared with itself: ${metricLabel} 1.00.`}</title>
+                  <rect x={x} y={y} width={cell} height={rowH} rx={radius} fill={hi < 1 ? "#374957" : blues(heatmapTone(1))} stroke="#ffffff" strokeWidth="1" />
+                  {showValues && (
+                    <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill="#ffffff">
+                      1.00
+                    </text>
+                  )}
+                </g>
+              );
+            }
+            const pair: [string, string] = [rowId, columnId];
+            const v = similarity(rowId, columnId);
+            const selected =
+              !!selectedPair &&
+              selectedPair[0] === rowId && selectedPair[1] === columnId;
+            const t = heatmapTone(scale(v));
             return (
-              <g key={`self-${r}`} aria-label={`${rowId} compared with itself: ${metricLabel} 1.00`}>
-                <title>{`${rowId} compared with itself: ${metricLabel} 1.00.`}</title>
-                <rect x={x} y={y} width={cell} height={rowH} rx={radius} fill={blues(heatmapTone(1))} stroke="#ffffff" strokeWidth="1" />
+              <g
+                key={`${r}-${c}`}
+                role="button"
+                data-cell={r * n + c}
+                tabIndex={n === 2 || selected || (!selectedPair && r === 0 && c === 1) ? 0 : -1}
+                aria-label={`${rowId} and ${columnId}: ${metricLabel} ${v.toFixed(3)}. Inspect shared edges.`}
+                aria-pressed={selected}
+                style={{ cursor: "pointer" }}
+                onClick={() => onSelectPair(selected ? null : pair)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelectPair(selected ? null : pair);
+                    return;
+                  }
+                  // One tab stop for the matrix. Arrow keys skip the diagonal.
+                  const dr = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+                  const dc = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+                  if (!dr && !dc) return;
+                  event.preventDefault();
+                  const step = r + dr === c + dc ? 2 : 1;
+                  const row = r + step * dr;
+                  const col = c + step * dc;
+                  if (row < 0 || col < 0 || row >= n || col >= n) return;
+                  event.currentTarget.parentElement?.querySelector<SVGGElement>(`[data-cell="${row * n + col}"]`)?.focus();
+                  onSelectPair([order[row], order[col]]);
+                }}
+              >
+                <title>{`${rowId} vs ${columnId}: ${metricLabel} ${v.toFixed(3)}.${sizeNote(rowId, columnId)} Click to inspect shared edges.`}</title>
+                <rect x={x} y={y} width={cell} height={rowH} rx={radius} fill={blues(t)} stroke="#ffffff" strokeWidth="1" />
                 {showValues && (
-                  <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill="#ffffff">
-                    1.00
+                  <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill={rampText(FIG_BLUES, t)} pointerEvents="none">
+                    {valueText(v)}
                   </text>
+                )}
+                {selected ? (
+                  <>
+                    <rect x={x + 1.5} y={y + 1.5} width={cell - 3} height={rowH - 3} rx={radius} fill="none" stroke="#111111" strokeWidth="3" pointerEvents="none" data-ui="" />
+                    <rect x={x + 3.5} y={y + 3.5} width={cell - 7} height={rowH - 7} rx="1" fill="none" stroke="#ffffff" strokeWidth="1.2" pointerEvents="none" data-ui="" />
+                  </>
+                ) : (
+                  <rect x={x + 1} y={y + 1} width={cell - 2} height={rowH - 2} className="grn-chart-highlight" rx={radius} fill="none" stroke="#111111" strokeWidth="1.2" pointerEvents="none" data-ui="" />
                 )}
               </g>
             );
-          }
-          const pair: [string, string] = [rowId, columnId];
-          const pairKey = `${r}:${c}`;
-          const v = similarity(rowId, columnId);
-          const selected =
-            !!selectedPair &&
-            selectedPair[0] === rowId && selectedPair[1] === columnId;
-          const t = heatmapTone(scale(v));
-          return (
-            <g
-              key={`${r}-${c}`}
-              role="button"
-              tabIndex={0}
-              aria-label={`${rowId} and ${columnId}: ${metricLabel} ${v.toFixed(3)}. Inspect shared edges.`}
-              aria-pressed={selected}
-              style={{ cursor: "pointer" }}
-              onMouseEnter={() => setHovered(pairKey)}
-              onClick={() => onSelectPair(selected ? null : pair)}
-              onFocus={() => setHovered(pairKey)}
-              onBlur={() => setHovered(null)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onSelectPair(selected ? null : pair);
-                }
-              }}
-            >
-              <title>{`${rowId} vs ${columnId}: ${metricLabel} ${v.toFixed(3)}.${sizeNote(rowId, columnId)} Click to inspect shared edges.`}</title>
-              <rect x={x} y={y} width={cell} height={rowH} rx={radius} fill={blues(t)} stroke="#ffffff" strokeWidth="1" />
-              {showValues && (
-                <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill={t > 0.55 ? "#ffffff" : "#1f2a33"} pointerEvents="none">
-                  {valueText(v)}
-                </text>
-              )}
-              {selected ? (
-                <>
-                  <rect x={x + 1.5} y={y + 1.5} width={cell - 3} height={rowH - 3} rx={radius} fill="none" stroke="#111111" strokeWidth="3" pointerEvents="none" data-ui="" />
-                  <rect x={x + 3.5} y={y + 3.5} width={cell - 7} height={rowH - 7} rx="1" fill="none" stroke="#ffffff" strokeWidth="1.2" pointerEvents="none" data-ui="" />
-                </>
-              ) : hovered === pairKey ? (
-                <rect x={x + 1} y={y + 1} width={cell - 2} height={rowH - 2} rx={radius} fill="none" stroke="#111111" strokeWidth="1.2" pointerEvents="none" data-ui="" />
-              ) : null}
-            </g>
-          );
-        }),
-      )}
-      <g aria-label={`${metricLabel} color scale: ${Number(lo.toFixed(1))} at the bottom to 1 at the top`}>
-        <rect x={legendX} y={legendY} width="7" height={legendHeight} rx="3.5" fill={`url(#${gradientId})`} />
-        <text x={legendX + 15} y={legendY + 4} fontSize="11" fill={MUTED}>1</text>
-        <text x={legendX + 15} y={legendY + legendHeight} fontSize="11" fill={MUTED}>{Number(lo.toFixed(1))}</text>
-        <text transform={`translate(${legendX + 47} ${legendY + legendHeight / 2}) rotate(-90)`} fontSize="10.5" textAnchor="middle" fill={MUTED}>Higher agreement</text>
+          }),
+        )}
       </g>
-    </svg>
+      <g aria-label={`${metricLabel} color scale: ${lo.toFixed(1)} at the bottom to ${hi.toFixed(1)} at the top`}>
+        <rect x={legendX} y={legendY} width="10" height={legendHeight} fill={`url(#${gradientId})`} />
+        {legendHeight >= 80 && <text x={legendX + 15} y={legendY + legendHeight / 2 + 4} fontSize="11" fill={MUTED}>{Number(((lo + hi) / 2).toFixed(2))}</text>}
+        <text x={legendX + 15} y={legendY + 4} fontSize="11" fill={MUTED}>{hi.toFixed(1)}</text>
+        <text x={legendX + 15} y={legendY + legendHeight} fontSize="11" fill={MUTED}>{lo.toFixed(1)}</text>
+
+      </g>
+    </FigureSvg>
   );
 }
 
@@ -273,6 +351,7 @@ export function AgreementHeatmap({
 /* ------------------------------------------------------------------ */
 
 export function UpSetPlot({
+  captionContext,
   methodOrder,
   intersections,
   visibleCount,
@@ -281,6 +360,7 @@ export function UpSetPlot({
   onSelect,
   svgRef,
 }: {
+  captionContext?: string;
   methodOrder: string[];
   intersections: AgreementIntersection[];
   visibleCount: number;
@@ -289,17 +369,8 @@ export function UpSetPlot({
   onSelect: (key: string | null) => void;
   svgRef?: Ref<SVGSVGElement>;
 }) {
-  const [hovered, setHovered] = useState<string | null>(null);
   // Columns widen to fill the available width (text size stays fixed).
-  const [boxWidth, setBoxWidth] = useState(0);
-  const observer = useRef<ResizeObserver | null>(null);
-  const measure = useCallback((node: HTMLDivElement | null) => {
-    observer.current?.disconnect();
-    if (!node) return;
-    setBoxWidth(node.clientWidth);
-    observer.current = new ResizeObserver(([entry]) => setBoxWidth(Math.round(entry.contentRect.width)));
-    observer.current.observe(node);
-  }, []);
+  const [boxWidth, measure] = useContainerWidth();
   const shown = useMemo(() => {
     const top = intersections.slice(0, visibleCount);
     return byDegree
@@ -340,23 +411,25 @@ export function UpSetPlot({
 
   return (
     <div ref={measure} className="min-w-0">
-    <svg
+    <FigureSvg
       ref={svgRef}
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
-      style={{ display: "block" }}
+      style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
-      role="img"
+      role="group"
+      data-figure-caption={`${captionContext ? captionContext + " · " : ""}Exact intersections · ${methodOrder.length} methods · ${k} of ${intersections.length} groups displayed`}
       aria-label="UpSet plot of edges shared between methods"
-      onMouseLeave={() => setHovered(null)}
     >
       <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
       {methodOrder.map((id, r) => (r % 2 === 0 ? <rect key={id} x={setW} y={gy + r * rowH} width={W - setW - 8} height={rowH} fill={UPSET_SHADE} /> : null))}
-      {/* selection / hover band (not exported) */}
-      {shown.map((item, c) => (item.key === selectedKey || item.key === hovered) ? (
-        <rect key={`band-${item.key}`} x={gx + c * col + 2} y={top} width={col - 4} height={gy + n * rowH - top} fill={SELECT} fillOpacity={item.key === selectedKey ? 0.09 : 0.05} data-ui="" />
-      ) : null)}
+      <g transform="translate(8 36)" fill={INK}>
+        <text fontSize="12" fontWeight="700">Exact intersections</text>
+        <text y="21" fontSize="11.5">{`${methodOrder.length} methods`}</text>
+        <text y="39" fontSize="11.5">{`${intersections.reduce((n, item) => n + item.edges.length, 0).toLocaleString()} distinct edges`}</text>
+        <text y="57" fontSize="11.5">{`${shown.reduce((n, item) => n + item.edges.length, 0).toLocaleString()} in shown groups`}</text>
+      </g>
       {/* y axis */}
       <line x1={gx - 6} x2={gx - 6} y1={top} y2={top + barH} stroke={INK} strokeWidth="0.8" />
       {Array.from({ length: niceMax.max / niceMax.step + 1 }, (_, i) => i * niceMax.step).map((t) => (
@@ -392,12 +465,12 @@ export function UpSetPlot({
           <g
             key={item.key}
             style={{ cursor: "pointer" }}
-            onMouseEnter={() => setHovered(item.key)}
-            onClick={() => onSelect(item.key === selectedKey ? null : item.key)}
+            {...chartButton(isSel, `${label}, ${count} edges`, () => onSelect(isSel ? null : item.key))}
           >
             <title>{`${label}: ${count} edge${count === 1 ? "" : "s"} (${item.members.length} method${item.members.length === 1 ? "" : "s"}). Click to list them.`}</title>
+            <rect className={isSel ? undefined : "grn-chart-highlight"} x={gx + c * col + 2} y={top} width={col - 4} height={gy + n * rowH - top} fill={SELECT} fillOpacity={isSel ? 0.09 : 0.05} data-ui="" />
             <rect x={gx + c * col} y={top} width={col} height={gy + n * rowH - top} fill="transparent" />
-            <rect x={cx - Math.min(12, col * 0.32)} y={barY(count)} width={Math.min(24, col * 0.64)} height={top + barH - barY(count)} fill={isSel ? SELECT : UPSET_INK} data-export-fill={UPSET_INK} />
+            <rect data-plot-enter="up" x={cx - Math.min(12, col * 0.32)} y={barY(count)} width={Math.min(24, col * 0.64)} height={top + barH - barY(count)} fill={isSel ? SELECT : UPSET_INK} data-export-fill={UPSET_INK} />
             <text x={cx} y={barY(count) - 4} fontSize="10.5" textAnchor="middle" fill={isSel ? SELECT : INK} fontWeight={isSel ? 700 : 400} data-export-fill={INK} data-export-weight="400">{count}</text>
             {rows.length > 1 && (
               <line x1={cx} x2={cx} y1={gy + rows[0] * rowH + rowH / 2} y2={gy + rows[rows.length - 1] * rowH + rowH / 2} stroke={isSel ? SELECT : UPSET_INK} strokeWidth="1.8" data-export-stroke={UPSET_INK} />
@@ -414,7 +487,7 @@ export function UpSetPlot({
         return (
           <g key={id}>
             <text x={setW + nameW} y={y + rowH / 2 + 4} fontSize="12" textAnchor="end" fill={inSelected.has(id) ? SELECT : INK} fontWeight={inSelected.has(id) ? 700 : 400} data-export-fill={INK} data-export-weight="400">{id}</text>
-            <rect x={setW - 8 - setX(size)} y={y + 5} width={setX(size)} height={rowH - 10} fill={UPSET_INK}>
+            <rect data-plot-enter="left" x={setW - 8 - setX(size)} y={y + 5} width={setX(size)} height={rowH - 10} fill={UPSET_INK}>
               <title>{`${id}: ${size} edges`}</title>
             </rect>
             <text x={setW - 12 - setX(size)} y={y + rowH / 2 + 3.5} fontSize="9.5" textAnchor="end" fill={INK}>{size}</text>
@@ -425,7 +498,7 @@ export function UpSetPlot({
       <text x={gx} y={gy + n * rowH + 18} fontSize="10" fill={MUTED}>
         {`Top ${k} of ${intersections.length} intersections`}
       </text>
-    </svg>
+    </FigureSvg>
     </div>
   );
 }
@@ -454,12 +527,14 @@ function distanceForOverlap(r1: number, r2: number, target: number) {
 }
 
 export function EulerDiagram({
+  captionContext,
   methods,
   intersections,
   selectedKey,
   onSelect,
   svgRef,
 }: {
+  captionContext?: string;
   methods: string[];
   intersections: AgreementIntersection[];
   /** The selected region (an intersection key) and what a click on a region does. */
@@ -525,7 +600,7 @@ export function EulerDiagram({
     m === 2 ? [[-1, -1, "end"], [1, -1, "start"]] : [[-1, -1, "end"], [1, -1, "start"], [0, 1, "middle"]];
 
   return (
-    <svg
+    <FigureSvg
       ref={svgRef}
       viewBox={`0 0 ${W} ${H}`}
       width={W}
@@ -533,6 +608,7 @@ export function EulerDiagram({
       style={{ display: "block", maxWidth: "100%", height: "auto", margin: "0 auto" }}
       fontFamily={FONT}
       role="img"
+      data-figure-caption={`${captionContext ? captionContext + " · " : ""}${union} distinct edges · Region percentages use the union of all ${methods.length} methods`}
       aria-label={`Area-proportional Euler diagram of ${methods.join(", ")}`}
       onClick={onSelect ? (event) => {
         // The region under the pointer is the set of circles that contain it.
@@ -561,7 +637,7 @@ export function EulerDiagram({
           )}
         </g>
       )}
-      {P.map(([x, y], i) => <circle key={methods[i]} cx={x} cy={y} r={radius[i]} fill="rgba(8,126,173,0.05)" stroke={INK} strokeWidth="1.2" style={onSelect ? { cursor: "pointer" } : undefined} />)}
+      {P.map(([x, y], i) => <circle data-plot-enter="pop" key={methods[i]} cx={x} cy={y} r={radius[i]} fill={FIG_CATEGORICAL[i]} fillOpacity=".12" stroke={FIG_CATEGORICAL[i]} strokeWidth="1.2" style={onSelect ? { cursor: "pointer" } : undefined} />)}
       {[...regionCount].map(([code, count]) => {
         const c = centroids.get(code);
         if (!c || !count) return null;
@@ -588,7 +664,7 @@ export function EulerDiagram({
           </text>
         );
       })}
-    </svg>
+    </FigureSvg>
   );
 }
 
@@ -616,6 +692,7 @@ type RankableEdge = { source: string; target: string; rank: number; confidence: 
  */
 export function rankRegulators(
   methods: string[],
+  // In ascending rank order, breaking ties by descending confidence.
   rowsOf: (id: string) => RankableEdge[],
   directedOf: (id: string) => boolean,
   topK: number,
@@ -625,8 +702,7 @@ export function rankRegulators(
     const directed = directedOf(id);
     const seen = new Set<string>();
     const counts = new Map<string, number>();
-    const sorted = [...rowsOf(id)].sort((a, b) => a.rank - b.rank || b.confidence - a.confidence);
-    for (const edge of sorted) {
+    for (const edge of rowsOf(id)) {
       if (seen.size >= topK) break;
       if (edge.source === edge.target) continue;
       const key = directed ? `${edge.source}\u0000${edge.target}` : [edge.source, edge.target].sort().join("\u0000");
@@ -635,9 +711,14 @@ export function rankRegulators(
       counts.set(edge.source, (counts.get(edge.source) ?? 0) + 1);
       if (!directed) counts.set(edge.target, (counts.get(edge.target) ?? 0) + 1);
     }
-    const values = [...counts.values()];
-    const rank = new Map([...counts].map(([gene, count]) => [gene, 1 + values.filter((value) => value > count).length]));
-    const unranked = values.length ? Math.max(...rank.values()) + 1 : 1;
+    // Equal counts share the first position of the tie (1, 1, 3).
+    const values = [...counts.values()].sort((a, b) => b - a);
+    const positions = new Map<number, number>();
+    values.forEach((value, index) => {
+      if (!positions.has(value)) positions.set(value, index + 1);
+    });
+    const rank = new Map([...counts].map(([gene, count]) => [gene, positions.get(count)!]));
+    const unranked = values.length ? positions.get(values[values.length - 1])! + 1 : 1;
     return { counts, rank, unranked };
   });
   const genes = new Set(perMethod.flatMap((method) => [...method.counts.keys()]));
@@ -662,123 +743,130 @@ export function formatRank(value: number) {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
-/** Distance from the top of the regulator SVG to its first row. */
-export function regulatorPlotTop(methods: string[]) {
-  return heatmapPlotTop([...methods, "Median rank"]);
-}
-
 export function regulatorLabelWidth(rows: { gene: string }[]) {
   const longest = Math.max(4, ...rows.map((row) => row.gene.length));
   return Math.min(170, 18 + longest * 7.6);
 }
 
 export function RegulatorHeatmap({
+  captionContext,
+  tree,
   methods,
   directed,
   rows,
   topK,
+  layout,
   selectedGene,
   onSelect,
   svgRef,
 }: {
+  captionContext?: string;
   methods: string[];
   directed: boolean[];
   rows: RegulatorRow[];
   topK: number;
+  layout: HeatmapLayout;
+  tree?: ClusterNode | null;
   selectedGene: string | null;
   onSelect: (gene: string | null) => void;
   svgRef?: Ref<SVGSVGElement>;
 }) {
-  const [hovered, setHovered] = useState<string | null>(null);
   const n = methods.length;
-  const cell = heatmapCellSize(n);
+  const { cell, left, width: W } = layout;
+  const top = layout.top + (tree ? 60 : 0);
   const rowH = HEATMAP_ROW_HEIGHT;
-  const nameW = regulatorLabelWidth(rows);
-  const top = regulatorPlotTop(methods);
-  const left = nameW;
   const medX = left + n * cell + 12;
   const medW = 44;
-  const W = medX + medW + 64;
   const H = top + rows.length * rowH + 12;
   const shown = rows.flatMap((row) => row.ranks.filter((rank): rank is number => rank !== null));
   const maxRank = Math.max(8, ...shown);
   const tone = (rank: number) => heatmapTone(1 - (rank - 1) / (maxRank - 1));
 
   return (
-    <svg
+    <FigureSvg
       ref={svgRef}
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
-      style={{ display: "block" }}
+      style={{ display: "block", marginInline: "auto" }}
       fontFamily={FONT}
-      role="img"
+      role="group"
+      data-figure-caption={`${captionContext ? captionContext + " · " : ""}Regulator ranks · Top ${topK} edges · Coverage counts methods ranking each gene (n = ${n})`}
       aria-label={`Regulator rank in each method's top ${topK} edges`}
-      onMouseLeave={() => setHovered(null)}
     >
       <rect x="0" y="0" width={W} height={H} fill="#ffffff" />
+      {tree && <MethodTree tree={tree} cell={cell} left={left} />}
+      <text x={left - 8} y={top - 10} textAnchor="end" fontSize="11.5" fontWeight="700" fill={INK}>Regulator</text>
+      <text x={medX + 78} y={top - 10} fontSize="11" textAnchor="middle" fontWeight="700" fill={INK}>Coverage</text>
       {methods.map((id, index) => (
         <text key={id} transform={`translate(${left + index * cell + cell / 2 + 4} ${top - 10}) rotate(-50)`} fontSize="12" fill={INK}>
           {id}
         </text>
       ))}
-      <text transform={`translate(${medX + medW / 2 + 4} ${top - 10}) rotate(-50)`} fontSize="12" fontWeight="700" fill={INK}>
-        Median rank
+      <text x={medX + medW / 2} y={top - 10} textAnchor="middle" fontSize="12" fontWeight="700" fill={INK}>
+        Median
       </text>
-      {rows.map((row, r) => {
-        const y = top + r * rowH;
-        const on = row.gene === selectedGene;
-        return (
-          <g
-            key={row.gene}
-            style={{ cursor: "pointer" }}
-            onMouseEnter={() => setHovered(row.gene)}
-            onClick={() => onSelect(on ? null : row.gene)}
-          >
-            <rect x="0" y={y} width={W} height={rowH} fill="transparent" />
-            <text x={left - 8} y={y + rowH / 2 + 4} fontSize="12.5" fontStyle="italic" textAnchor="end" fill={on ? SELECT : INK} fontWeight={on ? 700 : 400} data-export-fill={INK} data-export-weight="400">
-              {row.gene}
-            </text>
-            {methods.map((method, c) => {
-              const rank = row.ranks[c];
-              const x = left + c * cell;
-              const unit = directed[c] ? "targets" : "connections";
-              if (rank === null) {
+      <g data-plot-enter="fade">
+        {rows.map((row, r) => {
+          const y = top + r * rowH;
+          const on = row.gene === selectedGene;
+          return (
+            <g
+              key={row.gene}
+              style={{ cursor: "pointer" }}
+              {...chartButton(on, `${row.gene}, median rank ${formatRank(row.median)}`, () => onSelect(on ? null : row.gene))}
+            >
+              <rect x="0" y={y} width={W} height={rowH} fill="transparent" />
+              <text x={left - 8} y={y + rowH / 2 + 4} fontSize="12.5" fontStyle="italic" textAnchor="end" fill={on ? SELECT : INK} fontWeight={on ? 700 : 400} data-export-fill={INK} data-export-weight="400">
+                {row.gene}
+              </text>
+              {methods.map((method, c) => {
+                const rank = row.ranks[c];
+                const x = left + c * cell;
+                const unit = directed[c] ? "targets" : "connections";
+                if (rank === null) {
+                  return (
+                    <g key={method}>
+                      <title>{`${row.gene}: no edge in ${method}'s top ${topK}`}</title>
+                      <rect x={x} y={y} width={cell} height={rowH} fill="#ffffff" stroke="#ffffff" strokeWidth="1" />
+                      <rect x={x + 1} y={y + 1} width={cell - 2} height={rowH - 2} fill="none" stroke="#e8ecf0" strokeWidth="1" />
+                    </g>
+                  );
+                }
+                const t = tone(rank);
                 return (
                   <g key={method}>
-                    <title>{`${row.gene}: no edge in ${method}'s top ${topK}`}</title>
-                    <rect x={x} y={y} width={cell} height={rowH} fill="#ffffff" stroke="#ffffff" strokeWidth="1" />
-                    <rect x={x + 1} y={y + 1} width={cell - 2} height={rowH - 2} fill="none" stroke="#e8ecf0" strokeWidth="1" />
+                    <title>{`${row.gene} in ${method}: rank ${rank} (${row.links[c]} ${unit} in top ${topK})`}</title>
+                    <rect x={x} y={y} width={cell} height={rowH} fill={blues(t)} stroke="#ffffff" strokeWidth="1" />
+                    <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill={rampText(FIG_BLUES, t)} pointerEvents="none">
+                      {rank}
+                    </text>
                   </g>
                 );
-              }
-              const t = tone(rank);
-              return (
-                <g key={method}>
-                  <title>{`${row.gene} in ${method}: rank ${rank} (${row.links[c]} ${unit} in top ${topK})`}</title>
-                  <rect x={x} y={y} width={cell} height={rowH} fill={blues(t)} stroke="#ffffff" strokeWidth="1" />
-                  <text x={x + cell / 2} y={y + rowH / 2 + 4} fontSize="12" textAnchor="middle" fill={t > 0.55 ? "#ffffff" : "#1f2a33"} pointerEvents="none">
-                    {rank}
-                  </text>
-                </g>
-              );
-            })}
-            <text x={medX + medW / 2} y={y + rowH / 2 + 4} fontSize="12" fontWeight="700" textAnchor="middle" fill={INK}>
-              {formatRank(row.median)}
-            </text>
-            {on ? (
-              <>
-                <rect x={left + 1.5} y={y + 1.5} width={n * cell - 3} height={rowH - 3} fill="none" stroke="#111111" strokeWidth="3" pointerEvents="none" data-ui="" />
-                <rect x={left + 3.5} y={y + 3.5} width={n * cell - 7} height={rowH - 7} fill="none" stroke="#ffffff" strokeWidth="1.2" pointerEvents="none" data-ui="" />
-              </>
-            ) : hovered === row.gene ? (
-              <rect x={left + 1} y={y + 1} width={n * cell - 2} height={rowH - 2} fill="none" stroke="#111111" strokeWidth="1.2" pointerEvents="none" data-ui="" />
-            ) : null}
-          </g>
-        );
-      })}
-      <line x1={medX - 6} x2={medX - 6} y1={top} y2={top + rows.length * rowH} stroke="#d5dbe1" strokeWidth="1" />
-    </svg>
+              })}
+              <text x={medX + medW / 2} y={y + rowH / 2 + 4} fontSize="12" fontWeight="700" textAnchor="middle" fill={INK}>
+                {formatRank(row.median)}
+              </text>
+              <g transform={`translate(${medX + 51} ${y + rowH / 2})`}>
+                <title>{`Ranked by ${row.rankedBy} of ${n} methods`}</title>
+                <rect y="-4" width="32" height="8" fill="#e4ebef" />
+                <rect y="-4" width={32 * row.rankedBy / Math.max(1, n)} height="8" fill="#147d79" />
+                <text x="50" y="4" textAnchor="end" fontSize="11" fill={INK}>{row.rankedBy}</text>
+              </g>
+              {on ? (
+                <>
+                  <rect x={left + 1.5} y={y + 1.5} width={n * cell - 3} height={rowH - 3} fill="none" stroke="#111111" strokeWidth="3" pointerEvents="none" data-ui="" />
+                  <rect x={left + 3.5} y={y + 3.5} width={n * cell - 7} height={rowH - 7} fill="none" stroke="#ffffff" strokeWidth="1.2" pointerEvents="none" data-ui="" />
+                </>
+              ) : (
+                <rect className="grn-chart-highlight" x={left + 1} y={y + 1} width={n * cell - 2} height={rowH - 2} fill="none" stroke="#111111" strokeWidth="1.2" pointerEvents="none" data-ui="" />
+              )}
+            </g>
+          );
+        })}
+        <line x1={medX - 6} x2={medX - 6} y1={top} y2={top + rows.length * rowH} stroke="#d5dbe1" strokeWidth="1" />
+      </g>
+    </FigureSvg>
   );
 }
 
@@ -787,7 +875,8 @@ export function RegulatorHeatmap({
 /* ------------------------------------------------------------------ */
 
 export type DetailRow = { edge: string; ranks: (number | null)[]; extra?: { text: string; warn?: boolean; title?: string } };
-export type DetailGroup = { key: string; label: string; rows: DetailRow[] };
+export const DETAIL_ROW_LIMIT = 60;
+export type DetailGroup = { key: string; label: string; rows: DetailRow[]; total?: number };
 
 /**
  * The inspection panel beside a figure: a compact summary (key figures and a
@@ -807,8 +896,6 @@ export function AgreementDetailPanel({
   onDownload,
   onReset,
   resetLabel,
-  plotTop = 0,
-  fitToFigure = false,
   selectionKey,
   secondaryStats,
   extraHeader,
@@ -828,10 +915,6 @@ export function AgreementDetailPanel({
   onDownload?: () => void;
   onReset?: () => void;
   resetLabel?: string;
-  /** Pixels between the top of the figure and its plot area; the panel starts there on wide screens. */
-  plotTop?: number;
-  /** Fit the inspector to the figure column instead of imposing its default minimum height. */
-  fitToFigure?: boolean;
   /** Changes whenever the selection does, to replay the short fade. */
   selectionKey?: string;
   /** Smaller figures under the key stats, each with a one-line explanation. */
@@ -843,42 +926,37 @@ export function AgreementDetailPanel({
   footnote?: string;
 }) {
   const group = groups.find((item) => item.key === activeGroup) ?? groups[0];
-  const limit = 60;
+  const limit = DETAIL_ROW_LIMIT;
+  const rowCount = group?.total ?? group?.rows.length ?? 0;
   const total = proportion?.reduce((sum, part) => sum + part.count, 0) ?? 0;
   const toneClass = { left: "bg-slate-400", core: "bg-slate-800", right: "bg-slate-300" } as const;
   return (
-    // On wide screens the panel is taken out of the flow and stretched from the
-    // plot's top edge to the bottom of the figure column, so both sides end
-    // together; the edge list scrolls inside whatever height remains.
-    <div
-      className={`relative min-w-0 xl:self-stretch ${fitToFigure ? "xl:min-h-[480px]" : "xl:min-h-[calc(var(--plot-top)+580px)]"}`}
-      style={{ ["--plot-top" as string]: `${plotTop}px` }}
-    >
+    <div className="relative min-w-0 min-[1152px]:min-h-[580px]">
     <aside
       key={selectionKey}
-      className="agreement-detail flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white xl:absolute xl:inset-x-0 xl:bottom-0 xl:top-[var(--plot-top)]"
+      className="agreement-detail @container flex min-w-0 flex-col overflow-auto rounded-xl border border-slate-200 bg-white min-[1152px]:absolute min-[1152px]:inset-0"
       aria-label={`${title} details`}
       aria-live="polite"
     >
       <div className="shrink-0 border-b border-slate-100 px-5 pb-4 pt-5">
         <div className="flex items-start justify-between gap-3">
-          <p className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#087ead]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#087ead]" aria-hidden="true" />
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-brand">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
             {eyebrow}
           </p>
           {onReset ? (
-            <button type="button" onClick={onReset} className="text-[11px] font-semibold text-slate-400 transition hover:text-[#087ead]">
+            <button type="button" onClick={onReset} className="text-xs font-semibold text-slate-500 transition hover:text-brand">
               {resetLabel ?? "Reset"}
             </button>
           ) : null}
         </div>
-        <h4 className="mt-1.5 text-[17px] font-extrabold leading-snug text-slate-950 [text-wrap:balance]">{title}</h4>
+        <h4 className="mt-1.5 text-lg font-extrabold leading-snug text-slate-950 wrap-anywhere text-balance">{title}</h4>
         {subtitle ? <p className="mt-1 text-xs text-slate-500">{subtitle}</p> : null}
 
         <dl className="mt-4 grid divide-x divide-slate-100" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
           {stats.map((stat, index) => (
-            <div key={stat.label} className={index === 0 ? "pr-3" : "px-3"}>
-              <dt className="truncate text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400" title={stat.label}>{stat.label}</dt>
+            <div key={stat.label} className={`row-span-2 grid grid-rows-subgrid ${index === 0 ? "pr-2" : "px-2"}`}>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 wrap-anywhere" title={stat.label}>{stat.label}</dt>
               <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{stat.value}</dd>
             </div>
           ))}
@@ -891,7 +969,7 @@ export function AgreementDetailPanel({
                 <span key={part.label} className={toneClass[part.tone]} style={{ width: `${(part.count / total) * 100}%` }} />
               ))}
             </div>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
               {proportion.map((part) => (
                 <span key={part.label} className="inline-flex items-center gap-1.5">
                   <span className={`h-2 w-2 rounded-[2px] ${toneClass[part.tone]}`} />
@@ -906,10 +984,10 @@ export function AgreementDetailPanel({
         {secondaryStats?.length ? (
           <dl className="mt-4 grid gap-x-3 border-t border-dashed border-slate-200 pt-3" style={{ gridTemplateColumns: `repeat(${secondaryStats.length}, minmax(0, 1fr))` }}>
             {secondaryStats.map((stat, index) => (
-              <div key={stat.label} className={index === 0 ? "pr-3" : "border-l border-slate-100 pl-3"}>
-                <dt className="truncate text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400" title={stat.label}>{stat.label}</dt>
+              <div key={stat.label} className={`row-span-3 grid grid-rows-subgrid ${index === 0 ? "pr-3" : "border-l border-slate-100 pl-3"}`}>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 wrap-anywhere" title={stat.label}>{stat.label}</dt>
                 <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{stat.value}</dd>
-                <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{stat.note}</p>
+                <p className="mt-0.5 text-xs leading-4 text-slate-500">{stat.note}</p>
               </div>
             ))}
           </dl>
@@ -917,7 +995,7 @@ export function AgreementDetailPanel({
       </div>
 
       {groups.length > 1 ? (
-        <div className="flex shrink-0 gap-4 border-b border-slate-100 px-5" role="tablist" aria-label="Edge groups">
+        <div className="flex shrink-0 justify-between gap-2 border-b border-slate-100 px-4" role="tablist" aria-label="Edge groups">
           {groups.map((item) => {
             const on = item.key === group?.key;
             return (
@@ -927,37 +1005,37 @@ export function AgreementDetailPanel({
                 role="tab"
                 aria-selected={on}
                 onClick={() => onGroupChange(item.key)}
-                className={`-mb-px min-w-0 truncate border-b-2 py-2.5 text-xs font-bold transition ${on ? "border-slate-900 text-slate-900" : "border-transparent text-slate-400 hover:text-slate-700"}`}
+                className={`-mb-px flex min-w-0 flex-col items-center justify-end gap-x-1 border-b-2 py-2 text-xs font-bold wrap-anywhere transition-colors @min-[400px]:flex-row @min-[400px]:items-end ${on ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700"}`}
                 title={item.label}
               >
-                {item.label} <span className="font-semibold tabular-nums text-slate-400">{item.rows.length}</span>
+                <span>{item.label}</span> <span className="font-semibold tabular-nums text-slate-500">{item.total ?? item.rows.length}</span>
               </button>
             );
           })}
         </div>
       ) : null}
 
-      <div className={`max-h-[330px] min-h-[120px] overflow-y-auto overscroll-contain px-5 xl:max-h-none xl:flex-1 ${fitToFigure ? "xl:min-h-0" : ""}`}>
+      <div className="max-h-[330px] min-h-24 overflow-auto overscroll-contain px-4 min-[1152px]:max-h-none min-[1152px]:flex-1">
         {group && group.rows.length ? (
-          <table className="w-full table-fixed border-collapse text-[12.5px]">
+          <table className="w-full table-fixed border-collapse text-dense" style={{ minWidth: 96 + rankHeaders.length * 76 + (extraHeader ? 48 : 0) }}>
             <colgroup>
               <col />
-              {extraHeader ? <col style={{ width: "3.75rem" }} /> : null}
-              {rankHeaders.map((header) => <col key={header} style={{ width: "4.75rem" }} />)}
+              {extraHeader ? <col style={{ width: "3rem" }} /> : null}
+              {rankHeaders.map((header) => <col key={header} style={{ width: `${Math.max(56, Math.min(96, header.length * 8 + 6))}px` }} />)}
             </colgroup>
             <thead className="sticky top-0 bg-white">
-              <tr className="text-[10.5px] uppercase tracking-[0.08em] text-slate-400">
+              <tr className="text-xs uppercase tracking-wide text-slate-500">
                 <th className="py-2 pr-2 text-left font-semibold">{firstHeader}</th>
                 {extraHeader ? <th className="py-2 pl-2 text-center font-semibold">{extraHeader}</th> : null}
                 {rankHeaders.map((header) => (
-                  <th key={header} className="truncate py-2 pl-2 text-right font-semibold" title={`${header} rank`}>{header}</th>
+                  <th key={header} className="py-2 pl-1 text-right font-semibold tracking-normal wrap-anywhere" title={`${header} rank`}>{header}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {group.rows.slice(0, limit).map((row) => (
                 <tr key={row.edge} className="border-t border-slate-100">
-                  <td className={`truncate py-1.5 pr-2 text-slate-700 ${monoFirst ? "font-mono text-[12px]" : "font-semibold"}`} title={row.edge}>{row.edge}</td>
+                  <td className={`truncate py-1.5 pr-2 text-slate-700 ${monoFirst ? "font-mono text-xs" : "font-semibold"}`} title={row.edge}>{row.edge}</td>
                   {extraHeader ? (
                     <td className={`whitespace-nowrap py-1.5 pl-2 text-center tabular-nums ${row.extra?.warn ? "font-bold text-amber-700" : "text-slate-500"}`} title={row.extra?.title}>{row.extra?.text ?? "–"}</td>
                   ) : null}
@@ -969,18 +1047,18 @@ export function AgreementDetailPanel({
             </tbody>
           </table>
         ) : (
-          <p className="py-8 text-center text-sm text-slate-400">No edges in this group.</p>
+          <p className="py-8 text-center text-sm text-slate-500">No edges in this group.</p>
         )}
       </div>
 
-      <div className="mt-auto flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">
+      <div className="mt-auto flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
         <span>
-          {group && group.rows.length > limit
-            ? `Showing ${limit} of ${group.rows.length.toLocaleString()} · ${footnote ?? "rank = position in each method's list"}`
+          {rowCount > limit
+            ? `Showing ${limit} of ${rowCount.toLocaleString()} · ${footnote ?? "rank = position in each method's list"}`
             : (footnote ?? "Rank = position in each method's top-ranked list")}
         </span>
         {onDownload ? (
-          <button type="button" onClick={onDownload} className="shrink-0 font-bold text-[#087ead] transition hover:text-[#06688f]">
+          <button type="button" onClick={onDownload} className="tap-target shrink-0 font-bold text-brand transition hover:text-brand-strong">
             CSV
           </button>
         ) : null}

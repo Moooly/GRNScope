@@ -1,20 +1,47 @@
 @import "tailwindcss";
 
-:root {
-  --background: #020617;
-  --foreground: #f8fafc;
+/*
+ * Design tokens. Use these (bg-brand, text-ink, text-dense, ...) instead of
+ * arbitrary hex values or pixel sizes.
+ *   Type:   text-xs (12) · text-dense (13, data tables) · text-sm (14) · text-base (16)
+ *           · text-lg (18) · text-2xl (24) · text-4xl (36). Nothing below 12px
+ *           outside figures, whose SVG text follows journal sizes.
+ *   Radius: rounded-lg controls · rounded-xl menus · rounded-2xl cards
+ *           · rounded-3xl dialogs · rounded-full pills.
+ *   Text on white: slate-500 or darker.
+ */
+@theme static {
+  --color-brand: #096d96;
+  --color-brand-strong: #075578;
+  --color-brand-soft: #e5f4fa;
+  --color-brand-tint: #f1f9fc;
+  --color-brand-line: #c5e3ed;
+  --color-canvas: #f7fafc;
+  --color-ink: #102e43;
+  --text-dense: 0.8125rem;
+  --text-dense--line-height: 1.25rem;
 }
 
 html {
-  scroll-behavior: smooth;
+  scroll-padding-top: 76px;
+  /* Opening a dialog hides the scrollbar; keep its width so nothing shifts. */
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: #0f172a;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
 
 * {
@@ -22,28 +49,96 @@ body {
 }
 
 /*
- * Restore the pointer cursor on interactive elements. Tailwind v4 resets
- * `<button>` to `cursor: default`, so buttons don't feel clickable without
- * this. `:where()` keeps specificity at 0 so any explicit `cursor-*` utility
- * class on a specific element (e.g. `cursor-not-allowed` on disabled
- * controls, `cursor-wait` on loading buttons) still wins.
+ * Keep element defaults in the base layer: an unlayered rule beats every
+ * Tailwind utility, whatever its specificity, so `text-white` on a link or
+ * `cursor-wait` on a button would silently lose.
  */
-:where(button, [role="button"], a, select, summary) {
-  cursor: pointer;
-}
-:where(button, [role="button"], select):disabled,
-:where(button, [role="button"], select)[aria-disabled="true"] {
-  cursor: not-allowed;
+@layer base {
+  button,
+  [role="button"],
+  a,
+  select,
+  summary {
+    cursor: pointer;
+  }
+  :is(button, [role="button"], select):is(:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+  }
 }
 
-/*
- * Use :where() so this rule has zero specificity. Any utility class on a link
- * (e.g. `text-white`, `text-slate-600`) wins automatically without having to
- * fight the cascade or depend on Tailwind layer ordering.
- */
-:where(a) {
-  color: inherit;
-  text-decoration: none;
+body > main { flex: 1 0 auto; }
+body > header, body > footer { flex: none; }
+
+@layer components {
+  .site-width {
+    width: 100%;
+    max-width: 1180px;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 4vw, 2.5rem);
+  }
+  .grn-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    min-height: 2.875rem;
+    padding: .625rem clamp(.75rem, 1.6vw, 1.375rem);
+    border: 1px solid transparent;
+    border-radius: .675rem;
+    font-weight: 650;
+    font-size: .9375rem;
+    line-height: 1.375rem;
+    transition: color 160ms, border-color 160ms, background-color 160ms, box-shadow 160ms;
+  }
+  .grn-action-primary {
+    color: white;
+    background: var(--color-brand);
+    box-shadow: 0 2px 4px #0755781a, inset 0 1px #ffffff24;
+  }
+  .grn-action-primary:hover { background: var(--color-brand-strong); }
+  .grn-action-secondary {
+    color: var(--color-ink);
+    background: white;
+    border-color: #c8d9e2;
+    box-shadow: 0 2px 4px #102e4308;
+  }
+  .grn-action-secondary:hover { color: var(--color-brand); border-color: var(--color-brand); }
+  .grn-action:active { box-shadow: inset 0 2px 5px #102e4326; }
+  @media (max-width: 30rem) {
+    .grn-action { font-size: .875rem; gap: .375rem; padding-inline: .625rem; }
+  }
+}
+
+/* One visible keyboard focus style. Unlayered, so no utility can hide it. */
+:is(a, button, summary, label, [role="button"], [role="tab"], [tabindex="0"]):focus-visible,
+input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+/* A file input is visually hidden inside its label; the label shows the focus. */
+label:has(> input[type="file"]:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+:is(input, select, textarea):focus-visible {
+  border-color: var(--color-brand);
+}
+[role="dialog"]:focus-visible {
+  outline: none;
+}
+
+/* Small controls keep their size but take a 44px touch on a phone or tablet. */
+@media (pointer: coarse) {
+  .tap-target { position: relative; }
+  .tap-target::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
 }
 
 /*
@@ -52,8 +147,8 @@ body {
  */
 .grn-table-header,
 .grn-table-header-grid {
-  color: #64748b;
-  font-size: 0.6875rem;
+  color: #475569;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.25rem;
@@ -78,11 +173,11 @@ body {
 }
 
 .animate-modal-overlay {
-  animation: modalOverlayFade 480ms ease-out;
+  animation: modalOverlayFade 110ms ease-out;
 }
 
 .animate-modal-panel {
-  animation: modalPanelIn 480ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: modalPanelIn 130ms cubic-bezier(0.22, 1, 0.36, 1);
   transform-origin: top center;
 }
 
@@ -107,11 +202,11 @@ body {
 }
 
 .animate-modal-overlay-out {
-  animation: modalOverlayFadeOut 480ms ease-out forwards;
+  animation: modalOverlayFadeOut 90ms ease-out forwards;
 }
 
 .animate-modal-panel-out {
-  animation: modalPanelOut 480ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: modalPanelOut 90ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   transform-origin: top center;
 }
 
@@ -136,19 +231,19 @@ body {
 }
 
 .animate-slide-in-right {
-  animation: slideInRight 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: slideInRight 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-slide-out-right {
-  animation: slideOutRight 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: slideOutRight 90ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .animate-slide-in-left {
-  animation: slideInLeft 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: slideInLeft 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-slide-out-left {
-  animation: slideOutLeft 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: slideOutLeft 90ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 @keyframes slideInRight {
@@ -187,73 +282,6 @@ body {
   }
 }
 
-.animate-inspector-panel {
-  animation: inspectorPanelIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes inspectorPanelIn {
-  from {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-/* The regulatory atlas uses a quiet paper-like surface that stays consistent
- * with the surrounding project page while preserving dense metric structure. */
-.network-inspector {
-  color: #475569;
-  scrollbar-color: rgb(100 116 139 / 0.28) transparent;
-}
-
-.network-inspector .bg-white {
-  background-color: #ffffff;
-}
-
-.network-inspector .bg-slate-50,
-.network-inspector .bg-slate-100 {
-  background-color: #f1f5f9;
-}
-
-.network-inspector .border-slate-200,
-.network-inspector .border-slate-300 {
-  border-color: #dce5ed;
-}
-
-.network-inspector .text-slate-950,
-.network-inspector .text-slate-900,
-.network-inspector .text-slate-800 {
-  color: #0f172a;
-}
-
-.network-inspector .text-slate-700,
-.network-inspector .text-slate-600 {
-  color: #475569;
-}
-
-.network-inspector .text-slate-500 {
-  color: #64748b;
-}
-
-.network-inspector .text-slate-400 {
-  color: #94a3b8;
-}
-
-.network-inspector .text-\[\#1b75a6\] {
-  color: #1b75a6;
-}
-
-.network-inspector .bg-\[\#f2f9fc\] {
-  background-color: #f2f9fc;
-}
-
-.network-inspector button:not(:disabled):hover {
-  border-color: rgb(27 117 166 / 0.3);
-}
-
 .network-atlas-controls input[aria-label="Search genes"] {
   border-color: #dce5ed;
   background: #ffffff;
@@ -261,52 +289,12 @@ body {
 }
 
 .network-atlas-controls input[aria-label="Search genes"]::placeholder {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .network-atlas-controls input[aria-label="Search genes"]:focus {
   border-color: rgb(27 117 166 / 0.42);
   box-shadow: 0 0 0 4px rgb(27 117 166 / 0.1);
-}
-
-.network-help-modal {
-  border-color: #dce5ed;
-  background: #ffffff;
-  color: #475569;
-  scrollbar-color: rgb(100 116 139 / 0.28) transparent;
-}
-
-.network-help-modal header,
-.network-help-modal .border-slate-100,
-.network-help-modal .border-slate-200 {
-  border-color: #e2e8f0;
-}
-
-.network-help-modal .bg-white {
-  background-color: #ffffff;
-}
-
-.network-help-modal .bg-slate-50 {
-  background-color: #f8fafc;
-}
-
-.network-help-modal .text-slate-950,
-.network-help-modal .text-slate-900,
-.network-help-modal .text-slate-800 {
-  color: #0f172a;
-}
-
-.network-help-modal .text-slate-600 {
-  color: #475569;
-}
-
-.network-help-modal .text-slate-500 {
-  color: #64748b;
-}
-
-.network-help-modal details[open] {
-  border-color: rgb(27 117 166 / 0.22);
-  background-color: #f2f9fc;
 }
 
 .network-settings-menu {
@@ -321,7 +309,7 @@ body {
 .network-settings-menu .bg-white,
 .network-settings-menu .bg-slate-50,
 .network-settings-menu .bg-slate-50\/80,
-.network-settings-menu .bg-\[\#eef3f7\] {
+.network-settings-menu .bg-slate-100 {
   background-color: #f8fafc;
 }
 
@@ -337,18 +325,8 @@ body {
   color: #1e293b;
 }
 
-.network-settings-menu .text-slate-500,
-.network-settings-menu .text-slate-400 {
+.network-settings-menu .text-slate-500 {
   color: #64748b;
-}
-
-.network-settings-menu .text-\[\#1b75a6\] {
-  color: #1b75a6;
-}
-
-.network-settings-menu .bg-\[\#f2f9fc\],
-.network-settings-menu .bg-\[\#e8f5fb\] {
-  background-color: #f2f9fc;
 }
 
 .network-settings-menu input,
@@ -361,30 +339,22 @@ body {
 .network-settings-menu button:not(:disabled):not(.network-settings-primary-action):hover,
 .network-settings-menu label:hover {
   border-color: rgb(27 117 166 / 0.28);
-  background-color: #f2f9fc;
+  background-color: #f1f9fc;
 }
 
 .network-settings-menu .network-settings-primary-action:not(:disabled):hover {
-  border-color: #155f87;
-  background-color: #155f87;
+  border-color: #075578;
+  background-color: #075578;
   color: #ffffff;
 }
 
-@media (max-width: 79.999rem) {
-  @keyframes inspectorPanelIn {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .animate-inspector-panel,
+  .animate-modal-overlay,
+  .animate-modal-panel,
+  .animate-modal-overlay-out,
+  .animate-modal-panel-out,
+  .animate-slide-in-right,
+  .animate-slide-out-right,
   .animate-slide-in-left,
   .animate-slide-out-left {
     animation: none;
@@ -402,7 +372,21 @@ body {
   from { opacity: 0.35; transform: translateY(3px); }
   to { opacity: 1; transform: none; }
 }
-.agreement-detail { animation: agreementDetailIn 220ms ease-out; }
+.agreement-detail { animation: agreementDetailIn 100ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .agreement-detail { animation: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse { animation: none; }
+  :is(button, a, input, select, textarea, [role="dialog"]), :is(button, a) * {
+    transition-duration: 0s;
+  }
+}
+
+/* Keep iOS from zooming the page when a text field receives focus. */
+@media (max-width: 48rem) and (pointer: coarse) {
+  input:is([type="text"], [type="email"], [type="search"], :not([type])), textarea {
+    font-size: 1rem;
+  }
 }

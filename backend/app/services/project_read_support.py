@@ -34,6 +34,8 @@ def backfill_dataset_dimensions(
     project_manifest: dict,
     metadata_manifest: dict,
 ) -> tuple[dict, dict]:
+    if project_manifest.get("h5ad_conversion_status") in {"queued", "running", "failed"}:
+        return project_manifest, metadata_manifest
     if metadata_manifest.get("gene_count") and metadata_manifest.get("cell_count"):
         return project_manifest, metadata_manifest
 
@@ -72,6 +74,7 @@ def backfill_dataset_dimensions(
 def migrate_legacy_matrix_validation_failure(
     project_dir: Path,
     jobs_manifest: list[dict],
+    project_manifest: dict | None = None,
 ) -> list[dict]:
     """Upgrade jobs created before matrix validation became a setup phase."""
 
@@ -80,7 +83,8 @@ def migrate_legacy_matrix_validation_failure(
         return jobs_manifest
 
     try:
-        project_manifest = read_project_manifest(project_dir)
+        if project_manifest is None:
+            project_manifest = read_project_manifest(project_dir)
         needs_structured_issues = (
             project_manifest.get("dataset_validation_status") == "failed"
             and (

@@ -45,12 +45,22 @@ export function supportLabels(methodCount: number): string[] {
 
 /** Bootstrap confidence: three coarse bands. A relationship without a verified
  * value is drawn solid rather than being penalised for a missing measurement. */
-export const CONFIDENCE_OPACITY = [1, 0.45, 0.15] as const;
+export const CONFIDENCE_OPACITY = [1, 0.6, 0.35] as const;
 export const CONFIDENCE_LABELS = ["≥ 0.8", "0.5–0.8", "< 0.5"] as const;
 export function confidenceBand(value: number | null | undefined) {
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;
   return value >= 0.8 ? 0 : value >= 0.5 ? 1 : 2;
 }
+
+/** How firmly an edge may be worded, from the same bands as line opacity.
+ * Null when it was never checked with repeat runs. */
+export type PredictionStrength = "Strong" | "Moderate" | "Weak";
+export function predictionStrength(edge: { confidence: number; bootstrapVerified?: boolean }): PredictionStrength | null {
+  if (edge.bootstrapVerified !== true || !Number.isFinite(edge.confidence)) return null;
+  return (["Strong", "Moderate", "Weak"] as const)[confidenceBand(edge.confidence)];
+}
+/** Below this margin neither direction is really favored. */
+export const DIRECTION_TIE = 0.1;
 
 /** What this figure contains, for a key that reports the figure rather than
  * only defining its symbols. Uses exactly the rules the canvas draws with. */
@@ -75,21 +85,3 @@ export function passesEffect(sign: number, effect: EffectFilter) {
   return effect === "all" || (effect === "activation" ? sign === 1 : effect === "repression" ? sign === -1 : sign === 0);
 }
 export const EFFECT_NOTE: Record<EffectFilter, string> = { all: "", activation: "activation only", repression: "repression only", unknown: "sign unknown only" };
-
-/** Evidence and bootstrap confidence as two distributions on one 0–1 axis:
- * the links in each 0.05-wide bin, once by evidence and once by confidence.
- * A link with no verified confidence is left out of the confidence side
- * rather than counted as low. */
-export const SCORE_BIN_STEP = 0.05, SCORE_BIN_COUNT = 20;
-export const scoreBin = (value: number) => Math.min(SCORE_BIN_COUNT - 1, Math.max(0, Math.floor(value / SCORE_BIN_STEP + 1e-9)));
-export type ScoreBins<E> = { evidence: E[][]; confidence: E[][]; verified: number };
-export function scoreDistributions<E extends { score: number; confidence: number; bootstrapVerified?: boolean }>(edges: E[]): ScoreBins<E> {
-  const evidence: E[][] = Array.from({ length: SCORE_BIN_COUNT }, () => []);
-  const confidence: E[][] = Array.from({ length: SCORE_BIN_COUNT }, () => []);
-  let verified = 0;
-  for (const e of edges) {
-    if (Number.isFinite(e.score)) evidence[scoreBin(e.score)].push(e);
-    if (e.bootstrapVerified === true && Number.isFinite(e.confidence)) { confidence[scoreBin(e.confidence)].push(e); verified++; }
-  }
-  return { evidence, confidence, verified };
-}

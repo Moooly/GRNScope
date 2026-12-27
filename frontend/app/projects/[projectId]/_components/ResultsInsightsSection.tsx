@@ -1,16 +1,17 @@
 "use client";
 
+import { beeswarmOffsets } from "./beeswarm";
+import { FigureSvg } from "./FigureReveal";
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
-  type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import type {
   AggregatedEdge,
   AlgorithmCatalogItem,
@@ -23,8 +24,17 @@ import type { TimingEdge } from "./TrajectoryFigures";
 import TrajectoryInsights, {
   type TrajectoryData,
 } from "./TrajectoryInsights";
-import DownloadMenu from "./DownloadMenu";
-import { AgreementDetailPanel, AgreementHeatmap, EulerDiagram, RegulatorHeatmap, UpSetPlot, agreementHeatmapLayout, clusterMethods, formatRank, rankRegulators, regulatorLabelWidth, regulatorPlotTop, upsetPlotTop } from "./AgreementFigures";
+import DownloadMenu, { FIGURE_DOWNLOAD_BUTTON_CLASS, DownloadIcon } from "./DownloadMenu";
+import ScrollX from "./ScrollX";
+import { HELP_TRIGGER_CLASS } from "./figureTheme";
+import {
+  HelpDialog,
+  InsightEmptyState as EmptyState,
+  InsightPanel as Panel,
+  useContainerWidth,
+} from "./InsightPrimitives";
+import { DETAIL_ROW_LIMIT, AgreementDetailPanel, AgreementHeatmap, EulerDiagram, RegulatorHeatmap, UpSetPlot, agreementHeatmapLayout, clusterMethods, formatRank, rankRegulators, regulatorLabelWidth } from "./AgreementFigures";
+import { compareRankings, indexRanking } from "../_lib/comparisonMetrics";
 import { downloadCsv } from "../_lib/downloads";
 import { useFileDownloads } from "./OutputExportContext";
 import { median as scoreMedian } from "../_lib/resultScores";
@@ -49,7 +59,7 @@ export type VisualizationContext = {
   };
 };
 
-type InsightView = Exclude<ResultsHubView, "network" | "perturbation">;
+type InsightView = Exclude<ResultsHubView, "network" | "perturbation" | "groups">;
 
 type ResultsInsightsSectionProps = {
   projectId?: string;
@@ -74,49 +84,6 @@ function median(values: number[]) {
 }
 
 
-function EmptyState({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="rounded-[1.25rem] border border-dashed border-slate-300 bg-slate-50/70 px-6 py-14 text-center">
-      <p className="text-base font-bold text-slate-950">{title}</p>
-      <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">
-        {detail}
-      </p>
-    </div>
-  );
-}
-
-function Panel({
-  title,
-  description,
-  children,
-  aside,
-  titleAction,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-  aside?: ReactNode;
-  titleAction?: ReactNode;
-}) {
-  return (
-    <section className="rounded-[1.25rem] border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 basis-80">
-          <div className="flex items-center gap-2">
-            <h3 className="text-lg font-extrabold text-slate-950">{title}</h3>
-            {titleAction}
-          </div>
-          <p className="mt-1 text-sm leading-6 text-slate-600">
-            {description}
-          </p>
-        </div>
-        {aside}
-      </div>
-      <div className="mt-5">{children}</div>
-    </section>
-  );
-}
-
 function RepeatRunStabilityHelpModal({
   uniformRule,
   onClose,
@@ -124,75 +91,22 @@ function RepeatRunStabilityHelpModal({
   uniformRule: { stopRho: number; stopStreak: number; minRuns: number; stopComparison: string } | null;
   onClose: () => void;
 }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="repeat-run-stability-help-title"
+      summaryId="repeat-run-stability-help-summary"
+      title="Understanding repeat-run stability"
+      summary="A consistency check for the networks produced by repeated bootstrap samples."
+      closeLabel="Close repeat-run stability help"
+      maxHeight="min(760px,calc(100vh-4rem))"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="repeat-run-stability-help-title"
-        aria-describedby="repeat-run-stability-help-summary"
-        className="flex max-h-[min(760px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="repeat-run-stability-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding repeat-run stability
-            </h3>
-            <p
-              id="repeat-run-stability-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              A consistency check for the networks produced by repeated
-              bootstrap samples.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close repeat-run stability help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">How to read the table</h4>
             <ul className="mt-2 space-y-2">
               <li className="flex gap-3">
                 <span
-                  className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-white bg-[#087ead] shadow-sm"
+                  className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-white bg-brand shadow-sm"
                   aria-hidden="true"
                 />
                 <span>
@@ -204,7 +118,7 @@ function RepeatRunStabilityHelpModal({
               </li>
               <li className="flex gap-3">
                 <span
-                  className="mt-[0.65rem] h-1 w-7 shrink-0 rounded-full bg-[#8fc4d8]"
+                  className="mt-[0.65rem] h-1 w-7 shrink-0 rounded-full bg-brand-line"
                   aria-hidden="true"
                 />
                 <span>
@@ -215,7 +129,7 @@ function RepeatRunStabilityHelpModal({
               </li>
               <li className="flex gap-3">
                 <span
-                  className="mt-1.5 inline-flex h-4 min-w-7 shrink-0 items-center justify-center rounded bg-slate-100 px-1 text-[10px] font-bold text-slate-500"
+                  className="mt-1.5 inline-flex h-4 min-w-7 shrink-0 items-center justify-center rounded bg-slate-100 px-1 text-xs font-bold text-slate-600"
                   aria-hidden="true"
                 >
                   runs
@@ -288,7 +202,7 @@ function RepeatRunStabilityHelpModal({
             </p>
           </section>
 
-          <section className="mt-5 rounded-xl border border-[#cfe5ee] bg-[#f2f9fc] p-4">
+          <section className="mt-5 rounded-xl border border-brand-line bg-brand-tint p-4">
             <h4 className="font-extrabold text-slate-900">Confidence-run strategy</h4>
             <p className="mt-2">
               We construct the network from 2 to 50 bootstrap replicates. Each replicate draws the same
@@ -329,10 +243,7 @@ function RepeatRunStabilityHelpModal({
               is separate from the all-pairs median shown by the blue dot.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -365,39 +276,28 @@ const COMPARISON_MODE_LABELS: Record<ComparisonMode, string> = {
   sign: "Direction + sign",
 };
 
-const SET_INTERSECTION_SEPARATOR = "\u0000";
+const COMPARISON_GRID = "grid min-w-0 gap-6 min-[1152px]:grid-cols-[minmax(0,1fr)_clamp(340px,29vw,420px)]";
 const UPSET_INTERSECTION_LIMIT = 10;
-
-function setIntersectionKey(members: string[]) {
-  return members.join(SET_INTERSECTION_SEPARATOR);
-}
 
 function buildSetIntersections(
   algorithmIds: string[],
   rankedKeys: Map<string, string[]>,
 ) {
-  const sets = new Map(
-    algorithmIds.map((algorithmId) => [
-      algorithmId,
-      new Set(rankedKeys.get(algorithmId) ?? []),
-    ]),
-  );
-  const allEdges = new Set(
-    algorithmIds.flatMap((algorithmId) => rankedKeys.get(algorithmId) ?? []),
-  );
-  const groups = new Map<string, SetIntersection>();
-
-  allEdges.forEach((edge) => {
-    const members = algorithmIds.filter((algorithmId) =>
-      sets.get(algorithmId)?.has(edge),
-    );
-    const key = setIntersectionKey(members);
-    const existing = groups.get(key);
-    if (existing) {
-      existing.edges.push(edge);
-    } else {
-      groups.set(key, { key, members, edges: [edge] });
+  // Ranked keys are unique per method. Preserve method and first-seen edge order.
+  const membership = new Map<string, string[]>();
+  for (const id of algorithmIds) {
+    for (const edge of rankedKeys.get(id) ?? []) {
+      const members = membership.get(edge);
+      if (members) members.push(id);
+      else membership.set(edge, [id]);
     }
+  }
+  const groups = new Map<string, SetIntersection>();
+  membership.forEach((members, edge) => {
+    const key = members.join("\u0000");
+    const existing = groups.get(key);
+    if (existing) existing.edges.push(edge);
+    else groups.set(key, { key, members, edges: [edge] });
   });
 
   return [...groups.values()].sort(
@@ -409,68 +309,16 @@ function buildSetIntersections(
 }
 
 function MethodAgreementHelpModal({ onClose }: { onClose: () => void }) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 px-4 py-8 backdrop-blur-[2px] animate-modal-overlay"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <HelpDialog
+      titleId="method-agreement-help-title"
+      summaryId="method-agreement-help-summary"
+      title="Understanding method agreement"
+      summary="How top-ranked networks are matched and scored across algorithms."
+      closeLabel="Close method agreement help"
+      maxHeight="min(780px,calc(100vh-4rem))"
+      onClose={onClose}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="method-agreement-help-title"
-        aria-describedby="method-agreement-help-summary"
-        className="flex max-h-[min(780px,calc(100vh-4rem))] w-full max-w-2xl flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-2xl animate-modal-panel"
-      >
-        <header className="flex items-start justify-between gap-5 border-b border-slate-100 px-6 py-5">
-          <div>
-            <h3
-              id="method-agreement-help-title"
-              className="text-lg font-extrabold tracking-tight text-slate-950"
-            >
-              Understanding method agreement
-            </h3>
-            <p
-              id="method-agreement-help-summary"
-              className="mt-1 text-sm leading-5 text-slate-500"
-            >
-              How top-ranked networks are matched and scored across algorithms.
-            </p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 transition hover:border-[#087ead]/30 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
-            aria-label="Close method agreement help"
-          >
-            ×
-          </button>
-        </header>
-
-        <div className="overflow-y-auto px-6 py-5 text-sm leading-6 text-slate-600">
           <section>
             <h4 className="font-extrabold text-slate-900">How to read the views</h4>
             <p className="mt-2">
@@ -480,10 +328,10 @@ function MethodAgreementHelpModal({ onClose }: { onClose: () => void }) {
               self-agreement (1.00).
             </p>
             <p className="mt-2">
-              Darker blue means higher agreement. The scale beside the matrix
-              shows the displayed range. Jaccard and RBO use 0 to 1. Negative
-              Spearman correlations extend the lower end of the scale.
-              Methods are ordered alphabetically.
+              Darker blue means higher agreement between methods. The color scale
+              spans the observed pairwise scores. Row means exclude self-comparisons.
+              The tree groups similar methods by average linkage using one minus
+              the score as distance. Select A–Z for alphabetical order.
             </p>
             <p className="mt-2">
               The overlap view changes automatically with the comparison: Venn
@@ -568,7 +416,7 @@ function MethodAgreementHelpModal({ onClose }: { onClose: () => void }) {
             </p>
           </section>
 
-          <section className="mt-5 rounded-xl border border-[#cfe5ee] bg-[#f2f9fc] p-4">
+          <section className="mt-5 rounded-xl border border-brand-line bg-brand-tint p-4">
             <h4 className="font-extrabold text-slate-900">Top-edge selection</h4>
             <p className="mt-2">
               Within each algorithm, edges are sorted by saved rank and then by
@@ -576,10 +424,7 @@ function MethodAgreementHelpModal({ onClose }: { onClose: () => void }) {
               collapsed before the chosen Top 50–1,000 limit is applied.
             </p>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+    </HelpDialog>
   );
 }
 
@@ -637,8 +482,8 @@ function ComparisonSettingsMenu({
         title={`Comparison settings: ${settingsSummary}`}
         className={`inline-flex h-10 items-center gap-2 rounded-full border bg-white px-4 text-sm font-semibold transition ${
           isOpen
-            ? "border-[#1b75a6]/40 text-[#1b75a6] ring-4 ring-[#1b75a6]/[0.06]"
-            : "border-slate-200 text-slate-600 hover:border-[#1b75a6]/30 hover:text-[#1b75a6]"
+            ? "border-brand/40 text-brand ring-4 ring-brand/[0.06]"
+            : "border-slate-200 text-slate-600 hover:border-brand/30 hover:text-brand"
         }`}
       >
         <svg
@@ -718,7 +563,7 @@ function ComparisonSettingsMenu({
             />
           </div>
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-            <span className="text-xs font-medium text-slate-400">
+            <span className="text-xs font-medium text-slate-500">
               Controls this comparison
             </span>
             <button
@@ -729,7 +574,7 @@ function ComparisonSettingsMenu({
                 onMetricChange("jaccard");
                 onModeChange("topology");
               }}
-              className="text-xs font-semibold text-slate-500 transition hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:text-slate-300"
+              className="text-xs font-semibold text-slate-500 transition hover:text-brand disabled:cursor-not-allowed disabled:text-slate-300"
             >
               Restore defaults
             </button>
@@ -753,7 +598,7 @@ function SettingsSegmentGroup({
 }) {
   return (
     <div>
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">
+      <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
         {label}
       </p>
       <div
@@ -770,9 +615,9 @@ function SettingsSegmentGroup({
               role="radio"
               aria-checked={isActive}
               onClick={() => onChange(option.value)}
-              className={`min-w-0 flex-1 rounded-md px-1.5 py-1.5 text-[11px] font-semibold leading-4 transition ${
+              className={`min-w-0 flex-1 rounded-lg px-1.5 py-1.5 text-xs font-semibold leading-4 transition ${
                 isActive
-                  ? "bg-white text-[#1b75a6] shadow-sm"
+                  ? "bg-white text-brand shadow-sm"
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
@@ -783,35 +628,6 @@ function SettingsSegmentGroup({
       </div>
     </div>
   );
-}
-
-/**
- * Beeswarm layout (as in ggbeeswarm): points stay on the centre line and only
- * step sideways, alternating right and left, when they would overlap a point
- * already placed. Deterministic, so points never move between renders.
- */
-function beeswarmOffsets(ys: number[], radius: number, maxOffset: number) {
-  const gap = radius * 2 + 0.4;
-  const order = ys.map((value, index) => ({ value, index })).sort((a, b) => a.value - b.value);
-  const placed: Array<{ x: number; y: number }> = [];
-  const offsets = new Array<number>(ys.length).fill(0);
-  order.forEach(({ value, index }) => {
-    const free = (x: number) => placed.every((p) => (p.x - x) ** 2 + (p.y - value) ** 2 >= gap * gap);
-    let chosen = 0;
-    for (let step = 0; step * gap <= maxOffset; step += 1) {
-      const candidates = step === 0 ? [0] : [step * gap, -step * gap];
-      const hit = candidates.find(free);
-      if (hit !== undefined) {
-        chosen = hit;
-        break;
-      }
-      chosen = step % 2 ? step * gap : -step * gap;
-    }
-    chosen = Math.max(-maxOffset, Math.min(maxOffset, chosen));
-    placed.push({ x: chosen, y: value });
-    offsets[index] = chosen;
-  });
-  return offsets;
 }
 
 function comparisonKey(edge: AggregatedEdge, mode: ComparisonMode) {
@@ -826,34 +642,13 @@ function comparisonKey(edge: AggregatedEdge, mode: ComparisonMode) {
   return `${edge.source} → ${edge.target}`;
 }
 
-function uniqueRankedKeys(
-  rows: AggregatedEdge[],
-  mode: ComparisonMode,
-  topK: number,
-) {
-  const seen = new Set<string>();
-  const keys: string[] = [];
-  [...rows]
-    .sort((a, b) => a.rank - b.rank || b.confidence - a.confidence)
-    .some((edge) => {
-      const key = comparisonKey(edge, mode);
-      if (!seen.has(key)) {
-        seen.add(key);
-        keys.push(key);
-      }
-      return keys.length >= topK;
-    });
-  return keys;
-}
-
 /**
  * The rows ranked before the method's top-K cut-off, grouped by comparison
  * key (a reverse edge ranked after the cut-off is not part of the network).
  */
 function topRowsByKey(rows: AggregatedEdge[], mode: ComparisonMode, topK: number) {
   const byKey = new Map<string, AggregatedEdge[]>();
-  const sorted = [...rows].sort((a, b) => a.rank - b.rank || b.confidence - a.confidence);
-  for (const edge of sorted) {
+  for (const edge of rows) {
     const key = comparisonKey(edge, mode);
     const list = byKey.get(key);
     if (list) list.push(edge);
@@ -864,54 +659,6 @@ function topRowsByKey(rows: AggregatedEdge[], mode: ComparisonMode, topK: number
 }
 
 const SIGN_SYMBOL: Record<number, string> = { 1: "+", [-1]: "−", 0: "·" };
-
-function jaccardSimilarity(a: string[], b: string[]) {
-  const first = new Set(a);
-  const second = new Set(b);
-  const intersection = [...first].filter((key) => second.has(key)).length;
-  const union = new Set([...first, ...second]).size;
-  return union ? intersection / union : 0;
-}
-
-function rankBiasedOverlap(a: string[], b: string[], persistence = 0.9) {
-  const depth = Math.max(a.length, b.length);
-  if (!depth) return 0;
-  const first = new Set<string>();
-  const second = new Set<string>();
-  let weighted = 0;
-  let overlapAtDepth = 0;
-  for (let index = 0; index < depth; index += 1) {
-    if (a[index]) first.add(a[index]);
-    if (b[index]) second.add(b[index]);
-    overlapAtDepth = [...first].filter((key) => second.has(key)).length;
-    weighted +=
-      (1 - persistence) *
-      (overlapAtDepth / (index + 1)) *
-      persistence ** index;
-  }
-  return weighted + (overlapAtDepth / depth) * persistence ** depth;
-}
-
-function spearmanSimilarity(a: string[], b: string[]) {
-  const union = [...new Set([...a, ...b])];
-  if (union.length < 2) return union.length ? 1 : 0;
-  const firstRanks = new Map(a.map((key, index) => [key, index + 1]));
-  const secondRanks = new Map(b.map((key, index) => [key, index + 1]));
-  const missingRank = Math.max(a.length, b.length) + 1;
-  const x = union.map((key) => firstRanks.get(key) ?? missingRank);
-  const y = union.map((key) => secondRanks.get(key) ?? missingRank);
-  const meanX = x.reduce((sum, value) => sum + value, 0) / x.length;
-  const meanY = y.reduce((sum, value) => sum + value, 0) / y.length;
-  const numerator = x.reduce(
-    (sum, value, index) => sum + (value - meanX) * (y[index] - meanY),
-    0,
-  );
-  const denominator = Math.sqrt(
-    x.reduce((sum, value) => sum + (value - meanX) ** 2, 0) *
-      y.reduce((sum, value) => sum + (value - meanY) ** 2, 0),
-  );
-  return denominator ? numerator / denominator : 0;
-}
 
 function numericValue(value: unknown) {
   const parsed = Number(value);
@@ -1086,30 +833,21 @@ type StabilityPlotRow = {
  * The SVG is also the PNG download. */
 const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>(
   function StabilityBoxPlot({ rows }, ref) {
-    const [hovered, setHovered] = useState<string | null>(null);
-    const [boxWidth, setBoxWidth] = useState(0);
-    const observed = useRef<ResizeObserver | null>(null);
-    const measure = useCallback((node: HTMLDivElement | null) => {
-      observed.current?.disconnect();
-      if (!node) return;
-      setBoxWidth(node.clientWidth);
-      observed.current = new ResizeObserver(([entry]) => setBoxWidth(Math.round(entry.contentRect.width)));
-      observed.current.observe(node);
-    }, []);
+    const [boxWidth, measure] = useContainerWidth();
     const plotted = rows.filter((row) => row.pairRhos.length > 0 || row.medianRho !== null);
     if (!plotted.length) {
       return <p className="py-6 text-sm text-slate-500">No repeat-run correlations are available for these results.</p>;
     }
     const font = "Arial, Helvetica, sans-serif";
-    const INK = "#000", GREY = "#9aa3ab", HIGHLIGHT = "#087ead";
-    const left = 64, right = 16, top = 30, plotH = 300;
+    const INK = "#172736", GREY = "#39799f";
+    const left = 72, right = 16, top = 70, plotH = 300;
     // One SVG unit = one screen pixel, so text stays the same size at any width.
     // Fixed column width, as in a journal figure: wide enough for a horizontal
     // algorithm name, independent of how wide the panel is. Very narrow panels
     // fall back to rotated labels in tighter columns.
     const slot = Math.max(56, Math.min(96, ((boxWidth || 900) - left - right) / plotted.length));
     const horizontal = slot >= 92;
-    const labelH = horizontal ? 46 : 96;
+    const labelH = horizontal ? 46 : 108;
     const width = left + plotted.length * slot + right;
     const labelBase = top + plotH + 4;
     const height = labelBase + labelH;
@@ -1136,11 +874,12 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
     for (let t = Math.ceil(yMin / step - 1e-9) * step; t <= yMax + 1e-9; t += step) ticks.push(Number(t.toFixed(2)) || 0);
     const axisY = top + plotH + 4;
     return (
-      <div ref={measure} className="min-w-0 overflow-x-auto" onMouseLeave={() => setHovered(null)}>
-          <svg
+      <ScrollX measure={measure} label="Repeat-run stability figure">
+          <FigureSvg
             ref={ref}
             viewBox={`0 0 ${width} ${height}`}
             role="img"
+            data-figure-caption="Repeat-run stability · Each point represents one run pair where pairwise scores are available"
             aria-label="Box plot of pairwise Spearman correlation between repeat runs per algorithm"
             width={width}
             height={height}
@@ -1148,7 +887,12 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
             fontFamily={font}
           >
             <rect x="0" y="0" width={width} height={height} fill="#ffffff" />
-            <text x="4" y="16" fontSize="11.5" fill="#4b5560">Whole-ranking agreement between runs</text>
+            <g fill={INK} fontSize="11.5">
+              <text x={left - 9} y="17" textAnchor="end" fontWeight="700">Median ρ</text>
+              <text x={left - 9} y="35" textAnchor="end">IQR</text>
+              <text x={left - 9} y="53" textAnchor="end">Pairs</text>
+            </g>
+            <line x1={left} x2={width - right} y1="60" y2="60" stroke="#bac8d2" />
             {ticks.map((t) => (
               <line key={`grid-${t}`} x1={left} x2={width - right} y1={y(t)} y2={y(t)} stroke="#e9edf0" strokeWidth="0.8" />
             ))}
@@ -1166,13 +910,16 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
               const half = Math.min(slot * 0.28, 22);
               // Many run pairs: smaller, lighter points so the box stays readable.
               const dense = values.length > 40;
-              const on = hovered === row.algorithmId;
-              const ink = on ? HIGHLIGHT : INK;
               return (
-                <g key={row.algorithmId} onMouseEnter={() => setHovered(row.algorithmId)} data-hl={on ? "" : undefined}>
+                <g data-plot-enter="fade" key={row.algorithmId} className="grn-stability-column">
                   <title>{`${row.algorithmId}\nmedian ρ ${stats.med.toFixed(3)} · IQR ${stats.q1.toFixed(3)}–${stats.q3.toFixed(3)}\nrange ${min.toFixed(3)}–${max.toFixed(3)}\n${row.runCount} runs · ${values.length} run pairs · ${outcome}`}</title>
-                  <rect x={cx - slot / 2} y={top} width={slot} height={plotH} fill={on ? HIGHLIGHT : "transparent"} fillOpacity={on ? 0.05 : 0} data-hl-bg="" />
-                  <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="#eef1f4" />
+                  <g textAnchor="middle" fontSize="11.5" fill={INK}>
+                    <text x={cx} y="17" fontWeight="700">{stats.med.toFixed(3)}</text>
+                    <text x={cx} y="35">{row.pairRhos.length > 1 ? (stats.q3 - stats.q1).toFixed(3) : "–"}</text>
+                    <text x={cx} y="53">{row.pairRhos.length || "–"}</text>
+                  </g>
+                  <rect x={cx - slot / 2} y={top} width={slot} height={plotH} fill="#1b75a6" fillOpacity="0" data-hl-bg="" />
+                  <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="#dfeff7" />
                   {(() => {
                     const radius = dense ? 1.4 : 2.1;
                     const ys = values.map((value) => y(value));
@@ -1181,23 +928,23 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
                       <circle key={i} cx={cx + offsets[i]} cy={cy} r={radius} fill={GREY} fillOpacity={dense ? 0.55 : 1} />
                     ));
                   })()}
-                  <line x1={cx} x2={cx} y1={y(stats.hi)} y2={y(stats.q3)} stroke={ink} strokeWidth="0.8" />
-                  <line x1={cx} x2={cx} y1={y(stats.q1)} y2={y(stats.lo)} stroke={ink} strokeWidth="0.8" />
-                  <line x1={cx - half * 0.45} x2={cx + half * 0.45} y1={y(stats.hi)} y2={y(stats.hi)} stroke={ink} strokeWidth="0.8" />
-                  <line x1={cx - half * 0.45} x2={cx + half * 0.45} y1={y(stats.lo)} y2={y(stats.lo)} stroke={ink} strokeWidth="0.8" />
-                  <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="none" stroke={ink} strokeWidth={on ? 1.4 : 0.9} />
-                  <line x1={cx - half} x2={cx + half} y1={y(stats.med)} y2={y(stats.med)} stroke={ink} strokeWidth="2.4" />
+                  <line x1={cx} x2={cx} y1={y(stats.hi)} y2={y(stats.q3)} data-box-ink="" stroke={INK} strokeWidth="0.8" />
+                  <line x1={cx} x2={cx} y1={y(stats.q1)} y2={y(stats.lo)} data-box-ink="" stroke={INK} strokeWidth="0.8" />
+                  <line x1={cx - half * 0.45} x2={cx + half * 0.45} y1={y(stats.hi)} y2={y(stats.hi)} data-box-ink="" stroke={INK} strokeWidth="0.8" />
+                  <line x1={cx - half * 0.45} x2={cx + half * 0.45} y1={y(stats.lo)} y2={y(stats.lo)} data-box-ink="" stroke={INK} strokeWidth="0.8" />
+                  <rect x={cx - half} y={y(stats.q3)} width={half * 2} height={Math.max(0.5, y(stats.q1) - y(stats.q3))} fill="none" data-box-ink="" stroke={INK} strokeWidth="0.9" />
+                  <line x1={cx - half} x2={cx + half} y1={y(stats.med)} y2={y(stats.med)} data-box-ink="" stroke={INK} strokeWidth="2.4" />
                   <line x1={cx} x2={cx} y1={axisY} y2={axisY + 4} stroke={INK} strokeWidth="0.8" />
                   {horizontal ? (
                     <>
-                      <text x={cx} y={labelBase + 16} fontSize="11.5" textAnchor="middle" fill={ink} data-name="">{row.algorithmId}</text>
+                      <text x={cx} y={labelBase + 16} fontSize="11.5" textAnchor="middle" fill={INK} data-name="">{row.algorithmId}</text>
                       <text x={cx} y={labelBase + 31} fontSize="10" textAnchor="middle" fill="#6b7580">
                         {row.runCount ? `${row.runCount} runs` : ""}
                         {outcome === "ran to cap" && <tspan fill="#b45309">{" · ran to cap"}</tspan>}
                       </text>
                     </>
                   ) : (
-                    <text transform={`translate(${cx + 4} ${labelBase + 10}) rotate(-45)`} fontSize="11.5" textAnchor="end" fill={ink} data-name="">
+                    <text transform={`translate(${cx + 4} ${labelBase + 10}) rotate(-45)`} fontSize="11.5" textAnchor="end" fill={INK} data-name="">
                       {row.algorithmId}
                       <tspan fill="#8a949c" fontSize="10">{row.runCount ? ` · ${row.runCount} runs` : ""}</tspan>
                       {outcome === "ran to cap" && <tspan fill="#b45309" fontSize="10">{" · ran to cap"}</tspan>}
@@ -1206,8 +953,8 @@ const StabilityBoxPlot = forwardRef<SVGSVGElement, { rows: StabilityPlotRow[] }>
                 </g>
               );
             })}
-          </svg>
-      </div>
+          </FigureSvg>
+      </ScrollX>
     );
   },
 );
@@ -1422,7 +1169,7 @@ function MethodOutputPanel({
   const shownPage = Math.min(page, totalPages);
   const displayed = sorted.slice((shownPage - 1) * METHOD_OUTPUT_PAGE_SIZE, shownPage * METHOD_OUTPUT_PAGE_SIZE);
 
-  const percent = (value: number | null) => (value === null ? "-" : `${Math.round(value * 100)}%`);
+  const percent = (value: number | null) => (value === null ? "–" : `${Math.round(value * 100)}%`);
   const blank = (value: number | null) => (value === null ? "" : value);
   const handleDownload = () =>
     downloadCsv(`method-output-${current}.csv`, [
@@ -1432,22 +1179,24 @@ function MethodOutputPanel({
         blank(row.confidence), blank(row.selected), blank(row.runs), blank(row.directionConfidence), row.positive, row.negative, blank(row.signConfidence), blank(row.fullRank),
       ]),
     ]);
-  const pageButton = "rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-45";
-  const subLine = "mt-1 text-xs tabular-nums text-slate-400";
+  const pageButton = "rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand disabled:cursor-not-allowed disabled:opacity-45";
+  const subLine = "mt-1 text-xs tabular-nums text-slate-500";
 
   return (
     <Panel
+      id="comparison-output"
       title="Method output"
       description="One method's ranked edges, with all of its confidence runs combined. Evidence is the mean 0–1 rank score across bootstrap runs; confidence and sign confidence summarize recovery and sign consistency; direction confidence compares an edge with its reverse."
       aside={
         <button
           type="button"
           onClick={handleDownload}
-          aria-label={`Download ${current} output as CSV`}
-          title={`Download ${current} output as CSV`}
-          className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+          aria-label={`Export ${current} output as CSV`}
+          title={`Export ${current} output as CSV`}
+          className={FIGURE_DOWNLOAD_BUTTON_CLASS}
         >
-          Download
+          <DownloadIcon />
+          <span className="max-sm:sr-only">Export CSV</span>
         </button>
       }
     >
@@ -1479,13 +1228,13 @@ function MethodOutputPanel({
         />
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white">
-        <div className="overflow-x-auto">
+      <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <ScrollX label="Ranked edges" scrollerClassName="max-h-[75vh] overflow-y-auto">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-left text-slate-600 shadow-[0_1px_0_#e2e8f0]">
               <tr>
                 {METHOD_OUTPUT_COLUMNS.map(([key, label]) => (
-                  <th key={key} className="whitespace-nowrap px-4 py-3 align-middle font-medium">
+                  <th key={key} aria-sort={sortKey === key ? (ascending ? "ascending" : "descending") : undefined} className="whitespace-nowrap px-4 py-3 align-middle font-medium">
                     <button
                       type="button"
                       onClick={() => {
@@ -1493,10 +1242,10 @@ function MethodOutputPanel({
                         if (sortKey === key) setAscending((value) => !value);
                         else { setSortKey(key); setAscending(true); }
                       }}
-                      className="group inline-flex items-center gap-2 text-left transition hover:text-[#1b75a6]"
+                      className="tap-target group inline-flex items-center gap-2 text-left transition hover:text-brand"
                     >
-                      <span className="block font-bold text-slate-800 group-hover:text-[#1b75a6]">{label}</span>
-                      {sortKey === key && <span className="text-[#1b75a6]">{ascending ? "↑" : "↓"}</span>}
+                      <span className="block font-bold text-slate-800 group-hover:text-brand">{label}</span>
+                      {sortKey === key && <span aria-hidden="true" className="text-brand">{ascending ? "↑" : "↓"}</span>}
                     </button>
                   </th>
                 ))}
@@ -1512,12 +1261,12 @@ function MethodOutputPanel({
                     <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-slate-700">{row.score.toFixed(3)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                       <div className="font-medium tabular-nums text-slate-700">{percent(row.confidence)}</div>
-                      <div className={subLine}>{row.selected === null || row.runs === null ? "-" : `${row.selected} of ${row.runs} runs`}</div>
+                      <div className={subLine}>{row.selected === null || row.runs === null ? "–" : `${row.selected} of ${row.runs} runs`}</div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-slate-700">{percent(row.directionConfidence)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                      <div className={`font-medium ${row.sign === 1 ? "text-[#0072B2]" : row.sign === -1 ? "text-[#D55E00]" : "text-slate-700"}`}>
-                        {row.sign === 1 ? "positive" : row.sign === -1 ? "negative" : row.positive > 0 ? "mixed" : "unknown"}
+                      <div className={`font-medium ${row.sign === 1 ? "text-[#0072B2]" : row.sign === -1 ? "text-[#b84d00]" : "text-slate-700"}`}>
+                        {row.sign === 1 ? "Activation" : row.sign === -1 ? "Repression" : row.positive > 0 ? "Mixed" : "Unknown"}
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-slate-700">{percent(row.signConfidence)}</td>
@@ -1532,7 +1281,7 @@ function MethodOutputPanel({
               )}
             </tbody>
           </table>
-        </div>
+        </ScrollX>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
@@ -1646,6 +1395,7 @@ function RepeatRunStabilityPanel({
   return (
     <>
       <Panel
+        id="comparison-stability"
         title="Repeat-run stability"
         titleAction={
           <button
@@ -1654,7 +1404,7 @@ function RepeatRunStabilityPanel({
             aria-label="How to read repeat-run stability"
             aria-haspopup="dialog"
             aria-controls="repeat-run-stability-help-title"
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
+            className={HELP_TRIGGER_CLASS}
           >
             ?
           </button>
@@ -1662,7 +1412,7 @@ function RepeatRunStabilityPanel({
         description={stabilityDescription}
         aside={
           <DownloadMenu
-            ariaLabel="Download repeat-run stability"
+            ariaLabel="Export repeat-run stability"
             items={[
               {
                 label: "Figure",
@@ -1743,54 +1493,45 @@ function AgreementView({
       }),
     [comparisonAlgorithmIds, algorithmMetaMap, mode],
   );
+  const excludesCellOracle = comparisonAlgorithmIds.length < activeAlgorithmIds.length;
   const omittedAlgorithmIds = comparisonAlgorithmIds.filter(
     (algorithmId) => !eligibleAlgorithmIds.includes(algorithmId),
   );
-  const rankedKeys = useMemo(() => {
-    const values = new Map<string, string[]>();
-    eligibleAlgorithmIds.forEach((algorithmId) => {
-      values.set(
-        algorithmId,
-        uniqueRankedKeys(algorithmEdgeRows[algorithmId] ?? [], mode, topK),
-      );
-    });
-    return values;
-  }, [algorithmEdgeRows, eligibleAlgorithmIds, mode, topK]);
+  // A single stable sort per method serves both heatmaps, regardless of the
+  // chosen pair, metric, edge identity or cutoff.
+  const orderedRows = useMemo(() => new Map(comparisonAlgorithmIds.map(id => [
+    id,
+    [...(algorithmEdgeRows[id] ?? [])].sort((a, b) => a.rank - b.rank || b.confidence - a.confidence),
+  ])), [algorithmEdgeRows, comparisonAlgorithmIds]);
+  const topRows = useMemo(() => new Map(eligibleAlgorithmIds.map(id => [
+    id, topRowsByKey(orderedRows.get(id) ?? [], mode, topK),
+  ])), [eligibleAlgorithmIds, mode, orderedRows, topK]);
+  const rankedKeys = useMemo(() => new Map(
+    Array.from(topRows, ([id, rows]) => [id, [...rows.keys()]]),
+  ), [topRows]);
+  const rankLookup = useMemo(() => new Map(
+    Array.from(rankedKeys, ([id, keys]) => [id, indexRanking(keys)]),
+  ), [rankedKeys]);
   const setIntersections = useMemo(
-    () => buildSetIntersections(eligibleAlgorithmIds, rankedKeys),
-    [eligibleAlgorithmIds, rankedKeys],
+    () => agreementDisplay === "overlap" ? buildSetIntersections(eligibleAlgorithmIds, rankedKeys) : [],
+    [agreementDisplay, eligibleAlgorithmIds, rankedKeys],
   );
   const overlapLabel = eligibleAlgorithmIds.length <= 3 ? "Venn" : "UpSet";
-
-  const similarity = (firstId: string, secondId: string) => {
-    const first = rankedKeys.get(firstId) ?? [];
-    const second = rankedKeys.get(secondId) ?? [];
-    if (metric === "rbo") return rankBiasedOverlap(first, second);
-    if (metric === "spearman") return spearmanSimilarity(first, second);
-    return jaccardSimilarity(first, second);
-  };
 
   // Every off-diagonal pair, computed once: seriation and rendering both need
   // the whole matrix, and recomputing per cell would be O(n^2) set operations.
   const similarityMatrix = useMemo(() => {
     const values = new Map<string, number>();
-    const compute = (firstId: string, secondId: string) => {
-      const first = rankedKeys.get(firstId) ?? [];
-      const second = rankedKeys.get(secondId) ?? [];
-      if (metric === "rbo") return rankBiasedOverlap(first, second);
-      if (metric === "spearman") return spearmanSimilarity(first, second);
-      return jaccardSimilarity(first, second);
-    };
     for (let i = 0; i < eligibleAlgorithmIds.length; i += 1) {
       for (let j = i + 1; j < eligibleAlgorithmIds.length; j += 1) {
         values.set(
           `${eligibleAlgorithmIds[i]}|${eligibleAlgorithmIds[j]}`,
-          compute(eligibleAlgorithmIds[i], eligibleAlgorithmIds[j]),
+          compareRankings(rankLookup.get(eligibleAlgorithmIds[i])!, rankLookup.get(eligibleAlgorithmIds[j])!, metric),
         );
       }
     }
     return values;
-  }, [eligibleAlgorithmIds, metric, rankedKeys]);
+  }, [eligibleAlgorithmIds, metric, rankLookup]);
 
   const pairSimilarity = useCallback(
     (firstId: string, secondId: string) =>
@@ -1802,7 +1543,7 @@ function AgreementView({
     [similarityMatrix],
   );
 
-  // Clustering orders the overlap and regulator views. The matrix uses alphabetical labels.
+  // The matrix can also be viewed in alphabetical order.
   const agreementTree = useMemo(
     () => clusterMethods(eligibleAlgorithmIds, pairSimilarity),
     [eligibleAlgorithmIds, pairSimilarity],
@@ -1831,35 +1572,29 @@ function AgreementView({
     () => agreementTree?.members ?? eligibleAlgorithmIds,
     [agreementTree, eligibleAlgorithmIds],
   );
+  const [matrixOrder, setMatrixOrder] = useState<"clustered" | "alpha">("clustered");
   const matrixAlgorithmIds = useMemo(
-    () => [...eligibleAlgorithmIds].sort((a, b) => a.localeCompare(b)),
-    [eligibleAlgorithmIds],
+    () =>
+      matrixOrder === "clustered"
+        ? orderedAlgorithmIds
+        : [...eligibleAlgorithmIds].sort((a, b) => a.localeCompare(b)),
+    [eligibleAlgorithmIds, matrixOrder, orderedAlgorithmIds],
   );
-  const heatmapLayout = agreementHeatmapLayout(matrixAlgorithmIds);
   const heatmapSvgRef = useRef<SVGSVGElement | null>(null);
   const overlapSvgRef = useRef<SVGSVGElement | null>(null);
   const [showAgreementValues, setShowAgreementValues] = useState(true);
   const [upsetByDegree, setUpsetByDegree] = useState(false);
   const [selectedIntersectionKey, setSelectedIntersectionKey] = useState<string | null>(null);
-  // The detail panel is never empty: it starts on the most similar pair and on
-  // the largest intersection shared by two or more methods.
+  // Start the overlap inspector on the largest intersection.
   const selectedIntersection =
     setIntersections.find((item) => item.key === selectedIntersectionKey) ??
     setIntersections[0] ??
     null;
-  const rankLookup = useMemo(
-    () =>
-      new Map(
-        [...rankedKeys].map(([id, keys]) => [id, new Map(keys.map((key, index) => [key, index + 1]))]),
-      ),
-    [rankedKeys],
-  );
   // The edges of the selected group, beside the UpSet plot or the Venn diagram.
-  const intersectionPanel = (plotTop: number) =>
+  const intersectionPanel = () =>
     selectedIntersection ? (
                           <AgreementDetailPanel
                             eyebrow={selectedIntersectionKey ? "Selected group" : "Selected · largest group"}
-                            plotTop={plotTop}
                             selectionKey={selectedIntersection.key}
                             title={
                               selectedIntersection.members.length === 1
@@ -1939,12 +1674,12 @@ function AgreementView({
   );
 
   const pairDetails = useMemo(() => {
-    if (!selectedPair) return null;
+    if (!selectedPair || agreementDisplay !== "matrix") return null;
     const [firstId, secondId] = selectedPair;
     const first = rankedKeys.get(firstId) ?? [];
     const second = rankedKeys.get(secondId) ?? [];
-    const firstSet = new Set(first);
-    const secondSet = new Set(second);
+    const firstSet = rankLookup.get(firstId)!;
+    const secondSet = rankLookup.get(secondId)!;
     return {
       firstId,
       secondId,
@@ -1952,7 +1687,7 @@ function AgreementView({
       firstOnly: first.filter((key) => !secondSet.has(key)),
       secondOnly: second.filter((key) => !firstSet.has(key)),
     };
-  }, [rankedKeys, selectedPair]);
+  }, [agreementDisplay, rankedKeys, rankLookup, selectedPair]);
 
   // Sign and direction agreement for the selected pair, from each method's own
   // top-K rows: a shared edge "agrees in sign" when both methods give it the
@@ -1961,8 +1696,8 @@ function AgreementView({
   const pairEvidence = useMemo(() => {
     if (!pairDetails) return null;
     const { firstId, secondId } = pairDetails;
-    const first = topRowsByKey(algorithmEdgeRows[firstId] ?? [], mode, topK);
-    const second = topRowsByKey(algorithmEdgeRows[secondId] ?? [], mode, topK);
+    const first = topRows.get(firstId)!;
+    const second = topRows.get(secondId)!;
     const signIn = (rows: Map<string, AggregatedEdge[]>, key: string) => rows.get(key)?.[0]?.sign ?? 0;
     const hasSigns = (rows: Map<string, AggregatedEdge[]>) => [...rows.values()].some((list) => list.some((edge) => edge.sign !== 0));
     const firstSigned = hasSigns(first);
@@ -2014,7 +1749,7 @@ function AgreementView({
       directionCompared,
       directionSame,
     };
-  }, [algorithmEdgeRows, algorithmMetaMap, mode, pairDetails, topK]);
+  }, [algorithmMetaMap, pairDetails, topRows]);
 
   // Key regulators: genes ranked by out-degree (directed) or degree
   // (undirected) in each method's top-K edges, columns in heatmap order.
@@ -2022,16 +1757,15 @@ function AgreementView({
     () =>
       rankRegulators(
         orderedAlgorithmIds,
-        (id) => algorithmEdgeRows[id] ?? [],
+        (id) => orderedRows.get(id) ?? [],
         (id) => algorithmMetaMap.get(id)?.directed ?? true,
         topK,
       ),
-    [algorithmEdgeRows, algorithmMetaMap, orderedAlgorithmIds, topK],
+    [orderedRows, algorithmMetaMap, orderedAlgorithmIds, topK],
   );
   const regulatorDirected = orderedAlgorithmIds.map((id) => algorithmMetaMap.get(id)?.directed ?? true);
-  // Both cell grids start at the same x position; the agreement SVG keeps its
-  // wider label gutter so method names and exported figures remain unclipped.
-  const matrixAlignmentOffset = regulatorLabelWidth(regulatorRows) - heatmapLayout.left;
+  const [figureWidth, measureFigure] = useContainerWidth();
+  const heatmapLayout = agreementHeatmapLayout(matrixAlgorithmIds, regulatorLabelWidth(regulatorRows), figureWidth);
   const [requestedGene, setRequestedGene] = useState<string | null>(null);
   const selectedRegulator =
     regulatorRows.find((row) => row.gene === requestedGene) ?? regulatorRows[0] ?? null;
@@ -2056,7 +1790,7 @@ function AgreementView({
   const percent = (value: number, total: number) => `${Math.round((value / total) * 100)}%`;
 
   const selectedPairScore = pairDetails
-    ? similarity(pairDetails.firstId, pairDetails.secondId)
+    ? pairSimilarity(pairDetails.firstId, pairDetails.secondId)
     : null;
 
   useEffect(() => {
@@ -2068,15 +1802,13 @@ function AgreementView({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [selectedPair]);
 
+  const hasAgreement = comparisonAlgorithmIds.length >= 2;
+  const hasRegulators = hasAgreement && orderedAlgorithmIds.length >= 2 && regulatorRows.length > 0;
   return (
     <div className="space-y-5">
-      <RepeatRunStabilityPanel
-        algorithmResults={algorithmResults}
-        activeAlgorithmIds={activeAlgorithmIds}
-        selectedResultScopeId={selectedResultScopeId}
-      />
-      {comparisonAlgorithmIds.length >= 2 ? (
+      {hasAgreement ? (
       <Panel
+        id="comparison-agreement"
         title="Method agreement"
         titleAction={
           <button
@@ -2085,25 +1817,27 @@ function AgreementView({
             aria-label="How to read method agreement"
             aria-haspopup="dialog"
             aria-controls="method-agreement-help-title"
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-[11px] font-extrabold leading-none text-slate-500 transition hover:border-[#087ead]/40 hover:bg-[#f2f9fc] hover:text-[#087ead] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30"
+            className={HELP_TRIGGER_CLASS}
           >
             ?
           </button>
         }
         description="Compare pairwise agreement and exact overlap among top-ranked networks."
+        controls={
+          <ComparisonSettingsMenu
+            topK={topK}
+            metric={metric}
+            mode={mode}
+            showMetric={agreementDisplay === "matrix"}
+            onTopKChange={setTopK}
+            onMetricChange={setMetric}
+            onModeChange={setMode}
+          />
+        }
         aside={
           <div className="flex flex-wrap items-center gap-2">
-            <ComparisonSettingsMenu
-              topK={topK}
-              metric={metric}
-              mode={mode}
-              showMetric={agreementDisplay === "matrix"}
-              onTopKChange={setTopK}
-              onMetricChange={setMetric}
-              onModeChange={setMode}
-            />
             <DownloadMenu
-              ariaLabel={`Download method-agreement ${agreementDisplay}`}
+              ariaLabel={`Export method-agreement ${agreementDisplay}`}
               items={
                 agreementDisplay === "matrix"
                   ? [
@@ -2208,9 +1942,9 @@ function AgreementView({
                           : undefined
                       }
                       onClick={() => setAgreementDisplay(option.value)}
-                      className={`relative -mb-px min-h-10 border-b-2 px-0.5 pb-2 text-sm font-bold transition focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087ead]/30 ${
+                      className={`relative -mb-px min-h-10 border-b-2 px-0.5 pb-2 text-sm font-bold transition ${
                         isActive
-                          ? "border-[#087ead] text-[#087ead]"
+                          ? "border-brand text-brand"
                           : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
                       }`}
                     >
@@ -2219,29 +1953,29 @@ function AgreementView({
                   );
                 })}
               </div>
-              <p className="hidden pb-2 text-xs font-semibold text-slate-400 sm:block">
+              <p className="hidden pb-2 text-xs font-semibold text-slate-600 sm:block">
                 {plural(eligibleAlgorithmIds.length, "method")}
+                {excludesCellOracle ? (
+                  <span className="font-normal text-slate-500"> · CellOracle not compared</span>
+                ) : null}
               </p>
             </div>
             <div id="method-agreement-view" role="tabpanel">
             {agreementDisplay === "matrix" ? (
               <>
-            <div
-              className="grid w-full gap-6 xl:grid-cols-[minmax(0,var(--agreement-figure-width))_minmax(340px,1fr)] xl:items-stretch"
-              style={{
-                ["--agreement-figure-width" as string]: `${heatmapLayout.width + matrixAlignmentOffset}px`,
-                maxWidth: heatmapLayout.width + matrixAlignmentOffset + 444,
-              }}
-            >
-              <div className="min-w-0">
+            <div className={COMPARISON_GRID}>
+              <div className="min-w-0" ref={measureFigure}>
             {shortMethodNote ? (
-              <p className="mb-3 inline-block border-l-[3px] border-[#fd8d3c] bg-[#fff7ef] px-3 py-1.5 text-[12.5px] text-slate-800">
+              <p className="mb-3 inline-block border-l-[3px] border-[#fd8d3c] bg-[#fff7ef] px-3 py-1.5 text-dense text-slate-800">
                 {shortMethodNote}
               </p>
             ) : null}
-            <div className="overflow-x-auto pb-1" style={{ marginLeft: matrixAlignmentOffset }}>
+            <ScrollX label="Method agreement matrix" stickyWidth={heatmapLayout.left} className="pb-1">
               {matrixAlgorithmIds.length > 0 ? (
                 <AgreementHeatmap
+                  captionContext={COMPARISON_MODE_LABELS[mode]}
+                  tree={matrixOrder === "clustered" ? agreementTree : null}
+                  layout={heatmapLayout}
                   svgRef={heatmapSvgRef}
                   methods={matrixAlgorithmIds}
                   similarity={pairSimilarity}
@@ -2256,27 +1990,60 @@ function AgreementView({
                   }}
                 />
               ) : null}
-            </div>
+            </ScrollX>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
               <p>
                 Select a cell to compare methods. Mirrored cells show the same score.
+                {excludesCellOracle
+                  ? " CellOracle is left out: it starts from a prior network, so its edges are not directly comparable."
+                  : ""}
               </p>
-              <label className="inline-flex items-center gap-2 font-semibold text-slate-600">
-                <input
-                  id="agreement-show-values"
-                  type="checkbox"
-                  checked={showAgreementValues}
-                  onChange={(event) => setShowAgreementValues(event.target.checked)}
-                  className="accent-[#087ead]"
-                />
-                Show values
-              </label>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="inline-flex items-center gap-2">
+                  <span className="font-semibold text-slate-500">Order</span>
+                  <div
+                    className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold"
+                    role="group"
+                    aria-label="Matrix method order"
+                  >
+                    {(
+                      [
+                        { id: "clustered", label: "Clustered" },
+                        { id: "alpha", label: "A–Z" },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={matrixOrder === option.id}
+                        onClick={() => setMatrixOrder(option.id)}
+                        className={`tap-target rounded-lg px-2 py-0.5 max-sm:px-3 max-sm:py-1.5 transition ${
+                          matrixOrder === option.id
+                            ? "bg-white text-slate-900 shadow-sm"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 font-semibold text-slate-600">
+                  <input
+                    id="agreement-show-values"
+                    type="checkbox"
+                    checked={showAgreementValues}
+                    onChange={(event) => setShowAgreementValues(event.target.checked)}
+                    className="accent-brand"
+                  />
+                  Show values
+                </label>
+              </div>
             </div>
               </div>
               {pairDetails ? (
                 <AgreementDetailPanel
                   eyebrow="Selected pair"
-                  fitToFigure
                   selectionKey={pairDetails.firstId + "|" + pairDetails.secondId}
                   title={`${pairDetails.firstId} × ${pairDetails.secondId}`}
                   subtitle={`Top ${topK.toLocaleString()} edges · ${COMPARISON_MODE_LABELS[mode]}`}
@@ -2321,7 +2088,8 @@ function AgreementView({
                     { key: "second", label: `${pairDetails.secondId} only`, rows: pairDetails.secondOnly },
                   ].map((group) => ({
                     ...group,
-                    rows: group.rows.map((edge) => ({
+                    total: group.rows.length,
+                    rows: group.rows.slice(0, DETAIL_ROW_LIMIT).map((edge) => ({
                       edge,
                       ranks: [rankLookup.get(pairDetails.firstId)?.get(edge) ?? null, rankLookup.get(pairDetails.secondId)?.get(edge) ?? null],
                       extra: pairEvidence?.showSigns
@@ -2380,9 +2148,10 @@ function AgreementView({
               >
                 {setIntersections.length ? (
                   eligibleAlgorithmIds.length <= 3 ? (
-                    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+                    <div className={COMPARISON_GRID}>
                       <div className="min-w-0">
                         <EulerDiagram
+                          captionContext={`${COMPARISON_MODE_LABELS[mode]} · Top ${topK} edges`}
                           svgRef={overlapSvgRef}
                           methods={eligibleAlgorithmIds}
                           intersections={setIntersections}
@@ -2393,7 +2162,7 @@ function AgreementView({
                           Circle and overlap areas are proportional to edge counts; each region shows its count and share of all edges in the diagram. Selected region in blue. Click any region to see its edges.
                         </p>
                       </div>
-                      {intersectionPanel(0)}
+                      {intersectionPanel()}
                     </div>
                   ) : (
                     <div>
@@ -2406,17 +2175,18 @@ function AgreementView({
                               type="button"
                               aria-pressed={upsetByDegree === degree}
                               onClick={() => setUpsetByDegree(degree)}
-                              className={`rounded-md px-2.5 py-1 transition ${upsetByDegree === degree ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+                              className={`rounded-lg px-2.5 py-1 transition ${upsetByDegree === degree ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
                             >
                               {degree ? "number of methods" : "size"}
                             </button>
                           ))}
                         </div>
                       </div>
-                      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+                      <div className={COMPARISON_GRID}>
                         <div className="min-w-0">
-                      <div className="overflow-x-auto">
+                      <ScrollX label="Method overlap figure">
                         <UpSetPlot
+                          captionContext={`${COMPARISON_MODE_LABELS[mode]} · Top ${topK} edges`}
                           svgRef={overlapSvgRef}
                           methodOrder={orderedAlgorithmIds}
                           intersections={setIntersections}
@@ -2425,7 +2195,7 @@ function AgreementView({
                           selectedKey={selectedIntersection?.key ?? null}
                           onSelect={setSelectedIntersectionKey}
                         />
-                      </div>
+                      </ScrollX>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs leading-5 text-slate-500">
                         <p>Selected group in blue. Click any bar to see its edges.</p>
                         {setIntersections.length > UPSET_INTERSECTION_LIMIT ? (
@@ -2438,7 +2208,7 @@ function AgreementView({
                                   : Math.min(setIntersections.length, upsetVisibleCount + 10),
                               )
                             }
-                            className="font-bold text-[#087ead] transition hover:text-[#06688f]"
+                            className="font-bold text-brand transition hover:text-brand-strong"
                           >
                             {upsetVisibleCount >= setIntersections.length
                               ? `Show top ${UPSET_INTERSECTION_LIMIT}`
@@ -2447,7 +2217,7 @@ function AgreementView({
                         ) : null}
                       </div>
                         </div>
-                        {intersectionPanel(upsetPlotTop(upsetByDegree))}
+                        {intersectionPanel()}
                       </div>
                     </div>
                   )
@@ -2477,13 +2247,14 @@ function AgreementView({
         )}
       </Panel>
       ) : null}
-      {comparisonAlgorithmIds.length >= 2 && orderedAlgorithmIds.length >= 2 && regulatorRows.length ? (
+      {hasRegulators ? (
         <Panel
+          id="comparison-regulators"
           title="Key regulators across methods"
           description={`Each cell is a gene's rank as a regulator in one method's top ${topK.toLocaleString()} edges (1 = most targets). Methods often agree more on which regulators matter than on single edges.`}
           aside={
             <DownloadMenu
-              ariaLabel="Download key regulators"
+              ariaLabel="Export key regulators"
               items={[
                 { label: "Regulator figure", format: "PNG", description: "The figure as shown, at print resolution.", onSelect: () => handleDownloadRegulators("png") },
                 { label: "Regulator figure", format: "SVG", description: "Editable vector version.", onSelect: () => handleDownloadRegulators("svg") },
@@ -2497,10 +2268,13 @@ function AgreementView({
             />
           }
         >
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
-            <div className="min-w-0">
-              <div className="overflow-x-auto">
+          <div className={COMPARISON_GRID}>
+            <div className="min-w-0" ref={agreementDisplay === "overlap" ? measureFigure : undefined}>
+              <ScrollX label="Key regulators figure" stickyWidth={heatmapLayout.left}>
                 <RegulatorHeatmap
+                  captionContext={`Column clustering by ${AGREEMENT_METRIC_SHORT_LABELS[metric]} · ${COMPARISON_MODE_LABELS[mode]}`}
+                  tree={agreementTree}
+                  layout={heatmapLayout}
                   svgRef={regulatorSvgRef}
                   methods={orderedAlgorithmIds}
                   directed={regulatorDirected}
@@ -2509,7 +2283,7 @@ function AgreementView({
                   selectedGene={selectedRegulator?.gene ?? null}
                   onSelect={setRequestedGene}
                 />
-              </div>
+              </ScrollX>
               <p className="mt-3 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
                 Darker = ranked higher; blank = no edge in that method&apos;s top {topK.toLocaleString()}. Directed methods rank genes by
                 targets, undirected ones{regulatorDirected.some((value) => !value) ? ` (${orderedAlgorithmIds.filter((_, index) => !regulatorDirected[index]).join(", ")})` : ""} by
@@ -2519,7 +2293,6 @@ function AgreementView({
             {selectedRegulator ? (
               <AgreementDetailPanel
                 eyebrow={isDefaultRegulator ? "Selected · top regulator" : "Selected regulator"}
-                plotTop={regulatorPlotTop(orderedAlgorithmIds)}
                 selectionKey={selectedRegulator.gene}
                 title={selectedRegulator.gene}
                 subtitle={`Top ${topK.toLocaleString()} edges per method`}
@@ -2569,6 +2342,11 @@ function AgreementView({
           onClose={() => setIsAgreementHelpOpen(false)}
         />
       ) : null}
+      <RepeatRunStabilityPanel
+        algorithmResults={algorithmResults}
+        activeAlgorithmIds={activeAlgorithmIds}
+        selectedResultScopeId={selectedResultScopeId}
+      />
       <MethodOutputPanel
         algorithmResults={algorithmResults}
         algorithmMetaMap={algorithmMetaMap}
@@ -2579,7 +2357,7 @@ function AgreementView({
   );
 }
 
-export default function ResultsInsightsSection({
+function ResultsInsightsSection({
   projectId,
   view,
   algorithmEdgeRows,
@@ -2592,9 +2370,21 @@ export default function ResultsInsightsSection({
   isContextLoading,
   onTrajectoryGenesChange,
 }: ResultsInsightsSectionProps) {
-  // Candidate regulator → target edges for the Trajectory tab: directed edges
-  // in the top 100 of each directed method, ranked by how many methods agree.
+  // Keep visited sub-views mounted (hidden via CSS) so switching Comparison,
+  // Trajectory, and Benchmark is instant with zero recomputation or remount lag.
+  const [visited, setVisited] = useState<Record<"agreement" | "trajectory" | "benchmark", boolean>>(() => ({
+    agreement: view === "agreement",
+    trajectory: view === "trajectory",
+    benchmark: view === "benchmark",
+  }));
+  if (!visited[view]) {
+    setVisited({ ...visited, [view]: true });
+  }
+
+  const trajectoryVisited = visited.trajectory;
+  // Candidate regulator → target edges for the Trajectory tab: only computed once Trajectory is opened.
   const timingEdges = useMemo<TimingEdge[]>(() => {
+    if (!trajectoryVisited) return [];
     const directed = activeAlgorithmIds.filter((id) => algorithmMetaMap.get(id)?.directed ?? true);
     const tally = new Map<string, { source: string; target: string; support: number; rankSum: number; signSum: number }>();
     directed.forEach((id) => {
@@ -2624,43 +2414,51 @@ export default function ResultsInsightsSection({
         methods: directed.length,
         sign: entry.signSum > 0 ? 1 : entry.signSum < 0 ? -1 : 0,
       }));
-  }, [activeAlgorithmIds, algorithmEdgeRows, algorithmMetaMap]);
+  }, [trajectoryVisited, activeAlgorithmIds, algorithmEdgeRows, algorithmMetaMap]);
 
-  if (view === "agreement") {
-    return (
-      <AgreementView
-        algorithmEdgeRows={algorithmEdgeRows}
-        algorithmMetaMap={algorithmMetaMap}
-        algorithmResults={algorithmResults}
-        activeAlgorithmIds={activeAlgorithmIds}
-        selectedResultScopeId={selectedResultScopeId}
-      />
-    );
-  }
-  if (view === "trajectory") {
-    return (
-      <TrajectoryInsights
-        projectId={projectId}
-        scopeId={selectedResultScopeId}
-        trajectory={visualizationContext?.trajectory}
-        loading={isContextLoading}
-        onGenesChange={onTrajectoryGenesChange}
-        edges={timingEdges}
-      />
-    );
-  }
   return (
-    <BenchmarkWithStability
-      groundTruth={visualizationContext?.ground_truth}
-      loading={isContextLoading}
-      algorithmMetaMap={algorithmMetaMap}
-      algorithmResults={algorithmResults}
-      activeAlgorithmIds={activeAlgorithmIds}
-      selectedResultScopeId={selectedResultScopeId}
-      tasks={tasks}
-    />
+    <>
+      {visited.agreement ? (
+        <div hidden={view !== "agreement"}>
+          <MemoAgreementView
+            algorithmEdgeRows={algorithmEdgeRows}
+            algorithmMetaMap={algorithmMetaMap}
+            algorithmResults={algorithmResults}
+            activeAlgorithmIds={activeAlgorithmIds}
+            selectedResultScopeId={selectedResultScopeId}
+          />
+        </div>
+      ) : null}
+      {trajectoryVisited ? (
+        <div hidden={view !== "trajectory"}>
+          <TrajectoryInsights
+            projectId={projectId}
+            scopeId={selectedResultScopeId}
+            trajectory={visualizationContext?.trajectory}
+            loading={isContextLoading}
+            onGenesChange={onTrajectoryGenesChange}
+            edges={timingEdges}
+          />
+        </div>
+      ) : null}
+      {visited.benchmark ? (
+        <div hidden={view !== "benchmark"}>
+          <MemoBenchmarkWithStability
+            groundTruth={visualizationContext?.ground_truth}
+            loading={isContextLoading}
+            algorithmMetaMap={algorithmMetaMap}
+            algorithmResults={algorithmResults}
+            activeAlgorithmIds={activeAlgorithmIds}
+            selectedResultScopeId={selectedResultScopeId}
+            tasks={tasks}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
+
+const MemoAgreementView = memo(AgreementView);
 
 /** Benchmark tab with the repeat-run stability it plots against accuracy. */
 function BenchmarkWithStability(props: Omit<ComponentProps<typeof BenchmarkInsights>, "stability">) {
@@ -2676,3 +2474,7 @@ function BenchmarkWithStability(props: Omit<ComponentProps<typeof BenchmarkInsig
   );
   return <BenchmarkInsights {...props} stability={stability} />;
 }
+
+const MemoBenchmarkWithStability = memo(BenchmarkWithStability);
+
+export default memo(ResultsInsightsSection);

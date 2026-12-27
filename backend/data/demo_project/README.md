@@ -2,7 +2,7 @@
 
 This read-only demo comes from `ExpressionData_run-manifests-4.zip`, exported on November 7, 2026. Its source project is `eb163264f98e`; the archive SHA-256 is recorded in `manifest.json`.
 
-It contains 19 human genes, 2,000 cells and 13 completed methods. The original expression matrix was declared log-normalized. Detection filtering at 10% retained all 19 genes. Pseudotime was estimated with Slingshot; both lineage columns, the saved cell embedding and lineage curves are bundled. The uploaded reference contains 79 interactions, of which 76 connect genes in the expression matrix.
+The matrix and reference network match the [BEELINE example](https://murali-group.github.io/Beeline/running-beeline.html#input-datasets) byte for byte. [BoolODE](https://doi.org/10.1038/s41592-019-0690-6) simulated 2,000 cells from the [human gonadal sex determination model](https://doi.org/10.1186/s12976-015-0023-0). The 19 model rows include the urogenital ridge input (UGR). Human and log-normalized are analysis settings. The 10% detection filter retained all rows. GRNScope estimated two lineages with Slingshot and bundles both pseudotime columns, the cell embedding and lineage curves. The reference has 79 distinct directed pairs, including three self-loops. The benchmark uses the 76 remaining edges.
 
 | Method | Completed bootstrap runs |
 | --- | ---: |
@@ -45,3 +45,15 @@ backend/.venv/bin/python backend/scripts/precompute_demo_perturbations.py
 ```
 
 An isolated, ignored project stores the simulation model and runtime files. Only completed result JSON and CSV exports are copied into the demo. The viewer rejects examples whose input fingerprints no longer match after a demo replacement.
+
+## Second dataset: interferon response
+
+The demo's Differential view needs real donors in two conditions, which the simulation above does not have. It uses `backend/data/demo_interferon.zip`, a completed GRNScope project with 100 random CD14+ monocytes per person and condition from [Kang et al. (2018)](https://doi.org/10.1038/nbt.4042), GEO [GSE96583](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE96583): 8 people, cultured with and without interferon beta. The 120 genes are the 30 regulators and 90 other genes that vary most between these monocytes.
+
+The server unpacks it into `backend/projects/demo-interferon` when it starts, and again whenever the archive changes. The project has no owner, so everyone can read it and nobody can change it.
+
+To rebuild it, submit the files in `frontend/public/samples/grnscope-group-sample.zip` as a new project with Pearson, PPCOR, PIDC, GENIE3 and GRNBoost2, wait until it completes, and run:
+
+```sh
+backend/.venv/bin/python backend/scripts/build_interferon_demo.py backend/projects/PROJECT_ID
+```

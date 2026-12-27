@@ -273,3 +273,34 @@ def detect_matrix_state(source_expression: Path) -> dict:
         "sampled_cells": len(sampled_indexes),
         **result,
     }
+
+
+def apply_detected_matrix_state(preprocessing_config: dict, expression_path: Path) -> None:
+    matrix_state_selection = preprocessing_config.setdefault(
+        "matrix_state_selection",
+        {
+            "source": "user_override",
+            "selected_state": preprocessing_config.get("matrix_state"),
+        },
+    )
+    try:
+        server_detection = detect_matrix_state(expression_path)
+    except Exception as exc:
+        server_detection = {
+            "version": 1,
+            "detected_state": None,
+            "confidence": "low",
+            "reasons": [f"Automatic detection could not be completed: {exc}"],
+        }
+    matrix_state_selection["server_detection"] = server_detection
+    detected_state = server_detection.get("detected_state")
+    if (
+        matrix_state_selection.get("source") == "automatic"
+        and detected_state in {"raw", "normalized", "log_normalized"}
+    ):
+        preprocessing_config["matrix_state"] = detected_state
+        matrix_state_selection["selected_state"] = detected_state
+    matrix_state_selection["agrees_with_server"] = (
+        detected_state is None
+        or detected_state == preprocessing_config.get("matrix_state")
+    )

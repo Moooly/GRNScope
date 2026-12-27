@@ -58,3 +58,76 @@ class AnnDataServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_upload_queues_one_conversion_across_concurrent_workers(tmp_path, monkeypatch):
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    from unittest.mock import Mock
+
+    from fastapi import BackgroundTasks, UploadFile
+    from app.api import projects
+    from app.atomic_io import atomic_write_json
+    from app.services import job_service
+
+    root = tmp_path / "project"
+    root.mkdir()
+    atomic_write_json(root / "project.json", {
+        "project_id": "project", "latest_job_id": "job",
+        "upload_status": "waiting_for_upload", "selected_algorithms": ["PEARSON"],
+        "expression_matrix_layer": "layer:counts", "preprocessing": {"matrix_state": "raw"},
+    })
+    atomic_write_json(root / "metadata.json", {})
+    atomic_write_json(root / "jobs.json", [projects.build_job_manifest("project", "job", ["PEARSON"], "false")])
+    adata = anndata.AnnData(np.ones((2, 3)))
+    adata.var_names = ["A", "B", "C"]
+    adata.obs_names = ["cell1", "cell2"]
+    adata.layers["counts"] = np.arange(6).reshape(2, 3)
+    example = tmp_path / "example.h5ad"
+    adata.write_h5ad(example)
+    monkeypatch.setattr(projects, "queue_enabled", lambda: False)
+    convert = Mock(wraps=convert_h5ad_to_csv)
+    monkeypatch.setattr(job_service, "convert_h5ad_to_csv", convert)
+    tasks = BackgroundTasks()
+    with example.open("rb") as stream:
+        upload = UploadFile(stream, filename=example.name)
+        args = (root, "project", tasks, upload, None, None, None, None, None)
+        assert projects._store_project_dataset(*args)["ok"]
+        assert projects._store_project_dataset(*args)["ok"]
+    assert len(tasks.tasks) == 1
+    assert not convert.called
+    destination = root / "expression__example.csv"
+    assert not destination.exists()
+    with ThreadPoolExecutor(2) as pool:
+        assert all(pool.map(lambda _: job_service._prepare_anndata(root, "job"), range(2)))
+    assert convert.call_count == 1
+    assert destination.read_text().splitlines()[-1] == "C,2.0,5.0"
+    completed = json.loads((root / "project.json").read_text())
+    assert completed["h5ad_conversion_status"] == "completed"
+    assert (completed["gene_count"], completed["cell_count"]) == (3, 2)
+
+
+def test_interrupted_invalid_anndata_records_setup_failure(tmp_path):
+    import json
+    from app.api.projects import build_job_manifest
+    from app.atomic_io import atomic_write_json
+    from app.services.job_service import _prepare_anndata
+
+    destination = tmp_path / "expression.csv"
+    source = tmp_path / "input.h5ad"
+    source.write_bytes(b"incomplete input")
+    atomic_write_json(tmp_path / "project.json", {
+        "h5ad_conversion_status": "running", "expression_source_path": str(source),
+        "expression_path": str(destination), "preprocessing": {},
+    })
+    atomic_write_json(tmp_path / "metadata.json", {})
+    atomic_write_json(tmp_path / "jobs.json", [build_job_manifest("project", "job", ["PEARSON"], "false")])
+    partial = tmp_path / ".expression.csv.part"
+    partial.write_text("partial output")
+    assert not _prepare_anndata(tmp_path, "job")
+    assert not _prepare_anndata(tmp_path, "job")
+    assert source.exists() and not destination.exists() and not partial.exists()
+    job = json.loads((tmp_path / "jobs.json").read_text())[0]
+    assert job["overall_status"] == "SetupFailed"
+    assert job["setup_error_type"] == "anndata_conversion"
+    assert job["tasks"][0]["status"] == "NotStarted"

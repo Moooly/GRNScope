@@ -51,22 +51,25 @@ export function applyPresentation(cy: Core, force = false) {
       const font = exporting ? 15 + 3 * prominence : ((count <= 40 ? 11 : 9.5) + 2 * prominence) * grow;
       n.data("labelSize", font / zoom);
     });
-    cy.edges().forEach(e => {
-      const px = stepWidth(Number(e.data("widthStep")));
-      e.data("width", px / zoom);
-      // Dashes keep the same on-screen rhythm at every zoom.
-      if (e.data("dashed")) e.data("dashPattern", [(4 + px) / zoom, (3 + px * 0.6) / zoom]);
-      e.data("arrowScale", arrowScaleFor(px, zoom));
-      // Highlighted strokes, their tips and their white casing are also fixed
-      // on screen, so a hovered link looks the same at every zoom.
+    // Edges share four widths. Calculate the screen-space styles once per
+    // step and emit one data update per edge instead of six style events.
+    const widths = WIDTH_STEPS.map(px => {
       const linkPx = focusLinkPx(px), edgePx = focusEdgePx(px);
-      e.data({ focusLinkWidth: linkPx / zoom, focusLinkArrow: arrowScaleFor(linkPx, zoom),
-        focusEdgeWidth: edgePx / zoom, focusEdgeArrow: arrowScaleFor(edgePx, zoom), casing: 2 / zoom });
-      // Tips stand a little off the circle so they read as marks, not dents.
-      e.data("tipGap", 4 / zoom);
-      // A link that passes under an unrelated gene is drawn a little lighter,
-      // so it is not mistaken for ending there.
-      e.data("inkOpacity", CONFIDENCE_OPACITY[Number(e.data("confidenceBand")) || 0] * (e.data("occluded") ? 0.55 : 1));
+      return {
+        width: px / zoom, arrowScale: arrowScaleFor(px, zoom), tipGap: 4 / zoom,
+        focusLinkWidth: linkPx / zoom, focusLinkArrow: arrowScaleFor(linkPx, zoom),
+        focusEdgeWidth: edgePx / zoom, focusEdgeArrow: arrowScaleFor(edgePx, zoom),
+        casing: 2 / zoom,
+      };
+    });
+    cy.edges().forEach(e => {
+      const step = Math.max(0, Math.min(3, Math.round(Number(e.data("widthStep")) || 0)));
+      const px = WIDTH_STEPS[step];
+      e.data({
+        ...widths[step],
+        ...(e.data("dashed") ? { dashPattern: [(4 + px) / zoom, (3 + px * 0.6) / zoom] } : {}),
+        inkOpacity: CONFIDENCE_OPACITY[Number(e.data("confidenceBand")) || 0] * (e.data("occluded") ? 0.75 : 1),
+      });
     });
   });
   applyLabelBudget(cy);

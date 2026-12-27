@@ -52,6 +52,11 @@ VERSIONED_ENSEMBL_ID_PATTERN = re.compile(
     r"^(ENS[A-Z]*[GT]\d+)\.\d+$",
     re.IGNORECASE,
 )
+# Every identifier in the GENCODE transcript tables has one of these shapes.
+TRANSCRIPT_IDENTIFIER_PATTERN = re.compile(
+    r"^(?:ENS[A-Z]*T\d+(?:\.\d+)?|.+-\d{3,})(?:_PAR_Y)?$",
+    re.IGNORECASE,
+)
 TRANSCRIPT_SUFFIX_PATTERNS = (
     re.compile(r"^(.+)[._-](?:\d{3,}|T\d+|t\d+)$"),
     re.compile(r"^(.+)[._-](?:isoform|transcript)[._-]?\d+$", re.IGNORECASE),
@@ -290,7 +295,12 @@ def _resolve_gene_name(gene_name: str, species: str) -> tuple[str, str] | None:
 
 def _resolve_transcript_coordinate(gene_name: str, species: str) -> tuple[dict, str] | None:
     query = _clean_gene_name(gene_name)
-    if not query:
+    # The transcript table takes seconds and ~1 GB to load. Skip it for names
+    # that cannot be in it, such as an ordinary gene symbol with no match.
+    if not any(
+        TRANSCRIPT_IDENTIFIER_PATTERN.match(name)
+        for name in (query, *_split_gene_tokens(query))
+    ):
         return None
 
     index = load_transcript_coordinate_index(species)

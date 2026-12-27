@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from app.services.beeline_service import compute_beeline_path_stats
+from app.services.ranked_edges import compute_beeline_path_stats
 
 
 class BeelinePathStatsTests(unittest.TestCase):

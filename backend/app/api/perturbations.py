@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_owner
+from .client_identity import get_or_create_client_id, require_project_owner, require_project_reader
 from ..services.demo_service import is_demo_project
 from ..services.demo_perturbation_service import (
     get_demo_perturbation_state, get_demo_perturbation_result,
     demo_perturbation_download_path,
 )
+from ..services.group_comparison_service import dataset_folder
 from ..services.perturbation_service import (
     create_perturbation_run,
     get_gene_expression_profile,
@@ -23,6 +26,8 @@ from ..services.worker_queue import enqueue_perturbation_run, queue_enabled
 
 
 router = APIRouter()
+# Which dataset to use, in a project that has two.
+DatasetGroup = Literal["a", "b"] | None
 
 
 class PerturbationRunRequest(BaseModel):
@@ -33,45 +38,51 @@ class PerturbationRunRequest(BaseModel):
 
 
 @router.get("/api/projects/{project_id}/perturbations")
-async def get_project_perturbations(
+def get_project_perturbations(
     project_id: str,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
+    genes_only: bool = False,
 ):
+    """Pages that only list the genes skip the latest result, which is large."""
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
         return {
             "ok": True, "project_id": project_id,
-            "perturbations": get_demo_perturbation_state(),
+            "perturbations": get_demo_perturbation_state(include_result=not genes_only),
         }
 
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
     try:
         return {
             "ok": True,
             "project_id": project_id,
-            "perturbations": get_perturbation_state(project_dir),
+            "perturbations": get_perturbation_state(
+                dataset_folder(project_dir, group), include_result=not genes_only,
+            ),
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.get("/api/projects/{project_id}/perturbations/expression-profile/{gene}")
-async def get_project_perturbation_expression_profile(
+def get_project_perturbation_expression_profile(
     project_id: str,
     gene: str,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
     try:
         return {
             "ok": True,
             "project_id": project_id,
-            "profile": get_gene_expression_profile(project_dir, gene),
+            "profile": get_gene_expression_profile(dataset_folder(project_dir, group), gene),
         }
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -82,11 +93,12 @@ async def get_project_perturbation_expression_profile(
 
 
 @router.get("/api/projects/{project_id}/perturbations/{run_id}")
-async def get_project_perturbation_result(
+def get_project_perturbation_result(
     project_id: str,
     run_id: str,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
@@ -95,12 +107,12 @@ async def get_project_perturbation_result(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
     try:
         return {
             "ok": True,
             "project_id": project_id,
-            "result": get_perturbation_result(project_dir, run_id),
+            "result": get_perturbation_result(dataset_folder(project_dir, group), run_id),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -109,11 +121,12 @@ async def get_project_perturbation_result(
 
 
 @router.post("/api/projects/{project_id}/perturbations", status_code=202)
-async def start_project_perturbation(
+def start_project_perturbation(
     project_id: str,
     payload: PerturbationRunRequest,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
@@ -122,17 +135,19 @@ async def start_project_perturbation(
     project_dir = PROJECTS_ROOT / project_id
     require_project_owner(project_dir, owner_id)
     try:
+        folder = dataset_folder(project_dir, group)
+        target_id = str(folder.relative_to(PROJECTS_ROOT))
         status = create_perturbation_run(
-            project_dir,
+            folder,
             gene=payload.gene,
             perturbation_value=payload.perturbation_value,
             n_propagation=payload.n_propagation,
             clip_delta_x=payload.clip_delta_x,
         )
         if queue_enabled():
-            enqueue_perturbation_run(project_id, str(status["run_id"]))
+            enqueue_perturbation_run(target_id, str(status["run_id"]))
         else:
-            launch_perturbation_thread(project_id, str(status["run_id"]))
+            launch_perturbation_thread(target_id, str(status["run_id"]))
         return {
             "ok": True,
             "project_id": project_id,
@@ -151,12 +166,13 @@ async def start_project_perturbation(
 @router.get(
     "/api/projects/{project_id}/perturbations/{run_id}/downloads/{filename}"
 )
-async def download_perturbation_result(
+def download_perturbation_result(
     project_id: str,
     run_id: str,
     filename: str,
     request: Request,
     response: Response,
+    group: DatasetGroup = None,
 ):
     owner_id = get_or_create_client_id(request, response)
     if is_demo_project(project_id):
@@ -166,9 +182,9 @@ async def download_perturbation_result(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     project_dir = PROJECTS_ROOT / project_id
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
     try:
-        path = perturbation_download_path(project_dir, run_id, filename)
+        path = perturbation_download_path(dataset_folder(project_dir, group), run_id, filename)
         return FileResponse(path, filename=filename, media_type="text/csv")
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

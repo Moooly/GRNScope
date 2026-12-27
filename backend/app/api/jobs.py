@@ -4,8 +4,8 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 
 from ..api_contracts import ProjectJobsResponse
 from ..config import PROJECTS_ROOT
-from .client_identity import get_or_create_client_id, require_project_owner
-from ..repositories.job_repository import read_jobs_manifest
+from .client_identity import get_or_create_client_id, require_project_owner, require_project_reader
+from ..repositories.job_repository import latest_job_for_client, read_jobs_manifest
 from ..services.job_service import (
     finalize_algorithm_task_stop,
     prepare_algorithm_task_for_rerun,
@@ -21,11 +21,11 @@ router = APIRouter()
     response_model=ProjectJobsResponse,
     response_model_exclude_unset=True,
 )
-async def get_project_jobs(project_id: str, request: Request, response: Response):
+def get_project_jobs(project_id: str, request: Request, response: Response):
     owner_id = get_or_create_client_id(request, response)
     project_dir = PROJECTS_ROOT / project_id
 
-    require_project_owner(project_dir, owner_id)
+    require_project_reader(project_dir, owner_id, request)
 
     try:
         jobs_manifest = read_jobs_manifest(project_dir)
@@ -62,15 +62,13 @@ def stop_project_algorithm(
                 algorithm_id,
                 fallback_pid,
             )
-        jobs_manifest = read_jobs_manifest(project_dir)
-        latest_job = jobs_manifest[-1] if jobs_manifest else None
         return {
             "ok": True,
             "project_id": project_id,
             "job_id": job_id,
             "algorithm_id": algorithm_id,
             "task": task,
-            "latest_job": latest_job,
+            "latest_job": latest_job_for_client(read_jobs_manifest(project_dir)),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -79,7 +77,7 @@ def stop_project_algorithm(
 
 
 @router.post("/api/projects/{project_id}/jobs/{job_id}/tasks/{algorithm_id}/rerun")
-async def rerun_project_algorithm(
+def rerun_project_algorithm(
     project_id: str,
     job_id: str,
     algorithm_id: str,
@@ -97,15 +95,13 @@ async def rerun_project_algorithm(
             enqueue_algorithm_rerun(project_id, job_id, algorithm_id)
         else:
             task = rerun_algorithm_task(project_id, job_id, algorithm_id)
-        jobs_manifest = read_jobs_manifest(project_dir)
-        latest_job = jobs_manifest[-1] if jobs_manifest else None
         return {
             "ok": True,
             "project_id": project_id,
             "job_id": job_id,
             "algorithm_id": algorithm_id,
             "task": task,
-            "latest_job": latest_job,
+            "latest_job": latest_job_for_client(read_jobs_manifest(project_dir)),
         }
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

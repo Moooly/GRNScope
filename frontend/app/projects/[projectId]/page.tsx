@@ -1,24 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Core } from "cytoscape";
 import ProjectHeader from "./_components/ProjectHeader";
+import DatasetMenu, { type DataChoice, type DatasetMenuItem } from "./_components/DatasetMenu";
+import DemoAbout from "./_components/DemoAbout";
+import ProjectShareLink, { SharedProjectBadge } from "./_components/ProjectShareLink";
 import ResultsControlsSection from "./_components/ResultsControlsSection";
-import NetworkVisualizationSection from "./_components/NetworkVisualizationSection";
-import AlgorithmErrorPopover from "./_components/AlgorithmErrorPopover";
 import FileDownloadMenuModal from "./_components/FileDownloadMenuModal";
-import ResultsGuideModal from "./_components/ResultsGuideModal";
-import AlgorithmCardsSection from "./_components/AlgorithmCardsSection";
-import DatasetPreprocessingSection, {
-  type MethodGeneAdjustment,
-} from "./_components/DatasetPreprocessingSection";
-import JobProgressBanner from "./_components/JobProgressBanner";
-import DatasetValidationStatus from "./_components/DatasetValidationStatus";
+import type { MethodGeneAdjustment } from "./_components/DatasetPreprocessingSection";
 import DatasetValidationIssuesSection from "./_components/DatasetValidationIssuesSection";
+import AnalysisNavigation, { availablePanels, type PanelName } from "./_components/AnalysisNavigation";
 import ResultsHubSection from "./_components/ResultsHubSection";
 import ResultsHubViewSelector, {
+  RESULTS_VIEW_LABELS,
+  resultsViewFromParam,
   type ResultsHubView,
 } from "./_components/ResultsHubViewSelector";
 import { exportNetworkFigure, type NetworkFigureContext } from "./_components/networkFigureExport";
@@ -27,17 +26,22 @@ import {
   getSvgExportSize,
   inlineSvgComputedStyles,
 } from "./_lib/svgExport";
-import ResultsInsightsSection, {
-  type VisualizationContext,
-} from "./_components/ResultsInsightsSection";
-import PerturbationAnalysisSection from "./_components/PerturbationAnalysisSection";
+import { useVisualizationContext } from "./_hooks/useVisualizationContext";
+import { useGroupComparison } from "./_hooks/useGroupComparison";
+import { useLiteratureLinks } from "./_hooks/useLiteratureLinks";
+import { literatureCitation } from "./_components/network/literature";
 import AnalysisSetupSection from "./_components/AnalysisSetupSection";
 import StopProjectModal from "../_components/StopProjectModal";
 import useProjectDetailData from "./_hooks/useProjectDetailData";
 import { coordinateMatchesReference, referenceForProject } from "./_lib/genomeCoordinates";
+import { DEMO_DATASETS, demoDatasetFor, demoHref, isDemoId } from "./_lib/demo";
 import { clearCachedResults } from "./_lib/resultsCache";
 import { API_BASE } from "../../_lib/apiConfig";
 import { apiFetch } from "../../_lib/clientIdentity";
+import { formatFileNameForDisplay } from "../_lib/formatFileName";
+import { modalDialog } from "../../_lib/modalDialog";
+import { MODAL_EXIT_MS } from "../../_lib/motion";
+import { useEscapeKey } from "../../_lib/useEscapeKey";
 import { startPendingProjectUpload } from "../_lib/pendingProjectUpload";
 
 import {
@@ -64,12 +68,25 @@ import {
 } from "./_lib/resultScores";
 import { clamp } from "./_lib/utils";
 
+const loadingView = () => <p role="status" className="p-5 text-sm text-slate-600">Loading view…</p>;
+const loadNetwork = () => import("./_components/NetworkVisualizationSection");
+const NetworkVisualizationSection = dynamic(loadNetwork, { loading: loadingView });
+const AlgorithmCardsSection = dynamic(() => import("./_components/AlgorithmCardsSection"), { loading: loadingView });
+const DatasetPreprocessingSection = dynamic(() => import("./_components/DatasetPreprocessingSection"), { loading: loadingView });
+const loadResultsInsights = () => import("./_components/ResultsInsightsSection");
+const loadPerturbation = () => import("./_components/PerturbationAnalysisSection");
+const loadGroups = () => import("./_components/GroupComparisonSection");
+const GroupComparisonSection = dynamic(loadGroups, { loading: loadingView });
+const RegulatoryInsights = dynamic(() => import("./_components/RegulatoryInsights"), { loading: loadingView });
+const ResultsInsightsSection = dynamic(loadResultsInsights, { loading: loadingView });
+const PerturbationAnalysisSection = dynamic(loadPerturbation, { loading: loadingView });
+const ResultsGuideModal = dynamic(() => import("./_components/ResultsGuideModal"), { ssr: false });
+const AlgorithmErrorPopover = dynamic(() => import("./_components/AlgorithmErrorPopover"), { ssr: false });
+
 /** Evidence threshold a project opens with, until the reader changes it. */
 const DEFAULT_EVIDENCE_THRESHOLD = 0.55;
 
 const CONFIDENCE_STABILITY_TOP_K = 10;
-const MODAL_ANIMATION_MS = 480;
-// Number of strongest edges to reveal when a project detail page first opens.
 /** Results Settings a reader chose for a project, kept in this browser so the
  * next visit opens where they left it instead of at the automatic cut. */
 type StoredResultSettings = { evidence: number; confidence: number; direction: number; sign: number; consensus: number };
@@ -177,13 +194,12 @@ export default function ProjectDetailPage() {
   const params = useParams<{ projectId: string }>();
   const routeProjectId = Array.isArray(params?.projectId) ? params.projectId[0] : params?.projectId;
   const projectId = routeProjectId === "sample" ? "demo" : routeProjectId;
-  const isDemoRoute = projectId === "demo" || routeProjectId === "sample";
-  return <ProjectDetailContent key={projectId} projectId={projectId} routeProjectId={routeProjectId} isDemoRoute={isDemoRoute} />;
+  const isDemoRoute = isDemoId(projectId);
+  return <ProjectDetailContent key={projectId} projectId={projectId} isDemoRoute={isDemoRoute} />;
 }
 
-function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
+function ProjectDetailContent({ projectId, isDemoRoute }: {
   projectId: string;
-  routeProjectId: string;
   isDemoRoute: boolean;
 }) {
 
@@ -203,7 +219,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     setLatestJob,
   } = useProjectDetailData({ projectId, isDemoRoute });
   const [selectedAlgorithmIds, setSelectedAlgorithmIds] = useState<string[]>([]);
-  const [selectedResultScopeId, setSelectedResultScopeId] = useState("global");
+  const [chosenScope, setChosenScope] = useState<{ projectId: string | undefined; id: string } | null>(null);
   const [evidenceThreshold, setEvidenceThreshold] = useState(DEFAULT_EVIDENCE_THRESHOLD);
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.8);
   const [directionConfidenceThreshold, setDirectionConfidenceThreshold] = useState(0);
@@ -218,6 +234,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const [isolatedGene, setIsolatedGene] = useState<string | null>(null);
   const [selectedEdgeKey, setSelectedEdgeKey] = useState<string | null>(null);
   const [isResultsGuideOpen, setIsResultsGuideOpen] = useState(false);
+  const [isAnalysisDrawerOpen, setIsAnalysisDrawerOpen] = useState(false);
   const [isApplyingConfidenceRecoveryRank, setIsApplyingConfidenceRecoveryRank] = useState(false);
   const [confidenceRecoveryRankError, setConfidenceRecoveryRankError] = useState("");
   const [activeAlgorithmError, setActiveAlgorithmError] = useState<{
@@ -241,16 +258,55 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const [isStoppingProject, setIsStoppingProject] = useState(false);
   const [stopProjectError, setStopProjectError] = useState("");
   const [backgroundActionError, setBackgroundActionError] = useState("");
-  const [resultsHubView, setResultsHubView] = useState<ResultsHubView>("network");
-  const [visualizationContext, setVisualizationContext] =
-    useState<VisualizationContext | null>(null);
-  const [isVisualizationContextLoading, setIsVisualizationContextLoading] = useState(false);
+  // Instant local view state kept in sync with the URL so tab clicks respond
+  // on the very next frame instead of waiting for Next.js searchParams roundtrips.
+  const searchParams = useSearchParams();
+  const submitted = searchParams.get("submitted") === "1";
+  const urlView = resultsViewFromParam(searchParams.get("view")) ?? "network";
+  const [requestedView, setRequestedView] = useState<ResultsHubView>(urlView);
+  useEffect(() => {
+    setRequestedView(urlView);
+  }, [urlView]);
+  // Fetch the graph code alongside data only when opening the graph.
+  useEffect(() => {
+    if (requestedView === "network") void loadNetwork().catch(() => {});
+  }, [requestedView]);
+  const router = useRouter();
+  // Which of the two datasets is open, in a project that has two.
+  const group = !project?.group_comparison ? null : searchParams.get("group") === "b" ? "b" : "a";
+  // A demo address may name a view that the other demo dataset has.
+  useEffect(() => {
+    const dataset = demoDatasetFor(projectId, urlView);
+    if (dataset) router.replace(demoHref(dataset, urlView));
+  }, [projectId, router, urlView]);
+  const setResultsHubView = useCallback((view: ResultsHubView, panel?: PanelName, data?: Exclude<DataChoice, "differential">) => {
+    startTransition(() => {
+      setRequestedView(view);
+    });
+    const params = new URLSearchParams(window.location.search);
+    if (panel) params.set("panel", panel);
+    else params.delete("panel");
+    if (data === "b") params.set("group", "b");
+    else if (data) params.delete("group");
+    if (view === "network") params.delete("view");
+    else params.set("view", RESULTS_VIEW_LABELS[view].toLowerCase());
+    const query = params.toString();
+    const { pathname, hash, href } = window.location;
+    const next = `${pathname}${query ? `?${query}` : ""}${hash}`;
+    if (next !== href.slice(window.location.origin.length)) window.history.pushState(null, "", next);
+  }, []);
   const [trajectoryRequestedGenes, setTrajectoryRequestedGenes] = useState<string[]>([]);
+  const { context: visualizationContext, loading: isVisualizationContextLoading, failed: contextFailed, request: requestContext } =
+    useVisualizationContext(projectId, group, project, metadata, trajectoryRequestedGenes,
+      !isLoadingCompletedResults && Object.keys(algorithmResults).length > 0);
+  const { index: literature, notice: literatureNotice } = useLiteratureLinks(projectId,
+    !isLoadingCompletedResults && Object.keys(algorithmResults).length > 0);
 
   const seededProjectIdRef = useRef<string | null>(null);
   // Set when the reader changes a Results Setting; only then is it remembered.
   const touchedResultSettingsRef = useRef(false);
   const touchResultSettings = () => { touchedResultSettingsRef.current = true; };
+  const resultTabsRef = useRef<HTMLDivElement>(null);
   const networkGraphRef = useRef<Core | null>(null);
   const hasAppliedDemoDefaultsRef = useRef(false);
   const algorithmActionCloseTimeoutRef = useRef<number | null>(null);
@@ -259,35 +315,9 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   const demoProjectFlag = project as (ProjectManifest & { is_demo?: boolean; read_only?: boolean }) | null;
   const demoMetadataFlag = metadata as (MetadataManifest & { is_demo?: boolean; read_only?: boolean }) | null;
   const isDemoProject = isDemoRoute || demoProjectFlag?.is_demo === true || demoMetadataFlag?.is_demo === true;
-
-  useEffect(() => {
-    if (!projectId || (!project && !metadata)) {
-      setVisualizationContext(null);
-      return;
-    }
-    const controller = new AbortController();
-    setIsVisualizationContextLoading(true);
-    const query = trajectoryRequestedGenes.length
-      ? `?genes=${encodeURIComponent(trajectoryRequestedGenes.join(","))}`
-      : "";
-    void apiFetch(`${API_BASE}/projects/${projectId}/visualization-context${query}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Visualization context is unavailable.");
-        return response.json() as Promise<VisualizationContext>;
-      })
-      .then((payload) => {
-        if (!controller.signal.aborted) setVisualizationContext(payload);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setVisualizationContext(null);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsVisualizationContextLoading(false);
-      });
-    return () => controller.abort();
-  }, [metadata, project, projectId, trajectoryRequestedGenes]);
+  // Set by the server when the page was opened through a private link.
+  const isSharedProject = !isDemoProject && demoProjectFlag?.read_only === true;
+  const isReadOnly = isDemoProject || isSharedProject;
 
   useEffect(() => {
     return () => {
@@ -386,7 +416,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       return;
     }
     const controller = new AbortController();
-    void apiFetch(`${API_BASE}/projects/${projectId}/perturbations`, { signal: controller.signal })
+    void apiFetch(`${API_BASE}/projects/${projectId}/perturbations?genes_only=true${group ? `&group=${group}` : ""}`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return [];
         const payload = await response.json();
@@ -401,23 +431,106 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
         if (!controller.signal.aborted) setPerturbationGenes([]);
       });
     return () => controller.abort();
-  }, [cellOracleReady, projectId]);
+  }, [cellOracleReady, projectId, group]);
 
+  // A linked view this project does not have opens the network instead.
+  const hasTrajectory =
+    metadata?.has_pseudotime === true ||
+    visualizationContext?.trajectory?.available === true;
+  const hasGroundTruth =
+    metadata?.has_ground_truth === true ||
+    visualizationContext?.ground_truth?.available === true;
+  const hasGroups = Boolean(project?.group_comparison);
+  const contextUnknown = !visualizationContext && !contextFailed;
+  const resultsHubView: ResultsHubView =
+    (requestedView === "perturbation" && !cellOracleReady) ||
+    (requestedView === "groups" && project && !hasGroups) ||
+    (requestedView === "trajectory" && !hasTrajectory && !contextUnknown) ||
+    (requestedView === "benchmark" && !hasGroundTruth && !contextUnknown)
+      ? "network"
+      : requestedView;
+
+  const panels = availablePanels(resultsHubView);
+  const panel = panels.find(item => item === searchParams.get("panel")) ?? panels[0];
+  const isAnalysis = panel === "activity";
+  // Keep visited top-level tabs mounted (hidden when inactive) so switching
+  // Network ↔ Comparison ↔ Trajectory ↔ Benchmark ↔ Perturbation is instant
+  // without destroying Cytoscape, respawning its worker, or refetching state.
+  const [mountedViews, setMountedViews] = useState<{
+    network: boolean;
+    insights: boolean;
+    perturbation: boolean;
+    lastInsightsView: "agreement" | "trajectory" | "benchmark";
+  }>(() => ({
+    network: resultsHubView === "network",
+    insights: resultsHubView === "agreement" || resultsHubView === "trajectory" || resultsHubView === "benchmark",
+    perturbation: resultsHubView === "perturbation",
+    lastInsightsView:
+      resultsHubView === "trajectory" || resultsHubView === "benchmark" ? resultsHubView : "agreement",
+  }));
   useEffect(() => {
-    if (!cellOracleReady && resultsHubView === "perturbation") {
-      setResultsHubView("network");
-    }
-  }, [cellOracleReady, resultsHubView]);
+    setMountedViews({
+      network: resultsHubView === "network",
+      insights: resultsHubView === "agreement" || resultsHubView === "trajectory" || resultsHubView === "benchmark",
+      perturbation: resultsHubView === "perturbation",
+      lastInsightsView:
+        resultsHubView === "trajectory" || resultsHubView === "benchmark" ? resultsHubView : "agreement",
+    });
+    // Reset only when switching to a different project.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
+  useEffect(() => {
+    setMountedViews((prev) => {
+      const nextNetwork = prev.network || resultsHubView === "network";
+      const isInsight =
+        resultsHubView === "agreement" || resultsHubView === "trajectory" || resultsHubView === "benchmark";
+      const nextInsights = prev.insights || isInsight;
+      const nextPerturbation = prev.perturbation || resultsHubView === "perturbation";
+      const nextLastInsights = isInsight ? resultsHubView : prev.lastInsightsView;
+      if (
+        nextNetwork === prev.network &&
+        nextInsights === prev.insights &&
+        nextPerturbation === prev.perturbation &&
+        nextLastInsights === prev.lastInsightsView
+      ) {
+        return prev;
+      }
+      return {
+        network: nextNetwork,
+        insights: nextInsights,
+        perturbation: nextPerturbation,
+        lastInsightsView: nextLastInsights,
+      };
+    });
+  }, [resultsHubView]);
+
+  const projectTitle = DEMO_DATASETS.find(({ id }) => id === projectId)?.label || project?.project_name?.trim() || "Untitled project";
+  const documentTitle = `${projectTitle} · ${RESULTS_VIEW_LABELS[resultsHubView]} | GRNScope`;
+  useEffect(() => {
+    const previousTitle = document.title;
+    const apply = () => {
+      if (document.title !== documentTitle) document.title = documentTitle;
+    };
+    apply();
+    // Next.js can write the site's default title after this page has loaded.
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true, characterData: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      // Leave the title alone if the next page has already set its own.
+      if (document.title === documentTitle) document.title = previousTitle;
+    };
+  }, [documentTitle]);
 
   const completedTasks = useMemo(
     () => allJobTasks.filter((task) => task.status === "Completed"),
     [allJobTasks]
   );
 
-  const completedAlgorithmIds = useMemo(
-    () => completedTasks.map((task) => task.algorithm_id),
-    [completedTasks]
-  );
+  // A progress tick on a running method should not rebuild every completed
+  // network or reset the current method selection.
+  const completedKey = JSON.stringify(completedTasks.map(task => task.algorithm_id));
+  const completedAlgorithmIds = useMemo<string[]>(() => JSON.parse(completedKey), [completedKey]);
 
   const loadedCompletedAlgorithmCount = useMemo(() => {
     return completedAlgorithmIds.filter((algorithmId) => Boolean(algorithmResults[algorithmId]))
@@ -435,7 +548,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
   // so always select all completed demo algorithms by default.
   const previousCompletedIdsRef = useRef<string[]>([]);
   useEffect(() => {
-    if (projectId === "demo" || routeProjectId === "sample") {
+    if (isDemoRoute) {
       setSelectedAlgorithmIds(completedAlgorithmIds);
       previousCompletedIdsRef.current = completedAlgorithmIds;
       return;
@@ -463,11 +576,65 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     });
 
     previousCompletedIdsRef.current = completedAlgorithmIds;
-  }, [completedAlgorithmIds, projectId, routeProjectId]);
+  }, [completedAlgorithmIds, isDemoRoute]);
+
+  const availableResultScopes = useMemo(() => {
+    const scopeById = new Map<
+      string,
+      { id: string; label: string; type: string; cellCount?: number; skipped?: boolean }
+    >();
+    if (!hasGroups) scopeById.set("global", { id: "global", label: "Global", type: "global" });
+
+    completedAlgorithmIds.forEach((algorithmId) => {
+      const result = algorithmResults[algorithmId];
+      const scopes = result?.scopes;
+      if (!scopes) return;
+
+      Object.entries(scopes).forEach(([scopeId, scope]) => {
+        const existing = scopeById.get(scopeId);
+        scopeById.set(scopeId, {
+          id: scopeId,
+          label: scope.scope_label || existing?.label || scopeId,
+          type: scope.scope_type || existing?.type || "cluster",
+          cellCount: scope.cell_count ?? existing?.cellCount,
+          // Results of any one method are enough to open a scope.
+          skipped: (existing?.skipped ?? true) && scope.status === "Skipped",
+        });
+      });
+    });
+
+    return Array.from(scopeById.values()).sort((a, b) => {
+      if (a.id === "global") return -1;
+      if (b.id === "global") return 1;
+      // Keep the two compared groups in the order the reader chose.
+      if (a.type === "group" && b.type === "group") return a.id.localeCompare(b.id);
+      return a.label.localeCompare(b.label);
+    });
+  }, [algorithmResults, completedAlgorithmIds, hasGroups]);
+
+  // Two datasets in one project: each has results of its own.
+  const groupNames = useMemo(() => {
+    const comparison = project?.group_comparison;
+    return comparison ? { a: comparison.group_a, b: comparison.group_b } : null;
+  }, [project]);
+  const chosenScopeId = chosenScope?.projectId === projectId ? chosenScope?.id : undefined;
+  const selectedResultScopeId = groupNames
+    ? `group_${group}`
+    : availableResultScopes.some((scope) => scope.id === chosenScopeId) ? chosenScopeId! : "global";
+  const isGroupScope = groupNames !== null;
+  const selectedScopeLabel = groupNames && group
+    ? groupNames[group]
+    : availableResultScopes.find((scope) => scope.id === selectedResultScopeId)?.label ?? selectedResultScopeId;
+  // A method can fail on one dataset only. Counting it there would lower
+  // every score.
+  const scopeAlgorithmIds = useMemo(() => !isGroupScope ? completedAlgorithmIds : completedAlgorithmIds.filter(
+    (id) => algorithmResults[id]?.scopes?.[selectedResultScopeId]?.status === "Completed",
+  ), [isGroupScope, completedAlgorithmIds, algorithmResults, selectedResultScopeId]);
 
   const activeAlgorithmIds = useMemo(() => {
-    return selectedAlgorithmIds.filter((id) => completedAlgorithmIds.includes(id));
-  }, [completedAlgorithmIds, selectedAlgorithmIds]);
+    const active = selectedAlgorithmIds.filter((id) => scopeAlgorithmIds.includes(id));
+    return active.length === 0 && isGroupScope ? scopeAlgorithmIds : active;
+  }, [scopeAlgorithmIds, selectedAlgorithmIds, isGroupScope]);
 
   const confidenceRecoveryTopFraction = useMemo(() => {
     const configuredThreshold = Number(project?.confidence_evidence_threshold);
@@ -529,54 +696,18 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     [projectId, refreshProjectData]
   );
 
-  const availableResultScopes = useMemo(() => {
-    const scopeById = new Map<
-      string,
-      { id: string; label: string; type: string; cellCount?: number; skipped?: boolean }
-    >();
-    scopeById.set("global", { id: "global", label: "Global", type: "global" });
-
-    completedAlgorithmIds.forEach((algorithmId) => {
-      const result = algorithmResults[algorithmId];
-      const scopes = result?.scopes;
-      if (!scopes) return;
-
-      Object.entries(scopes).forEach(([scopeId, scope]) => {
-        const existing = scopeById.get(scopeId);
-        scopeById.set(scopeId, {
-          id: scopeId,
-          label: scope.scope_label || existing?.label || scopeId,
-          type: scope.scope_type || existing?.type || "cluster",
-          cellCount: scope.cell_count ?? existing?.cellCount,
-          skipped: existing?.skipped ?? scope.status === "Skipped",
-        });
-      });
-    });
-
-    return Array.from(scopeById.values()).sort((a, b) => {
-      if (a.id === "global") return -1;
-      if (b.id === "global") return 1;
-      return a.label.localeCompare(b.label);
-    });
-  }, [algorithmResults, completedAlgorithmIds]);
-
-  useEffect(() => {
-    if (availableResultScopes.some((scope) => scope.id === selectedResultScopeId)) {
-      return;
-    }
-    setSelectedResultScopeId("global");
-  }, [availableResultScopes, selectedResultScopeId]);
-
   useEffect(() => {
     if (!isDemoProject || hasAppliedDemoDefaultsRef.current) return;
-    if (activeAlgorithmIds.length < 7) return;
+    // Open on a small, readable network: edges that several methods agree on.
+    const agreement = projectId === "demo" ? 7 : 2;
+    if (activeAlgorithmIds.length < agreement) return;
 
     setEvidenceThreshold(DEFAULT_EVIDENCE_THRESHOLD);
     setConfidenceThreshold(0);
-    setConsensusThreshold(7);
+    setConsensusThreshold(agreement);
     setHasTouchedConsensusThreshold(true);
     hasAppliedDemoDefaultsRef.current = true;
-  }, [isDemoProject, activeAlgorithmIds.length]);
+  }, [isDemoProject, projectId, activeAlgorithmIds.length]);
 
   const algorithmMetaMap = useMemo(
     () => new Map(algorithmCatalog.map((item) => [item.id, item])),
@@ -841,7 +972,8 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
 
           const rank = ((index + 1) + tieEnd) / 2;
 
-          for (const entry of sortedEntries.slice(index, tieEnd)) {
+          for (let i = index; i < tieEnd; i++) {
+            const entry = sortedEntries[i];
             // Per-target percentile rank from the confidence-score pipeline:
             // pctl_ij = 1 - (rank_ij - 1) / (|T| - 1)
             // A value near 1 means this regulator is highly ranked for this target.
@@ -1621,8 +1753,10 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     return coordinates;
   }, [activeAlgorithmIds, algorithmResults, genomeReference]);
 
+  const deferredTableSearch = useDeferredValue(tableSearch);
   const filteredNetworkEdges = useMemo(() => {
-    const query = tableSearch.trim().toLowerCase();
+    const query = deferredTableSearch.trim().toLowerCase();
+    if (!query && !isolatedGene) return activeEdges;
 
     return activeEdges.filter((edge) => {
       const matchesSearch =
@@ -1635,10 +1769,12 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
 
       return matchesSearch && matchesIsolation;
     });
-  }, [activeEdges, isolatedGene, tableSearch]);
+  }, [activeEdges, isolatedGene, deferredTableSearch]);
 
-  const networkNodes = useMemo(() => {
+  const rankedNodes = useMemo(() => {
     const nodes = new Map<string, NodeInfo>();
+    const targetSets = new Map<string, Set<string>>();
+    const regulatorSets = new Map<string, Set<string>>();
 
     activeEdges.forEach((edge) => {
       if (!nodes.has(edge.source)) {
@@ -1661,6 +1797,8 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
           gene_type: coordinate?.gene_type ?? null,
           gene_id: coordinate?.gene_id ?? null,
         });
+        targetSets.set(edge.source, new Set());
+        regulatorSets.set(edge.source, new Set());
       }
 
       if (!nodes.has(edge.target)) {
@@ -1683,23 +1821,35 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
           gene_type: coordinate?.gene_type ?? null,
           gene_id: coordinate?.gene_id ?? null,
         });
+        targetSets.set(edge.target, new Set());
+        regulatorSets.set(edge.target, new Set());
       }
 
       const source = nodes.get(edge.source)!;
       const target = nodes.get(edge.target)!;
-
-      source.isTF = visualTFGeneIds.has(edge.source.toUpperCase());
-      target.isTF = visualTFGeneIds.has(edge.target.toUpperCase());
 
       source.outDegree += 1;
       source.degree += 1;
       target.inDegree += 1;
       target.degree += 1;
 
-      if (!source.topTargets.includes(edge.target)) source.topTargets.push(edge.target);
-      if (!target.topRegulators.includes(edge.source)) target.topRegulators.push(edge.source);
+      const sTargets = targetSets.get(edge.source)!;
+      if (!sTargets.has(edge.target)) {
+        sTargets.add(edge.target);
+        source.topTargets.push(edge.target);
+      }
+      const tRegs = regulatorSets.get(edge.target)!;
+      if (!tRegs.has(edge.source)) {
+        tRegs.add(edge.source);
+        target.topRegulators.push(edge.source);
+      }
     });
 
+    return Array.from(nodes.values()).sort((a, b) => b.degree - a.degree);
+  }, [activeEdges, geneCoordinateMap, visualTFGeneIds]);
+
+  const networkNodes = useMemo(() => {
+    if (filteredNetworkEdges === activeEdges) return rankedNodes;
     const visibleNodeIds = new Set<string>();
 
     filteredNetworkEdges.forEach((edge) => {
@@ -1707,10 +1857,8 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       visibleNodeIds.add(edge.target);
     });
 
-    return Array.from(nodes.values())
-      .filter((node) => visibleNodeIds.has(node.id))
-      .sort((a, b) => b.degree - a.degree);
-  }, [activeEdges, filteredNetworkEdges, geneCoordinateMap, visualTFGeneIds]);
+    return rankedNodes.filter(node => visibleNodeIds.has(node.id));
+  }, [activeEdges, filteredNetworkEdges, rankedNodes]);
 
   const selectedNode = useMemo(
     () => networkNodes.find((node) => node.id === selectedGene) ?? null,
@@ -1761,7 +1909,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
     type: "stop" | "rerun",
     task: { algorithmId: string; algorithmName: string }
   ) => {
-    if (!latestJob || !projectId || isDemoProject) return;
+    if (!latestJob || !projectId || isReadOnly) return;
     if (algorithmActionCloseTimeoutRef.current) {
       window.clearTimeout(algorithmActionCloseTimeoutRef.current);
       algorithmActionCloseTimeoutRef.current = null;
@@ -1782,13 +1930,14 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       setPendingAlgorithmAction(null);
       setIsAlgorithmActionModalClosing(false);
       algorithmActionCloseTimeoutRef.current = null;
-    }, MODAL_ANIMATION_MS);
+    }, MODAL_EXIT_MS);
   };
 
   const closeAlgorithmActionModal = () => {
     if (isAlgorithmActionSubmitting || isAlgorithmActionModalClosing) return;
     finishAlgorithmActionModal();
   };
+  useEscapeKey(Boolean(pendingAlgorithmAction), closeAlgorithmActionModal);
 
   const confirmAlgorithmAction = async () => {
     if (!pendingAlgorithmAction || !latestJob || !projectId) return;
@@ -1894,11 +2043,11 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       setIsStopProjectModalOpen(false);
       setIsStopProjectModalClosing(false);
       stopProjectCloseTimeoutRef.current = null;
-    }, 280);
+    }, MODAL_EXIT_MS);
   };
 
   const confirmStopProject = () => {
-    if (!projectId || isDemoProject) return;
+    if (!projectId || isReadOnly) return;
 
     const previousJob = latestJob;
     setIsStoppingProject(true);
@@ -1917,7 +2066,7 @@ function ProjectDetailContent({ projectId, routeProjectId, isDemoRoute }: {
       setIsStopProjectModalOpen(false);
       setIsStopProjectModalClosing(false);
       stopProjectCloseTimeoutRef.current = null;
-    }, 280);
+    }, MODAL_EXIT_MS);
 
     void (async () => {
       try {
@@ -2073,16 +2222,65 @@ useEffect(() => {
     }
   }, [networkNodes, selectedGene]);
 
+  const handleGraphReady = useCallback((cy: Core | null) => {
+    networkGraphRef.current = cy;
+  }, []);
+
   const handleOpenPerturbation = useCallback((gene: string) => {
     setPerturbationEntryGene(gene);
     setResultsHubView("perturbation");
+  }, [setResultsHubView]);
+
+  const handleSelectedAlgorithmIdsChange = useCallback((value: string[]) => {
+    // Methods without results for this group are not listed; keep their choice.
+    setSelectedAlgorithmIds((current) => [...value, ...current.filter((id) => !scopeAlgorithmIds.includes(id))]);
+    setSelectedGene(null);
+    setSelectedEdgeKey(null);
+    setIsolatedGene(null);
+  }, [scopeAlgorithmIds]);
+
+  const handleSelectedResultScopeIdChange = useCallback((value: string) => {
+    setChosenScope({ projectId, id: value });
+    setSelectedGene(null);
+    setSelectedEdgeKey(null);
+    setIsolatedGene(null);
+  }, [projectId]);
+
+  const handleEvidenceThresholdChange = useCallback((value: number) => {
+    touchResultSettings();
+    setEvidenceThreshold(value);
   }, []);
 
-  const renderResultsControls = () => (
-    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
-      <label className="relative block w-full sm:w-[220px] lg:w-[240px]">
-        <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-400" aria-hidden="true">
-          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none">
+  const handleConfidenceThresholdChange = useCallback((value: number) => {
+    touchResultSettings();
+    setConfidenceThreshold(value);
+  }, []);
+
+  const handleDirectionConfidenceThresholdChange = useCallback((value: number) => {
+    touchResultSettings();
+    setDirectionConfidenceThreshold(value);
+  }, []);
+
+  const handleSignConfidenceThresholdChange = useCallback((value: number) => {
+    touchResultSettings();
+    setSignConfidenceThreshold(value);
+  }, []);
+
+  const handleConsensusThresholdChange = useCallback((value: number) => {
+    touchResultSettings();
+    setHasTouchedConsensusThreshold(true);
+    setConsensusThreshold(value);
+  }, []);
+
+  const handleOpenResultsGuide = useCallback(() => {
+    setIsResultsGuideOpen(true);
+  }, []);
+
+  const resultControls = useCallback((withSearch: boolean, methodsOnly = false) => (
+    <div className="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
+      {withSearch && <label className="relative block min-w-0 max-sm:flex-1 sm:w-[185px] lg:w-[205px]">
+        <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-500" aria-hidden="true">
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none">
             <circle cx="8.5" cy="8.5" r="5.25" stroke="currentColor" strokeWidth="1.8" />
             <path d="m12.4 12.4 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
@@ -2092,89 +2290,227 @@ useEffect(() => {
           onChange={(event) => setTableSearch(event.target.value)}
           placeholder="Search genes"
           aria-label="Search genes"
-          className="h-10 w-full min-w-0 rounded-full border border-slate-200 bg-white pl-11 pr-5 text-sm font-semibold text-slate-700 outline-none transition placeholder:font-medium placeholder:text-slate-400 hover:border-[#1b75a6]/30 focus:border-[#1b75a6]/40 focus:ring-4 focus:ring-[#1b75a6]/10"
+          className="h-9 w-full min-w-0 rounded-full border border-slate-200 bg-white max-sm:h-11 max-sm:text-base max-sm:pr-2 pl-9 pr-7 text-dense font-semibold text-slate-700 outline-none transition placeholder:font-medium placeholder:text-slate-500 hover:border-brand/30 focus:border-brand/40 focus:ring-4 focus:ring-brand/10"
         />
-      </label>
+        {tableSearch ? (
+          <button
+            type="button"
+            onClick={() => setTableSearch("")}
+            aria-label="Clear gene search"
+            className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+          >
+            <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" aria-hidden="true">
+              <path d="m4 4 8 8m0-8-8 8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
+          </button>
+        ) : null}
+      </label>}
       <ResultsControlsSection
         compact
+        methodsOnly={methodsOnly}
         projectId={projectId}
-        completedAlgorithmIds={completedAlgorithmIds}
+        completedAlgorithmIds={scopeAlgorithmIds}
         algorithmCatalog={algorithmCatalog}
-        selectedAlgorithmIds={selectedAlgorithmIds}
-        onChangeSelectedAlgorithmIds={(value) => {
-          setSelectedAlgorithmIds(value);
-          setSelectedGene(null);
-          setSelectedEdgeKey(null);
-          setIsolatedGene(null);
-        }}
+        selectedAlgorithmIds={isGroupScope ? activeAlgorithmIds : selectedAlgorithmIds}
+        onChangeSelectedAlgorithmIds={handleSelectedAlgorithmIdsChange}
         resultScopes={availableResultScopes}
         selectedResultScopeId={selectedResultScopeId}
-        onChangeSelectedResultScopeId={(value) => {
-          setSelectedResultScopeId(value);
-          setSelectedGene(null);
-          setSelectedEdgeKey(null);
-          setIsolatedGene(null);
-        }}
+        onChangeSelectedResultScopeId={handleSelectedResultScopeIdChange}
         evidenceThreshold={evidenceThreshold}
-        onChangeEvidenceThreshold={(value) => {
-          touchResultSettings();
-          setEvidenceThreshold(value);
-        }}
+        onChangeEvidenceThreshold={handleEvidenceThresholdChange}
         confidenceThreshold={confidenceThreshold}
-        onChangeConfidenceThreshold={(value) => {
-          touchResultSettings();
-          setConfidenceThreshold(value);
-        }}
+        onChangeConfidenceThreshold={handleConfidenceThresholdChange}
         confidenceRecoveryTopFraction={confidenceRecoveryTopFraction}
         onApplyConfidenceRecoveryTopFraction={applyConfidenceRecoveryTopFraction}
         isApplyingConfidenceRecoveryTopFraction={isApplyingConfidenceRecoveryRank}
         confidenceRecoveryUpdateError={confidenceRecoveryRankError}
         directionConfidenceThreshold={directionConfidenceThreshold}
-        onChangeDirectionConfidenceThreshold={(value) => {
-          touchResultSettings();
-          setDirectionConfidenceThreshold(value);
-        }}
+        onChangeDirectionConfidenceThreshold={handleDirectionConfidenceThresholdChange}
         signConfidenceThreshold={signConfidenceThreshold}
-        onChangeSignConfidenceThreshold={(value) => {
-          touchResultSettings();
-          setSignConfidenceThreshold(value);
-        }}
+        onChangeSignConfidenceThreshold={handleSignConfidenceThresholdChange}
         consensusThreshold={consensusThreshold}
         maxConsensusThreshold={Math.max(activeAlgorithmIds.length, 1)}
-        onChangeConsensusThreshold={(value) => {
-          touchResultSettings();
-          setHasTouchedConsensusThreshold(true);
-          setConsensusThreshold(value);
-        }}
+        onChangeConsensusThreshold={handleConsensusThresholdChange}
         isConsensusView={activeAlgorithmIds.length >= 2}
         isGuideOpen={isResultsGuideOpen}
-        onOpenGuide={() => setIsResultsGuideOpen(true)}
+        onOpenGuide={handleOpenResultsGuide}
       />
     </div>
+  ), [
+    tableSearch,
+    projectId,
+    scopeAlgorithmIds,
+    isGroupScope,
+    activeAlgorithmIds,
+    algorithmCatalog,
+    selectedAlgorithmIds,
+    handleSelectedAlgorithmIdsChange,
+    availableResultScopes,
+    selectedResultScopeId,
+    handleSelectedResultScopeIdChange,
+    evidenceThreshold,
+    handleEvidenceThresholdChange,
+    confidenceThreshold,
+    handleConfidenceThresholdChange,
+    confidenceRecoveryTopFraction,
+    applyConfidenceRecoveryTopFraction,
+    isApplyingConfidenceRecoveryRank,
+    confidenceRecoveryRankError,
+    directionConfidenceThreshold,
+    handleDirectionConfidenceThresholdChange,
+    signConfidenceThreshold,
+    handleSignConfidenceThresholdChange,
+    consensusThreshold,
+    handleConsensusThresholdChange,
+    isResultsGuideOpen,
+    handleOpenResultsGuide,
+  ]);
+
+  const graphControls = useMemo(() => resultControls(true), [resultControls]);
+
+  const filterChipsElement = useMemo(() => (
+    <>
+      {evidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setEvidenceThreshold(0); }}>Evidence ≥ {Math.round(evidenceThreshold * 100)}% ×</button>}
+      {confidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setConfidenceThreshold(0); }}>Confidence ≥ {Math.round(confidenceThreshold * 100)}% ×</button>}
+      {directionConfidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setDirectionConfidenceThreshold(0); }}>Direction ≥ {Math.round(directionConfidenceThreshold * 100)}% ×</button>}
+      {signConfidenceThreshold > 0 && <button onClick={() => { touchResultSettings(); setSignConfidenceThreshold(0); }}>Sign confidence ≥ {Math.round(signConfidenceThreshold * 100)}% ×</button>}
+      {activeAlgorithmIds.length > 1 && consensusThreshold > 1 && <button onClick={() => { touchResultSettings(); setHasTouchedConsensusThreshold(true); setConsensusThreshold(1); }}>Support ≥ {consensusThreshold} ×</button>}
+    </>
+  ), [
+    evidenceThreshold,
+    confidenceThreshold,
+    directionConfidenceThreshold,
+    signConfidenceThreshold,
+    activeAlgorithmIds.length,
+    consensusThreshold,
+  ]);
+
+  const groupMethodName = useCallback((id: string) => algorithmMetaMap.get(id)?.name ?? id, [algorithmMetaMap]);
+  // Computing a differential report can take longer than loading the graph.
+  // Start it only when a reader opens Differential or requests an export.
+  const [exportRequested, setExportRequested] = useState(false);
+  const groupComparison = useGroupComparison(
+    projectId,
+    hasGroups && (resultsHubView === "groups" || exportRequested),
+    JSON.stringify([latestJob?.job_id, completedTasks.map(task => [task.algorithm_id, task.completed_at_timestamp ?? task.completed_at]), project?.group_comparison?.status]),
   );
+  const groupsRunning = allJobTasks.some(task => /^(running|queued)$/i.test(task.status));
+  const showGeneInNetwork = useCallback((gene: string, side?: "a" | "b") => {
+    resultTabsRef.current?.scrollIntoView({ behavior: "instant" });
+    setTableSearch("");
+    setIsolatedGene(gene);
+    setSelectedEdgeKey(null);
+    setSelectedGene(gene);
+    setResultsHubView("network", undefined, side);
+  }, [setResultsHubView]);
+  const dataChoice: DataChoice = resultsHubView === "groups" ? "differential" : group ?? "a";
+  const chooseData = (choice: DataChoice) => {
+    setSelectedGene(null);
+    setSelectedEdgeKey(null);
+    setIsolatedGene(null);
+    if (choice === "differential") return setResultsHubView("groups");
+    // Stay on the same tab and panel, so the datasets can be compared in turn.
+    if (resultsHubView !== "groups") setResultsHubView(resultsHubView, panel === panels[0] ? undefined : panel, choice);
+    else setResultsHubView("network", undefined, choice);
+  };
+  const datasetItems = (names: { a: string; b: string }): DatasetMenuItem[] => {
+    const dataset = (choice: "a" | "b") => {
+      const scope = availableResultScopes.find(({ id }) => id === `group_${choice}`);
+      const ready = scope && !scope.skipped;
+      return {
+        choice, label: names[choice], disabled: !ready, current: dataChoice === choice, onSelect: () => chooseData(choice),
+        about: !ready ? (groupsRunning ? "No results yet" : "No results") : scope.cellCount ? `${scope.cellCount.toLocaleString()} cells` : undefined,
+      };
+    };
+    return [dataset("a"), dataset("b"), {
+      choice: "differential", label: "Differential", about: `${names.a} vs ${names.b}`,
+      current: dataChoice === "differential", onSelect: () => chooseData("differential"),
+    }];
+  };
+
+  const downloadOutputData = useMemo(() => ({
+    insights: {
+      projectId: projectId ?? undefined,
+      algorithmEdgeRows: standardizedAlgorithmEdgeRows,
+      algorithmMetaMap,
+      algorithmResults,
+      activeAlgorithmIds,
+      selectedResultScopeId,
+      tasks: allJobTasks,
+      visualizationContext,
+      isContextLoading: isVisualizationContextLoading,
+    },
+    methodRows: standardizedAlgorithmEdgeRows,
+    consensusRows: consensusCandidateRows,
+    filteredRows: activeEdges,
+    literature,
+    settings: {
+      job_id: latestJob?.job_id,
+      scope: selectedResultScopeId,
+      ...(groupNames ? { cells: selectedScopeLabel } : {}),
+      methods: activeAlgorithmIds,
+      evidence_threshold: evidenceThreshold,
+      confidence_threshold: confidenceThreshold,
+      direction_confidence_threshold: directionConfidenceThreshold,
+      sign_confidence_threshold: signConfidenceThreshold,
+      minimum_method_support: consensusThreshold,
+      literature_database: literature ? literatureCitation(literature) : null,
+      comparison: { top_edges: 100, mode: "topology", metric: "jaccard" },
+      trajectory_genes: visualizationContext?.trajectory?.genes ?? [],
+      trajectory_lineage: visualizationContext?.trajectory?.lineages?.[0]?.name,
+    },
+    groupReport: groupComparison.report,
+    groupName: groupNames ? selectedScopeLabel : null,
+    loading: isLoadingCompletedResults || isVisualizationContextLoading || (hasGroups && !groupComparison.report && !groupComparison.failed),
+    contextFailed: contextFailed || groupComparison.failed,
+  }), [
+    groupNames,
+    selectedScopeLabel,
+    groupComparison.report,
+    groupComparison.failed,
+    hasGroups,
+    projectId,
+    standardizedAlgorithmEdgeRows,
+    algorithmMetaMap,
+    algorithmResults,
+    activeAlgorithmIds,
+    selectedResultScopeId,
+    allJobTasks,
+    visualizationContext,
+    isVisualizationContextLoading,
+    consensusCandidateRows,
+    activeEdges,
+    literature,
+    latestJob?.job_id,
+    evidenceThreshold,
+    confidenceThreshold,
+    directionConfidenceThreshold,
+    signConfidenceThreshold,
+    consensusThreshold,
+    isLoadingCompletedResults,
+    contextFailed,
+  ]);
 
 
   if (error) {
     return (
-      <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+      <main className="min-h-screen bg-canvas text-slate-900">
         <section className="mx-auto max-w-[1180px] px-6 py-10 lg:px-10">
           <Link
             href="/projects"
-            className="inline-flex rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6]"
+            className="inline-flex rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand"
           >
             Back to projects
           </Link>
-          <div className="mt-8 rounded-[1.5rem] border border-rose-200 bg-rose-50 p-6 shadow-sm">
+          <div className="mt-8 rounded-2xl border border-rose-200 bg-rose-50 p-6 shadow-sm">
             <p className="text-rose-700">{error}</p>
-            {!isDemoProject ? (
-              <button
-                type="button"
-                onClick={reload}
-                className="mt-4 inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
-              >
-                Try again
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={reload}
+              className="mt-4 inline-flex h-10 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-strong"
+            >
+              Try again
+            </button>
           </div>
         </section>
       </main>
@@ -2183,10 +2519,10 @@ useEffect(() => {
 
   if (isLoadingProject && !project) {
     return (
-      <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+      <main className="min-h-screen bg-canvas text-slate-900">
         <section className="mx-auto flex max-w-[1180px] flex-col items-center justify-center px-6 py-32 lg:px-10">
           <span
-            className="h-9 w-9 animate-spin rounded-full border-[3px] border-slate-200 border-t-[#1b75a6]"
+            className="h-9 w-9 animate-spin rounded-full border-[3px] border-slate-200 border-t-brand"
             aria-hidden="true"
           />
           <p className="mt-4 text-sm font-semibold text-slate-500">Loading project…</p>
@@ -2195,8 +2531,151 @@ useEffect(() => {
     );
   }
 
+  const analysisSummary = (() => {
+    const total = allJobTasks.length;
+    const completedCount = allJobTasks.filter((t) => t.status === "Completed").length;
+    const runningTasks = allJobTasks.filter((t) => t.status === "Running");
+    const queuedTasks = allJobTasks.filter((t) => t.status === "Queued");
+    const stoppingTasks = allJobTasks.filter((t) => t.status === "Stopping");
+    const failedCount = allJobTasks.filter((t) => t.status === "Failed").length;
+    const stoppedCount = allJobTasks.filter((t) => t.status === "Stopped").length;
+    const warningCount = allJobTasks.filter(
+      (t) => t.status === "Completed" && t.latest_attempt_status === "Failed",
+    ).length;
+
+    const conversionStatus = project?.h5ad_conversion_status;
+    const isConverting =
+      stoppingTasks.length === 0 &&
+      (conversionStatus === "queued" || conversionStatus === "running");
+    const isEstimatingPseudotime = pseudotimeEstimation?.status === "Running";
+    const hasActiveWork =
+      runningTasks.length > 0 ||
+      queuedTasks.length > 0 ||
+      stoppingTasks.length > 0 ||
+      isConverting ||
+      isEstimatingPseudotime;
+
+    const finished = completedCount + failedCount + stoppedCount;
+    const runningProgress = runningTasks.reduce((sum, task) => {
+      const pct = Number(task.progress_percent ?? 0);
+      return sum + (Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) / 100 : 0);
+    }, 0);
+    const overallProgress =
+      total > 0 ? Math.round(((finished + runningProgress) / total) * 100) : 0;
+
+    if (projectSetupError) {
+      return {
+        tone: "issue" as const,
+        title: isMatrixSetupError ? "Matrix needs attention" : "Setup needs attention",
+        subtitle: projectSetupError,
+        triggerLabel: isMatrixSetupError ? "Matrix issue" : "Setup issue",
+        triggerDetail: null as string | null,
+        progressPercent: null as number | null,
+      };
+    }
+
+    if (hasActiveWork) {
+      const primaryName = runningTasks[0]
+        ? (algorithmMetaMap.get(runningTasks[0].algorithm_id)?.name ?? runningTasks[0].algorithm_id)
+        : null;
+      const detail = isConverting
+        ? conversionStatus === "running"
+          ? "Converting AnnData…"
+          : "AnnData queued"
+        : isEstimatingPseudotime
+          ? "Estimating pseudotime…"
+          : primaryName
+            ? `Running ${primaryName}${runningTasks.length > 1 ? ` + ${runningTasks.length - 1}` : ""}`
+            : stoppingTasks.length > 0
+              ? "Stopping…"
+              : `${queuedTasks.length} waiting`;
+      return {
+        tone: "running" as const,
+        title: "Analysis running",
+        subtitle: `${completedCount} of ${total} methods complete · ${detail}`,
+        triggerLabel: "Dataset & methods",
+        triggerDetail: total > 0 ? `${completedCount}/${total} · ${detail}` : "Preparing",
+        progressPercent: overallProgress,
+      };
+    }
+
+    const hasIssues = failedCount > 0 || stoppedCount > 0 || warningCount > 0;
+    const issueParts = [
+      failedCount > 0 ? `${failedCount} failed` : null,
+      stoppedCount > 0 ? `${stoppedCount} stopped` : null,
+      warningCount > 0 ? `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}` : null,
+    ].filter(Boolean);
+
+    if (total === 0) {
+      return {
+        tone: "neutral" as const,
+        title: "Analysis details",
+        subtitle: "Dataset & method configuration",
+        triggerLabel: "Dataset & methods",
+        triggerDetail: null as string | null,
+        progressPercent: null as number | null,
+      };
+    }
+
+    if (hasIssues) {
+      return {
+        tone: "issue" as const,
+        title: "Analysis details",
+        subtitle: [`${completedCount} of ${total} complete`, ...issueParts].join(" · "),
+        triggerLabel: "Dataset & methods",
+        triggerDetail: `${completedCount}/${total} · ${issueParts.join(" · ")}`,
+        progressPercent: null as number | null,
+      };
+    }
+
+    return {
+      tone: "complete" as const,
+      title: "Completed analysis",
+      subtitle: `${total} of ${total} methods complete`,
+      triggerLabel: "Dataset & methods",
+      triggerDetail: `${total}/${total}`,
+      progressPercent: null as number | null,
+    };
+  })();
+
+  const drawerReproFooter = (() => {
+    const parts: string[] = [];
+    if (coordinateSpecies && coordinateSpecies !== "other") {
+      parts.push(
+        String(coordinateSpecies)
+          .replaceAll("_", " ")
+          .replace(/^\w/, (char) => char.toUpperCase()),
+      );
+    }
+    const ptSource = visualizationContext?.trajectory?.pseudotime_source;
+    if (ptSource === "estimated") {
+      parts.push("Slingshot pseudotime");
+    } else if (ptSource === "uploaded") {
+      parts.push("Uploaded pseudotime");
+    } else if (metadata?.has_pseudotime === true) {
+      parts.push("Pseudotime included");
+    } else if (metadata?.has_pseudotime === false) {
+      parts.push("No pseudotime");
+    }
+    if (project?.confidence_run_mode === "fixed" && project?.confidence_bootstrap_runs) {
+      parts.push(`${project.confidence_bootstrap_runs} confidence runs`);
+    } else if (project?.confidence_run_mode === "automatic") {
+      parts.push("Automatic confidence");
+    }
+    return parts.length > 0 ? parts.join(" · ") : null;
+  })();
+
+  const stopProjectHandler =
+    isReadOnly || !hasStoppableTasks
+      ? undefined
+      : () => {
+          setStopProjectError("");
+          setIsStopProjectModalClosing(false);
+          setIsStopProjectModalOpen(true);
+        };
+
   return (
-    <main className="min-h-screen bg-[#f7fbff] text-slate-900">
+    <main className="min-h-screen bg-canvas text-slate-900">
       {backgroundActionError ? (
         <div
           role="alert"
@@ -2213,306 +2692,351 @@ useEffect(() => {
           </button>
         </div>
       ) : null}
-      <section className="relative overflow-x-clip overflow-y-visible bg-[#f7fbff]">
+      <section className="relative overflow-x-clip overflow-y-visible bg-canvas">
         {/* Every results view uses the full page width, matching the network
           * view (figure and table side by side). */}
-        <div className="relative mx-auto max-w-[2400px] px-6 py-10 lg:px-10">
+        <div className="relative mx-auto max-w-[2400px] px-5 pb-8 pt-5 sm:px-6 lg:px-10 lg:pt-6">
+          {submitted && project && projectId && !isReadOnly && (
+            <ProjectShareLink key={projectId} projectId={projectId} expiresAt={project.expires_at}
+              submitted status={latestJob?.overall_status} uploading={project.upload_status === "waiting_for_upload"} />
+          )}
           <ProjectHeader
-            projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
-            projectId={projectId}
-            projectContext={(
-              <AnalysisSetupSection
-                title={allJobTasks.length > 0 && allJobTasks.every((task) => task.status === "Completed")
-                  ? "Completed analysis"
-                  : "Analysis details"}
-                downloadMenu={(
-                  <FileDownloadMenuModal key={projectId} projectId={projectId} apiBase={API_BASE} outputData={{
-                    insights: {
-                      projectId: projectId ?? undefined,
-                      algorithmEdgeRows: standardizedAlgorithmEdgeRows,
-                      algorithmMetaMap,
-                      algorithmResults,
-                      activeAlgorithmIds,
-                      selectedResultScopeId,
-                      tasks: allJobTasks,
-                      visualizationContext,
-                      isContextLoading: isVisualizationContextLoading,
-                    },
-                    methodRows: standardizedAlgorithmEdgeRows,
-                    consensusRows: consensusCandidateRows,
-                    filteredRows: activeEdges,
-                    settings: {
-                      job_id: latestJob?.job_id,
-                      scope: selectedResultScopeId,
-                      methods: activeAlgorithmIds,
-                      evidence_threshold: evidenceThreshold,
-                      confidence_threshold: confidenceThreshold,
-                      direction_confidence_threshold: directionConfidenceThreshold,
-                      sign_confidence_threshold: signConfidenceThreshold,
-                      minimum_method_support: consensusThreshold,
-                      comparison: { top_edges: 100, mode: "topology", metric: "jaccard" },
-                      trajectory_genes: visualizationContext?.trajectory?.genes ?? [],
-                      trajectory_lineage: visualizationContext?.trajectory?.lineages?.[0]?.name,
-                    },
-                    loading: isPreparingFinishedResults || isVisualizationContextLoading,
-                  }} />
-                )}
-                status={(
-                  projectSetupError ? (
-                    <DatasetValidationStatus
-                      message={projectSetupError}
-                      issues={isMatrixSetupError ? matrixValidationIssues : []}
-                      title={
-                        isMatrixSetupError
-                          ? "Matrix needs attention"
-                          : "Setup needs attention"
-                      }
-                    />
-                  ) : (
-                    <JobProgressBanner
-                      tasks={allJobTasks}
-                      algorithmMetaMap={algorithmMetaMap}
-                      onStopProject={
-                        isDemoProject || !hasStoppableTasks
-                          ? undefined
-                          : () => {
-                              setStopProjectError("");
-                              setIsStopProjectModalClosing(false);
-                              setIsStopProjectModalOpen(true);
-                            }
-                      }
-                      estimationStatus={pseudotimeEstimation}
-                    />
-                  )
-                )}
-              >
-                {projectSetupError ? (
-                  <DatasetValidationIssuesSection
-                    issues={isMatrixSetupError ? matrixValidationIssues : []}
-                    fallbackMessage={projectSetupError}
-                    heading={
-                      isMatrixSetupError ? "Validation issues" : "Setup issue"
-                    }
-                    description={
-                      isMatrixSetupError
-                        ? "Fix these before this project can start an analysis."
-                        : "GRNScope could not finish preparing this project."
-                    }
-                    fallbackTitle={
-                      isMatrixSetupError
-                        ? "Matrix validation issue"
-                        : "Project setup failed"
-                    }
-                    fallbackCode={setupErrorType ?? "project_setup"}
-                  />
-                ) : null}
+            projectName={projectTitle}
+            projectId={isDemoProject ? undefined : projectId}
+            title={groupNames ? <DatasetMenu name={formatFileNameForDisplay(projectTitle, 44)} items={datasetItems(groupNames)} /> : undefined}
+            share={isDemoProject ? <DemoAbout id={projectId} /> : isSharedProject ? <SharedProjectBadge />
+              : project && projectId && !submitted ? <ProjectShareLink key={projectId} projectId={projectId} expiresAt={project.expires_at} status={latestJob?.overall_status} /> : null}
+            progressPercent={analysisSummary.progressPercent}
+            alertBanner={
+              projectSetupError ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs font-semibold text-amber-900"
+                >
+                  <span className="min-w-0 flex-1">
+                    {isMatrixSetupError ? "Matrix needs attention: " : "Setup needs attention: "}
+                    {projectSetupError}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsAnalysisDrawerOpen(true)}
+                    className="shrink-0 font-bold text-amber-950 underline underline-offset-2"
+                  >
+                    View details
+                  </button>
+                </div>
+              ) : null
+            }
+            actions={(
+              <>
+                <AnalysisSetupSection
+                  title={analysisSummary.title}
+                  subtitle={analysisSummary.subtitle}
+                  tone={analysisSummary.tone}
+                  triggerLabel={analysisSummary.triggerLabel}
+                  triggerDetail={analysisSummary.triggerDetail}
+                  progressPercent={analysisSummary.progressPercent}
+                  onStopProject={stopProjectHandler}
+                  open={isAnalysisDrawerOpen}
+                  onOpenChange={setIsAnalysisDrawerOpen}
+                  footer={drawerReproFooter}
+                >
+                  {isAnalysisDrawerOpen ? (
+                    <>
+                      {projectSetupError ? (
+                        <DatasetValidationIssuesSection
+                          issues={isMatrixSetupError ? matrixValidationIssues : []}
+                          fallbackMessage={projectSetupError}
+                          heading={
+                            isMatrixSetupError ? "Validation issues" : "Setup issue"
+                          }
+                          description={
+                            isMatrixSetupError
+                              ? "Fix these before this project can start an analysis."
+                              : "GRNScope could not finish preparing this project."
+                          }
+                          fallbackTitle={
+                            isMatrixSetupError
+                              ? "Matrix validation issue"
+                              : "Project setup failed"
+                          }
+                          fallbackCode={setupErrorType ?? "project_setup"}
+                        />
+                      ) : null}
 
-                <DatasetPreprocessingSection
+                      <DatasetPreprocessingSection
+                        projectId={projectId}
+                        inputGeneCount={metadata?.gene_count}
+                        cellCount={metadata?.cell_count}
+                        finalGeneCount={metadata?.preprocessing_result?.gene_count}
+                        matrixTreatmentLabel={matrixTreatmentLabel}
+                        preprocessing={metadata?.preprocessing}
+                        preprocessingStatus={
+                          metadata?.preprocessing_status ??
+                          project?.preprocessing_status
+                        }
+                        preprocessingResult={metadata?.preprocessing_result}
+                        methodAdjustments={methodGeneAdjustments}
+                        divided={allJobTasks.length > 0}
+                        compact
+                      />
+
+                      <AlgorithmCardsSection
+                        tasks={allJobTasks}
+                        algorithmMetaMap={algorithmMetaMap}
+                        onOpenAlgorithmError={(task, anchorElement) => {
+                          let displayMessage = GENERAL_ALGORITHM_FAILURE_MESSAGE;
+                          let displayErrorType = task.errorType;
+
+                          if (
+                            isCellOracleSpeciesMismatch(
+                              task.algorithmId,
+                              task.errorMessage ?? "",
+                            )
+                          ) {
+                            const selectedSpecies = String(project?.celloracle?.species ?? "human");
+                            const selectedSpeciesLabel = selectedSpecies
+                              .replaceAll("_", " ")
+                              .replace(/\b\w/g, (character) => character.toUpperCase());
+                            displayMessage = `CellOracle found no transcription factors shared by this dataset and the ${selectedSpeciesLabel} base regulatory network. Confirm that ${selectedSpeciesLabel} is the correct species and that the matrix uses ${selectedSpeciesLabel} gene identifiers.`;
+                            displayErrorType = CELLORACLE_SPECIES_ERROR_TYPE;
+                          }
+
+                          setActiveAlgorithmError({
+                            task: {
+                              ...task,
+                              errorMessage: displayMessage,
+                              errorType: displayErrorType,
+                            },
+                            anchorElement,
+                          });
+                        }}
+                        readOnly={isReadOnly}
+                        onStopAlgorithm={(task) => requestAlgorithmAction("stop", task)}
+                        onRerunAlgorithm={(task) => requestAlgorithmAction("rerun", task)}
+                        compact
+                      />
+                    </>
+                  ) : null}
+                </AnalysisSetupSection>
+
+                <FileDownloadMenuModal
+                  key={projectId}
                   projectId={projectId}
-                  inputGeneCount={metadata?.gene_count}
-                  cellCount={metadata?.cell_count}
-                  finalGeneCount={metadata?.preprocessing_result?.gene_count}
-                  matrixTreatmentLabel={matrixTreatmentLabel}
-                  preprocessing={metadata?.preprocessing}
-                  preprocessingStatus={
-                    metadata?.preprocessing_status ??
-                    project?.preprocessing_status
-                  }
-                  preprocessingResult={metadata?.preprocessing_result}
-                  methodAdjustments={methodGeneAdjustments}
-                  divided={allJobTasks.length > 0}
-                  compact
-                />
-
-                <AlgorithmCardsSection
-                  tasks={allJobTasks}
-                  algorithmMetaMap={algorithmMetaMap}
-                  onOpenAlgorithmError={(task, anchorElement) => {
-                    // Almost every algorithm failure is an internal/backend issue the
-                    // user can't act on, so show a general message. The one exception
-                    // is CellOracle's species/base-GRN mismatch, which the user can
-                    // fix. (Dataset/matrix problems surface in the dataset-validation
-                    // section, not here.)
-                    let displayMessage = GENERAL_ALGORITHM_FAILURE_MESSAGE;
-                    let displayErrorType = task.errorType;
-
-                    if (
-                      isCellOracleSpeciesMismatch(
-                        task.algorithmId,
-                        task.errorMessage ?? "",
-                      )
-                    ) {
-                      const selectedSpecies = String(project?.celloracle?.species ?? "human");
-                      const selectedSpeciesLabel = selectedSpecies
-                        .replaceAll("_", " ")
-                        .replace(/\b\w/g, (character) => character.toUpperCase());
-                      displayMessage = `CellOracle found no transcription factors shared by this dataset and the ${selectedSpeciesLabel} base regulatory network. Confirm that ${selectedSpeciesLabel} is the correct species and that the matrix uses ${selectedSpeciesLabel} gene identifiers.`;
-                      displayErrorType = CELLORACLE_SPECIES_ERROR_TYPE;
-                    }
-
-                    setActiveAlgorithmError({
-                      task: {
-                        ...task,
-                        errorMessage: displayMessage,
-                        errorType: displayErrorType,
-                      },
-                      anchorElement,
-                    });
+                  apiBase={API_BASE}
+                  onRequestContext={() => {
+                    requestContext();
+                    setExportRequested(true);
+                    if (groupComparison.failed) groupComparison.retry();
                   }}
-                  onStopAlgorithm={(task) => requestAlgorithmAction("stop", task)}
-                  onRerunAlgorithm={(task) => requestAlgorithmAction("rerun", task)}
-                  compact
+                  outputData={downloadOutputData}
                 />
-              </AnalysisSetupSection>
-            )}
-            viewSelector={(
-              <ResultsHubViewSelector
-                view={resultsHubView}
-                onChange={setResultsHubView}
-                cellOracleReady={cellOracleReady}
-                cellOracleStatus={cellOracleTask?.status}
-                hasTrajectory={
-                  metadata?.has_pseudotime === true ||
-                  visualizationContext?.trajectory?.available === true
-                }
-                hasGroundTruth={
-                  metadata?.has_ground_truth === true ||
-                  visualizationContext?.ground_truth?.available === true
-                }
-              />
+              </>
             )}
           />
 
-          <ResultsHubSection>
-                {resultsHubView === "perturbation" && projectId ? (
-                  <PerturbationAnalysisSection
-                    projectId={projectId}
-                    cellOracleStatus={cellOracleTask?.status}
-                    readOnly={isDemoProject}
-                    initialGene={perturbationEntryGene}
-                  />
-                ) : (
-                  <>
-                {isPreparingFinishedResults && (
-                  <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span
-                        className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-slate-200 border-t-[#1b75a6]"
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-slate-950">
-                          Preparing finished results
-                        </p>
-                        <p className="mt-1 text-sm leading-6 text-slate-600">
-                          Loading saved edge files and building the visualizations. No action is needed.
-                        </p>
-                      </div>
-                      <span className="text-xs font-semibold text-slate-500">
-                        {loadedCompletedAlgorithmCount}/{completedAlgorithmIds.length} loaded
-                      </span>
-                    </div>
-                  </div>
-                )}
+          <div ref={resultTabsRef} className="scroll-mt-[var(--grnscope-header-height)]" aria-hidden="true" />
+          <div hidden={resultsHubView === "groups"} className="grn-enter grn-enter-3 top-[var(--grnscope-header-height)] z-[45] -mx-5 mt-3 sm:sticky border-b border-ink/15 bg-canvas/92 px-5 pt-2 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+            <ResultsHubViewSelector
+              view={resultsHubView}
+              onChange={view => {
+                // Deep in a long view, a new one opens from its top.
+                const tabs = resultTabsRef.current;
+                if (tabs && tabs.getBoundingClientRect().top < 0) tabs.scrollIntoView({ behavior: "instant" });
+                if (view === "trajectory" || view === "benchmark") requestContext();
+                setResultsHubView(view);
+              }}
+              onPrefetch={view => {
+                if (view === "network") void loadNetwork().catch(() => {});
+                else if (view === "perturbation") void loadPerturbation().catch(() => {});
+                else if (view === "groups") void loadGroups().catch(() => {});
+                else {
+                  void loadResultsInsights().catch(() => {});
+                  if (view === "trajectory" || view === "benchmark") requestContext();
+                }
+              }}
+              cellOracleReady={cellOracleReady}
+              cellOracleStatus={cellOracleTask?.status}
+              hasTrajectory={hasTrajectory}
+              hasGroundTruth={hasGroundTruth}
+              unavailableNote={isDemoProject && hasGroups ? "Not part of this demo. Open the Sex determination demo to see it." : undefined}
+            />
+          </div>
 
-                {completedResultsError &&
-                loadedCompletedAlgorithmCount > 0 &&
-                !isPreparingFinishedResults ? (
-                  <div
-                    className="rounded-[1.5rem] border border-amber-200 bg-amber-50 p-5"
-                    role="alert"
-                  >
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-amber-900">
-                          Some saved results could not be loaded
-                        </p>
-                        <p className="mt-1 text-sm leading-6 text-amber-800">
-                          {completedResultsError}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={reload}
-                        className="inline-flex h-9 items-center rounded-full border border-amber-300 bg-white px-4 text-xs font-bold text-amber-800 transition hover:bg-amber-100"
-                      >
-                        Try again
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
+          <ResultsHubSection view={resultsHubView}>
+            {contextFailed && (resultsHubView === "trajectory" || resultsHubView === "benchmark") &&
+              <p role="alert">Could not load view data. <button className="underline" onClick={requestContext}>Try again</button></p>}
 
-                {isPreparingFinishedResults ? null : resultsAvailabilityNotice ? (
-                  <div className="rounded-[1.5rem] border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
-                    <p className="text-lg font-bold text-slate-950">{resultsAvailabilityNotice.title}</p>
-                    <p className="mt-3 text-sm leading-6 text-slate-600">
-                      {resultsAvailabilityNotice.description}
-                    </p>
-                    {resultsAvailabilityNotice.canRetry ? (
-                      <button
-                        type="button"
-                        onClick={reload}
-                        className="mt-5 inline-flex h-10 items-center rounded-full bg-[#1b75a6] px-5 text-sm font-bold text-white transition hover:bg-[#155f87]"
-                      >
-                        Try again
-                      </button>
-                    ) : null}
-                  </div>
-                  ) : resultsHubView !== "network" && resultsHubView !== "perturbation" ? (
-                    <ResultsInsightsSection
-                      projectId={projectId ?? undefined}
-                      view={resultsHubView}
-                      algorithmEdgeRows={standardizedAlgorithmEdgeRows}
-                      algorithmMetaMap={algorithmMetaMap}
-                      algorithmResults={algorithmResults}
-                      activeAlgorithmIds={activeAlgorithmIds}
-                      selectedResultScopeId={selectedResultScopeId}
-                      tasks={allJobTasks}
-                      visualizationContext={visualizationContext}
-                      isContextLoading={isVisualizationContextLoading}
-                      onTrajectoryGenesChange={setTrajectoryRequestedGenes}
+            {mountedViews.perturbation && projectId ? (
+              <div hidden={resultsHubView !== "perturbation"}>
+                <PerturbationAnalysisSection
+                  key={group ?? "all"}
+                  group={group}
+                  projectId={projectId}
+                  cellOracleStatus={cellOracleTask?.status}
+                  readOnly={isReadOnly}
+                  initialGene={perturbationEntryGene}
+                />
+              </div>
+            ) : null}
+
+            {resultsHubView === "groups" ? (
+              <GroupComparisonSection
+                report={groupComparison.report}
+                failed={groupComparison.failed}
+                onRetry={groupComparison.retry}
+                running={groupsRunning}
+                methodName={groupMethodName}
+                onShowNetwork={showGeneInNetwork}
+              />
+            ) : null}
+
+            <div hidden={resultsHubView === "perturbation" || resultsHubView === "groups"}>
+              {isPreparingFinishedResults && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span
+                      className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-slate-200 border-t-brand"
+                      aria-hidden="true"
                     />
-                  ) : (
-                  <div className="min-w-0">
-                      <NetworkVisualizationSection
-                      projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
-                      projectId={projectId ?? ""}
-                      selectedAlgorithmIds={activeAlgorithmIds}
-                      scopeLabel={availableResultScopes.find(scope => scope.id === selectedResultScopeId)?.label ?? selectedResultScopeId}
-                      filterSummary={`Evidence ≥ ${evidenceThreshold.toFixed(2)}; confidence ≥ ${Math.round(confidenceThreshold * 100)}%; direction confidence ≥ ${Math.round(directionConfidenceThreshold * 100)}%; sign confidence ≥ ${Math.round(signConfidenceThreshold * 100)}%; support ≥ ${consensusThreshold}`}
-                      filterChips={<>
-                        {evidenceThreshold > 0 && <button onClick={() => setEvidenceThreshold(0)}>Evidence ≥ {evidenceThreshold.toFixed(2)} ×</button>}
-                        {confidenceThreshold > 0 && <button onClick={() => setConfidenceThreshold(0)}>Confidence ≥ {Math.round(confidenceThreshold * 100)}% ×</button>}
-                        {directionConfidenceThreshold > 0 && <button onClick={() => setDirectionConfidenceThreshold(0)}>Direction ≥ {Math.round(directionConfidenceThreshold * 100)}% ×</button>}
-                        {signConfidenceThreshold > 0 && <button onClick={() => setSignConfidenceThreshold(0)}>Sign confidence ≥ {Math.round(signConfidenceThreshold * 100)}% ×</button>}
-                        {activeAlgorithmIds.length > 1 && consensusThreshold > 1 && <button onClick={() => { setHasTouchedConsensusThreshold(true); setConsensusThreshold(1); }}>Support ≥ {consensusThreshold} ×</button>}
-                      </>}
-                      networkLayout={networkLayout}
-                      setNetworkLayout={setNetworkLayout}
-                      onExportNetwork={handleExportNetwork}
-                      onExportCircosPng={handleExportCircosPng}
-                      onGraphReady={(cy) => {
-                        networkGraphRef.current = cy;
-                      }}
-                      genomeReference={genomeReference}
-                      networkNodes={networkNodes}
-                      filteredNetworkEdges={filteredNetworkEdges}
-                      selectedGene={selectedGene}
-                      selectedEdgeKey={selectedEdgeKey}
-                      setSelectedGene={setSelectedGene}
-                      setSelectedEdgeKey={setSelectedEdgeKey}
-                      selectedNode={selectedNode}
-                      isolatedGene={isolatedGene}
-                      setIsolatedGene={setIsolatedGene}
-                      cellOracleReady={cellOracleReady}
-                      perturbationGenes={perturbationGenes}
-                      onOpenPerturbation={handleOpenPerturbation}
-                      resultsControls={renderResultsControls()}
-                      />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-slate-950">
+                        Preparing finished results
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-slate-600">
+                        Loading saved edge files and building the visualizations. No action is needed.
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-slate-500">
+                      {loadedCompletedAlgorithmCount}/{completedAlgorithmIds.length} loaded
+                    </span>
                   </div>
-                )}
-                  </>
-                )}
+                </div>
+              )}
+
+              {completedResultsError &&
+              loadedCompletedAlgorithmCount > 0 &&
+              !isPreparingFinishedResults ? (
+                <div
+                  className="rounded-2xl border border-amber-200 bg-amber-50 p-5"
+                  role="alert"
+                >
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-amber-900">
+                        Some saved results could not be loaded
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-amber-800">
+                        {completedResultsError}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={reload}
+                      className="inline-flex h-9 items-center rounded-full border border-amber-300 bg-white px-4 text-xs font-bold text-amber-800 transition hover:bg-amber-100"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {isPreparingFinishedResults ? null : resultsAvailabilityNotice ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 p-8 text-center">
+                  <p className="text-lg font-bold text-slate-950">{resultsAvailabilityNotice.title}</p>
+                  <p className="mt-3 text-sm leading-6 text-slate-600">
+                    {resultsAvailabilityNotice.description}
+                  </p>
+                  {resultsAvailabilityNotice.canRetry ? (
+                    <button
+                      type="button"
+                      onClick={reload}
+                      className="mt-5 inline-flex h-10 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition hover:bg-brand-strong"
+                    >
+                      Try again
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  {(panels.length > 1 || isAnalysis) && (
+                    <div className="relative mb-4 flex flex-wrap items-center justify-between gap-2">
+                      {panels.length > 1 && <AnalysisNavigation panels={panels} current={panel} open={name => setResultsHubView(resultsHubView, name === panels[0] ? undefined : name)} />}
+                      {isAnalysis && <div className="ml-auto">{resultControls(false, true)}</div>}
+                    </div>
+                  )}
+                  {isAnalysis && projectId && (
+                    <RegulatoryInsights
+                      key={projectId + ":" + selectedResultScopeId + ":" + panel}
+                      projectId={projectId}
+                      scope={selectedResultScopeId}
+                      scopeLabel={selectedScopeLabel}
+                      allEdges={activeAlgorithmIds.length > 1 ? consensusCandidateRows : standardizedAlgorithmEdgeRows[activeAlgorithmIds[0]] ?? []}
+                      initialGene={selectedGene ?? ""}
+                      openGene={showGeneInNetwork}
+                    />
+                  )}
+                  {mountedViews.insights ? (
+                    <div hidden={isAnalysis || resultsHubView === "network" || resultsHubView === "perturbation"}>
+                      <ResultsInsightsSection
+                        projectId={projectId ?? undefined}
+                        view={
+                          resultsHubView === "agreement" ||
+                          resultsHubView === "trajectory" ||
+                          resultsHubView === "benchmark"
+                            ? resultsHubView
+                            : mountedViews.lastInsightsView
+                        }
+                        algorithmEdgeRows={standardizedAlgorithmEdgeRows}
+                        algorithmMetaMap={algorithmMetaMap}
+                        algorithmResults={algorithmResults}
+                        activeAlgorithmIds={activeAlgorithmIds}
+                        selectedResultScopeId={selectedResultScopeId}
+                        tasks={allJobTasks}
+                        visualizationContext={visualizationContext}
+                        isContextLoading={isVisualizationContextLoading}
+                        onTrajectoryGenesChange={setTrajectoryRequestedGenes}
+                      />
+                    </div>
+                  ) : null}
+
+                  {mountedViews.network ? (
+                    <div className="min-w-0" hidden={isAnalysis || resultsHubView !== "network"}>
+                      <NetworkVisualizationSection
+                        projectName={project?.project_name?.trim() || (isDemoProject ? "Demo Project" : "Untitled project")}
+                        projectId={projectId ?? ""}
+                        scope={selectedResultScopeId}
+                        selectedAlgorithmIds={activeAlgorithmIds}
+                        scopeLabel={selectedScopeLabel}
+                        filterSummary={`Evidence ≥ ${Math.round(evidenceThreshold * 100)}%; confidence ≥ ${Math.round(confidenceThreshold * 100)}%; direction confidence ≥ ${Math.round(directionConfidenceThreshold * 100)}%; sign confidence ≥ ${Math.round(signConfidenceThreshold * 100)}%; support ≥ ${consensusThreshold}`}
+                        filterChips={filterChipsElement}
+                        networkLayout={networkLayout}
+                        setNetworkLayout={setNetworkLayout}
+                        onExportNetwork={handleExportNetwork}
+                        onExportCircosPng={handleExportCircosPng}
+                        onGraphReady={handleGraphReady}
+                        genomeReference={genomeReference}
+                        literature={literature}
+                        literatureNotice={literatureNotice}
+                        networkNodes={networkNodes}
+                        filteredNetworkEdges={filteredNetworkEdges}
+                        selectedGene={selectedGene}
+                        selectedEdgeKey={selectedEdgeKey}
+                        setSelectedGene={setSelectedGene}
+                        setSelectedEdgeKey={setSelectedEdgeKey}
+                        selectedNode={selectedNode}
+                        isolatedGene={isolatedGene}
+                        setIsolatedGene={setIsolatedGene}
+                        cellOracleReady={cellOracleReady}
+                        perturbationGenes={perturbationGenes}
+                        onOpenPerturbation={handleOpenPerturbation}
+                        resultsControls={graphControls}
+                      />
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
           </ResultsHubSection>
 
           <ResultsGuideModal
@@ -2527,18 +3051,22 @@ useEffect(() => {
 
           {pendingAlgorithmAction && (
             <div
-              className={`fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/45 px-6 py-10 backdrop-blur-sm ${
+              className={`fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/45 px-6 py-10 ${
                 isAlgorithmActionModalClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
               }`}
               onClick={closeAlgorithmActionModal}
             >
               <div
-                className={`w-full max-w-md rounded-[1.75rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
+                ref={modalDialog}
+                role="dialog"
+                aria-modal="true"
+                aria-label={pendingAlgorithmAction.type === "stop" ? "Stop algorithm" : "Run algorithm again"}
+                className={`w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
                   isAlgorithmActionModalClosing ? "animate-modal-panel-out" : "animate-modal-panel"
                 }`}
                 onClick={(event) => event.stopPropagation()}
               >
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#1b75a6]">
+                <p className="text-xs font-bold uppercase tracking-widest text-brand">
                   {pendingAlgorithmAction.type === "stop" ? "Stop algorithm" : "Run again"}
                 </p>
                 <h3 className="mt-3 text-2xl font-bold tracking-tight text-slate-950">
@@ -2577,7 +3105,7 @@ useEffect(() => {
                     className={`rounded-full px-4 py-2 text-sm font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${
                       pendingAlgorithmAction.type === "stop"
                         ? "bg-rose-600 hover:bg-rose-700"
-                        : "bg-[#1b75a6] hover:bg-[#155f87]"
+                        : "bg-brand hover:bg-brand-strong"
                     }`}
                   >
                     {isAlgorithmActionSubmitting

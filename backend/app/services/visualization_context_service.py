@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 import csv
+import hashlib
 import json
 from pathlib import Path
+from threading import Lock
 
 import numpy as np
 import pandas as pd
 from scipy.interpolate import make_lsq_spline, make_smoothing_spline
+from sklearn import __version__ as sklearn_version
 from sklearn.manifold import TSNE
 
+from ..atomic_io import atomic_write_json
 from .gene_ordering_service import (
     GeneOrderingGenerationError,
     _read_pseudotime_frame,
@@ -31,8 +36,41 @@ MAX_TRAJECTORY_EMBEDDING_GENES = 500
 TRAJECTORY_PATH_BIN_COUNT = 24
 MAX_SLINGSHOT_CURVE_POINTS = 300
 TRAJECTORY_EMBEDDING_CACHE_LIMIT = 8
+# Raise when the layout calculation changes, to drop saved layouts.
+EMBEDDING_VERSION = 1
+GROUND_TRUTH_CACHE_LIMIT = 64
+VISUALIZATION_CONTEXT_CACHE_LIMIT = 32
 
 _trajectory_embedding_cache: dict[tuple, dict | None] = {}
+_ground_truth_cache: OrderedDict[tuple, dict] = OrderedDict()
+_visualization_context_cache: OrderedDict[tuple, dict] = OrderedDict()
+_cache_lock = Lock()
+
+
+def _file_stat_key(path: Path | None) -> tuple[str, int, int] | None:
+    if path is None:
+        return None
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (str(path.resolve()), st.st_mtime_ns, st.st_size)
+
+
+def _lru_get(cache: OrderedDict, key: tuple):
+    with _cache_lock:
+        value = cache.get(key)
+        if value is not None:
+            cache.move_to_end(key)
+        return value
+
+
+def _lru_put(cache: OrderedDict, key: tuple, value: dict, limit: int) -> None:
+    with _cache_lock:
+        cache[key] = value
+        cache.move_to_end(key)
+        while len(cache) > limit:
+            cache.popitem(last=False)
 
 
 def _existing_path(
@@ -597,6 +635,7 @@ def _cached_trajectory_embedding(
     slingshot_embedding_path: Path | None = None,
     slingshot_curves_path: Path | None = None,
     slingshot_embedding_method: str = "PCA",
+    cache_dir: Path | None = None,
 ) -> dict | None:
     expression_stat = expression_path.stat()
     pseudotime_stat = pseudotime_path.stat()
@@ -627,6 +666,17 @@ def _cached_trajectory_embedding(
     if cache_key in _trajectory_embedding_cache:
         return _trajectory_embedding_cache[cache_key]
 
+    # The layout takes seconds and is deterministic, so keep it across restarts.
+    saved = None
+    if cache_dir is not None:
+        mark = json.dumps([sklearn_version, EMBEDDING_VERSION, cache_key])
+        saved = cache_dir / f"{hashlib.sha256(mark.encode()).hexdigest()[:32]}.json"
+        try:
+            embedding = json.loads(saved.read_text(encoding="utf-8"))
+            return _remember_embedding(cache_key, embedding)
+        except (OSError, ValueError):
+            pass
+
     embedding = None
     if slingshot_embedding_path and slingshot_curves_path:
         embedding = _build_slingshot_trajectory_embedding(
@@ -638,6 +688,15 @@ def _cached_trajectory_embedding(
         )
     if embedding is None:
         embedding = _build_trajectory_embedding(expression, pseudotime)
+    if saved is not None:
+        try:
+            atomic_write_json(saved, embedding)
+        except OSError:
+            pass  # Read-only storage only costs a recalculation.
+    return _remember_embedding(cache_key, embedding)
+
+
+def _remember_embedding(cache_key: tuple, embedding: dict | None) -> dict | None:
     if len(_trajectory_embedding_cache) >= TRAJECTORY_EMBEDDING_CACHE_LIMIT:
         oldest_key = next(iter(_trajectory_embedding_cache))
         _trajectory_embedding_cache.pop(oldest_key, None)
@@ -760,6 +819,7 @@ def build_trajectory_context(
         slingshot_embedding_method=str(
             manifest.get("pseudotime_embedding_method") or "PCA"
         ),
+        cache_dir=project_dir / "derived" / "trajectory_embedding",
     )
 
     return {
@@ -917,6 +977,15 @@ def build_ground_truth_context(*, project_dir: Path, manifest: dict) -> dict:
     path = _ground_truth_path(project_dir, manifest)
     if not path:
         return {"available": False}
+    expr_path, _ = _analysis_expression_path(project_dir, manifest)
+    cache_key = (
+        str(project_dir.resolve()),
+        _file_stat_key(path),
+        _file_stat_key(expr_path),
+    )
+    cached = _lru_get(_ground_truth_cache, cache_key)
+    if cached is not None:
+        return cached
     try:
         uploaded_edges = read_ground_truth_edges(path)
         analysis_genes = _read_analysis_gene_names(project_dir, manifest)
@@ -937,7 +1006,7 @@ def build_ground_truth_context(*, project_dir: Path, manifest: dict) -> dict:
             )
         )
     ]
-    return {
+    result = {
         "available": True,
         "filename": path.name,
         "edge_count": len(uploaded_edges),
@@ -949,6 +1018,8 @@ def build_ground_truth_context(*, project_dir: Path, manifest: dict) -> dict:
         "motif_reference": _beeline_motif_summary(uploaded_edges),
         "edges": edges,
     }
+    _lru_put(_ground_truth_cache, cache_key, result, GROUND_TRUTH_CACHE_LIMIT)
+    return result
 
 
 def read_manifest_for_visualization(project_dir: Path) -> dict:
@@ -974,7 +1045,29 @@ def build_visualization_context(
     requested_genes: list[str],
 ) -> dict:
     manifest = read_manifest_for_visualization(project_dir)
-    return {
+    expr_path, _ = _analysis_expression_path(project_dir, manifest)
+    pt_path = _pseudotime_path(project_dir, manifest)
+    gt_path = _ground_truth_path(project_dir, manifest)
+    manifest_file = (
+        project_dir / "project.json"
+        if (project_dir / "project.json").exists()
+        else project_dir / "manifest.json"
+    )
+    slingshot_curves = project_dir / "slingshot_curves.json"
+    cache_key = (
+        str(project_dir.resolve()),
+        _file_stat_key(manifest_file),
+        _file_stat_key(expr_path),
+        _file_stat_key(pt_path),
+        _file_stat_key(gt_path),
+        _file_stat_key(slingshot_curves),
+        tuple(requested_genes),
+    )
+    cached = _lru_get(_visualization_context_cache, cache_key)
+    if cached is not None:
+        return cached
+
+    result = {
         "trajectory": build_trajectory_context(
             project_dir=project_dir,
             manifest=manifest,
@@ -985,3 +1078,10 @@ def build_visualization_context(
             manifest=manifest,
         ),
     }
+    _lru_put(
+        _visualization_context_cache,
+        cache_key,
+        result,
+        VISUALIZATION_CONTEXT_CACHE_LIMIT,
+    )
+    return result

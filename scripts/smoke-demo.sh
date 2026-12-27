@@ -61,6 +61,7 @@ wait_for_url "http://127.0.0.1:$frontend_port/projects/demo" "$smoke_dir/page.ht
 wait_for_url "http://127.0.0.1:$frontend_port/api/projects/demo" "$smoke_dir/proxy-project.json"
 wait_for_url "http://127.0.0.1:$frontend_port/api/projects/demo/results" "$smoke_dir/results.json"
 wait_for_url "http://127.0.0.1:$frontend_port/api/projects/demo/results/PIDC" "$smoke_dir/pidc.json"
+wait_for_url "http://127.0.0.1:$frontend_port/api/projects/demo-interferon/group-comparison" "$smoke_dir/groups.json"
 
 "$backend_python" - "$smoke_dir" <<'PY'
 import json
@@ -74,5 +75,6 @@ pidc = json.loads((root / "pidc.json").read_text())
 assert project["project"]["project_id"] == "demo"
 assert len(results["results"]) == 13
 assert pidc["result"]["top_edges"]
-print("Demo route, proxy, result list, and PIDC result are available.")
+assert json.loads((root / "groups.json").read_text())["regulators"]["rows"]
+print("Demo route, proxy, result list, PIDC result, and group comparison are available.")
 PY

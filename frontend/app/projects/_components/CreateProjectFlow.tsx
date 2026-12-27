@@ -2,8 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CreateProjectModal from "./CreateProjectModal";
+import CompareGroupsField, { useGroupComparison } from "./CompareGroupsField";
+import { COMPARISON_METHOD_IDS, type CellLabels } from "../_lib/cellLabels";
+import { suggestProjectName, type GroupFile } from "../_lib/groupFiles";
 import type { GeneSelectionStage } from "./CreateProjectModal";
-import type { AlgorithmParameter, ProjectAlgorithm } from "../page";
+import type { ProjectAlgorithm } from "../page";
+import { fetchActiveAlgorithms } from "../../algorithms/_lib/catalog";
 import type { Project } from "../_types/project";
 import { getApiBase } from "../../_lib/apiConfig";
 import { apiFetch } from "../../_lib/clientIdentity";
@@ -11,38 +15,13 @@ import {
   registerPendingProjectUpload,
   startPendingProjectUpload,
 } from "../_lib/pendingProjectUpload";
+import { MAX_FILE_SIZE_BYTES } from "../_lib/uploadLimits";
+import { inspectAnyExpression, inspectGroupFile } from "../_lib/readExpressionFile";
 import {
-  inspectExpressionMatrix,
   type ExpressionMatrixFormat,
   type ExpressionMatrixOption,
-  type ExpressionMatrixInspection,
   type MatrixStateDetection,
 } from "../_lib/matrixStateDetection";
-
-type BackendAlgorithmEntry = {
-  id: string;
-  name: string;
-  description: string;
-  long_description: string;
-  category: string;
-  year: string;
-  journal: string;
-  publication_title: string;
-  publication_url: string;
-  source_url: string | null;
-  docker_image: string;
-  runner: string;
-  directed: boolean;
-  signed: boolean;
-  requires_pseudotime: boolean;
-  supports_expression_matrix: boolean;
-  active: boolean;
-  recommended: boolean;
-  strengths: string[];
-  limitations: string[];
-  recommended_use_cases: string[];
-  parameters: AlgorithmParameter[];
-};
 
 const MAX_PREPROCESSED_GENES = 8000;
 const RANKED_EDGES_HARD_MAX = 100;
@@ -73,25 +52,6 @@ type SpeciesInferencePayload = {
   } | null;
 };
 
-type H5ADInspectionPayload = {
-  ok?: boolean;
-  errors?: string[];
-  selected_matrix?: string;
-  gene_count?: number;
-  cell_count?: number;
-  gene_names?: string[];
-  detection?: MatrixStateDetection;
-  matrices?: Array<{
-    key: string;
-    label: string;
-    gene_count: number;
-    cell_count: number;
-    gene_names: string[];
-    detection: MatrixStateDetection;
-    default?: boolean;
-  }>;
-};
-
 async function readCreateProjectResponse(response: Response) {
   const responseText = await response.text();
   if (!responseText.trim()) return null;
@@ -101,36 +61,6 @@ async function readCreateProjectResponse(response: Response) {
   } catch {
     return null;
   }
-}
-
-function getDockerVersion(dockerImage: string) {
-  const parts = dockerImage.split(":");
-  return parts.length > 1 ? parts[parts.length - 1] : dockerImage;
-}
-
-function mapBackendAlgorithm(algorithm: BackendAlgorithmEntry): ProjectAlgorithm {
-  return {
-    id: algorithm.id,
-    name: algorithm.name,
-    tagline: algorithm.description,
-    category: algorithm.category,
-    requiresPseudotime: algorithm.requires_pseudotime,
-    directed: algorithm.directed,
-    signed: algorithm.signed,
-    publication: algorithm.publication_title,
-    year: algorithm.year,
-    journal: algorithm.journal,
-    dockerVersion: getDockerVersion(algorithm.docker_image),
-    paperUrl: algorithm.publication_url,
-    sourceUrl: algorithm.source_url,
-    strengths: algorithm.strengths,
-    limitations: algorithm.limitations,
-    recommendedUseCases: algorithm.recommended_use_cases,
-    detail: algorithm.long_description,
-    recommended: algorithm.recommended,
-    runner: algorithm.runner,
-    parameters: algorithm.parameters ?? [],
-  };
 }
 
 interface CreateProjectFlowProps {
@@ -148,6 +78,9 @@ interface CreateProjectFlowProps {
 }
 
 export type CreateProjectPrefill = {
+  expressionFile?: File;
+  /** The other group, when it has its own file. */
+  secondGroupFile?: File;
   projectName?: string;
   // Retained for compatibility with existing rerun prefills; the creation UI
   // intentionally no longer exposes a description field.
@@ -174,12 +107,34 @@ export type CreateProjectPrefill = {
 /**
  * Self-contained state machine for the "create project" modal flow. Owns
  * every piece of state and every side effect needed between the user clicking
- * a "Start an analysis" button and the project being created on the backend.
+ * a "New project" button and the project being created on the backend.
  *
  * Both the workspace page (`/projects`) and the landing page (`/`) render this
  * component so that the modal behaves identically regardless of where the user
  * triggered it from.
  */
+const SAMPLE_FILES = [
+  ["/samples/sample_expression_matrix.csv", "sample_expression_matrix.csv"],
+  ["/samples/sample_pseudotime.csv", "sample_pseudotime.csv"],
+  ["/samples/sample_ground_truth_network.csv", "sample_ground_truth_network.csv"],
+] as const;
+const GROUP_SAMPLE_FILES = [
+  ["/samples/sample_group_expression.csv", "sample_group_expression.csv"],
+  ["/samples/sample_group_labels.csv", "sample_group_labels.csv"],
+] as const;
+const GROUP_SAMPLE_ALGORITHM_IDS = new Set(["PEARSON", "PPCOR"]);
+
+const fetchSampleFiles = (files: readonly (readonly [string, string])[]) => Promise.all(
+  files.map(async ([path, name]) => {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error();
+    return new File([await response.blob()], name, { type: "text/csv" });
+  }),
+);
+const SAMPLE_ALGORITHM_IDS = new Set([
+  "CELLORACLE", "GENIE3", "GRNBOOST2", "LEAP", "PEARSON", "PIDC", "PPCOR", "SINCERITIES",
+]);
+
 export default function CreateProjectFlow({
   open,
   onClose,
@@ -196,7 +151,10 @@ export default function CreateProjectFlow({
   const [groundTruthFile, setGroundTruthFile] = useState<File | null>(null);
   const [estimatePseudotime, setEstimatePseudotime] = useState(true);
   const [clusterLabelsFile, setClusterLabelsFile] = useState<File | null>(null);
-  const [expressionFileName, setExpressionFileName] = useState("");
+  const expressionFileName = expressionFile?.name ?? "";
+  const [isSampleLoading, setIsSampleLoading] = useState(false);
+  const [sampleFile, setSampleFile] = useState<File | null>(null);
+  const [groupSample, setGroupSample] = useState<{ expression: File; labels: File } | null>(null);
   const [expressionMatrixFormat, setExpressionMatrixFormat] =
     useState<ExpressionMatrixFormat>("csv");
   const [expressionMatrixLayer, setExpressionMatrixLayer] = useState("X");
@@ -209,6 +167,7 @@ export default function CreateProjectFlow({
   const [geneCount, setGeneCount] = useState<number | null>(null);
   const [cellCount, setCellCount] = useState<number | null>(null);
   const [matrixState, setMatrixState] = useState("");
+  const matrixStateSource = useRef<"automatic" | "user_override">("automatic");
   const [matrixStateDetection, setMatrixStateDetection] =
     useState<MatrixStateDetection | null>(null);
   const [isMatrixStateDetecting, setIsMatrixStateDetecting] = useState(false);
@@ -222,9 +181,32 @@ export default function CreateProjectFlow({
   const [pseudotimeFileName, setPseudotimeFileName] = useState("");
   const [groundTruthFileName, setGroundTruthFileName] = useState("");
   const [clusterLabelsFileName, setClusterLabelsFileName] = useState("");
+  const [matrixCellLabels, setMatrixCellLabels] = useState<CellLabels | null>(null);
+  const [geneNames, setGeneNames] = useState<string[]>([]);
+  // The file these facts were read from, so they never describe another one.
+  const [inspectedFile, setInspectedFile] = useState<File | null>(null);
+  const [secondGroupFile, setSecondGroupFile] = useState<File | null>(null);
+  const [cellIdSample, setCellIdSample] = useState<string[] | null>(null);
+  const isGroupSample = groupSample !== null && expressionFile === groupSample.expression;
+  const firstGroup = useMemo<GroupFile | null>(() =>
+    expressionFile && inspectedFile === expressionFile && geneCount !== null && cellCount !== null ? {
+      file: expressionFile, format: expressionMatrixFormat, geneCount, cellCount,
+      geneNames: geneNames.length === geneCount ? geneNames : null,
+      detection: matrixStateDetection, labels: matrixCellLabels,
+    } : null,
+  [cellCount, expressionFile, expressionMatrixFormat, geneCount, geneNames, inspectedFile, matrixCellLabels, matrixStateDetection]);
+  const comparison = useGroupComparison({
+    expressionFile, matrix: firstGroup, matrixLabels: matrixCellLabels, cellIdSample,
+    sampleLabels: isGroupSample ? groupSample.labels : null,
+    secondFile: secondGroupFile,
+    inspect: (file) => inspectGroupFile(file, expressionMatrixLayer, API_BASE),
+  });
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    matrixStateSource.current = "automatic";
+    setMatrixCellLabels(null);
+    setCellIdSample(null);
 
     if (!expressionFile) {
       setExpressionMatrixDimensions(null);
@@ -266,59 +248,25 @@ export default function CreateProjectFlow({
       speciesSelectionSourceRef.current = null;
       setDatasetSpecies("");
     }
-    const inspectUploadedExpression = async (): Promise<ExpressionMatrixInspection> => {
-      if (!isH5AD) return inspectExpressionMatrix(expressionFile);
-
-      const formData = new FormData();
-      formData.append("expression_matrix", expressionFile);
-      const response = await apiFetch(`${API_BASE}/uploads/inspect-expression`, {
-        method: "POST",
-        body: formData,
-      });
-      const payload = (await response.json()) as H5ADInspectionPayload;
-      if (!response.ok || !payload.ok) {
-        throw new Error(
-          payload.errors?.length
-            ? payload.errors.join("\n")
-            : "AnnData inspection failed.",
-        );
-      }
-
-      const matrices: ExpressionMatrixOption[] = (payload.matrices ?? []).map(
-        (matrix) => ({
-          key: matrix.key,
-          label: matrix.label,
-          geneCount: matrix.gene_count,
-          cellCount: matrix.cell_count,
-          geneNames: matrix.gene_names,
-          detection: matrix.detection,
-          default: matrix.default,
-        }),
-      );
-      const selectedKey = payload.selected_matrix ?? matrices[0]?.key ?? "X";
-      const selected = matrices.find((matrix) => matrix.key === selectedKey);
-      if (!selected) throw new Error("AnnData did not expose a usable expression matrix.");
-
-      return {
-        label: `${selected.geneCount.toLocaleString()} genes × ${selected.cellCount.toLocaleString()} cells`,
-        format: "h5ad",
-        geneCount: selected.geneCount,
-        cellCount: selected.cellCount,
-        geneNames: selected.geneNames,
-        detection: selected.detection,
-        selectedMatrix: selected.key,
-        matrices,
-      };
-    };
-
-    void inspectUploadedExpression()
+    if (expressionFile.size > MAX_FILE_SIZE_BYTES) {
+      setExpressionMatrixDimensions("File exceeds the 500 MB upload limit.");
+      setIsExpressionMatrixInspecting(false);
+      setIsMatrixStateDetecting(false);
+      setIsSpeciesDetecting(false);
+      return;
+    }
+    void inspectAnyExpression(expressionFile, controller.signal, API_BASE)
       .then(async (inspection) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
 
         setExpressionMatrixDimensions(inspection.label);
         setExpressionMatrixFormat(inspection.format ?? "csv");
         setExpressionMatrixLayer(inspection.selectedMatrix ?? "X");
         setExpressionMatrixOptions(inspection.matrices ?? []);
+        setMatrixCellLabels(inspection.cellLabels ?? null);
+        setCellIdSample(inspection.cellIdSample ?? null);
+        setGeneNames(inspection.geneNames);
+        setInspectedFile(expressionFile);
         setGeneCount(inspection.geneCount);
         setCellCount(inspection.cellCount);
         setMatrixStateDetection(inspection.detection);
@@ -326,6 +274,7 @@ export default function CreateProjectFlow({
         // low-confidence guess is left blank so the user must confirm it — a
         // wrong guess here would double-log and silently corrupt the run.
         if (
+          matrixStateSource.current === "automatic" &&
           inspection.detection.detectedState &&
           inspection.detection.confidence !== "low"
         ) {
@@ -340,10 +289,11 @@ export default function CreateProjectFlow({
               "Content-Type": "application/json",
             },
             body: JSON.stringify({ gene_names: inspection.geneNames }),
+            signal: controller.signal,
           });
           const payload = (await response.json()) as SpeciesInferencePayload;
           if (
-            !cancelled &&
+            !controller.signal.aborted &&
             response.ok &&
             payload.inference?.species &&
             speciesSelectionSourceRef.current !== "manual" &&
@@ -356,11 +306,11 @@ export default function CreateProjectFlow({
           // Species remains a compact manual selection when inference is
           // unavailable or inconclusive.
         } finally {
-          if (!cancelled) setIsSpeciesDetecting(false);
+          if (!controller.signal.aborted) setIsSpeciesDetecting(false);
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setExpressionMatrixDimensions("Dimensions unavailable");
           setGeneCount(null);
           setCellCount(null);
@@ -373,14 +323,14 @@ export default function CreateProjectFlow({
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setIsMatrixStateDetecting(false);
           setIsExpressionMatrixInspecting(false);
         }
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [API_BASE, expressionFile]);
 
@@ -391,10 +341,12 @@ export default function CreateProjectFlow({
       );
       if (!selected) return;
 
+      matrixStateSource.current = "automatic";
       setExpressionMatrixLayer(selected.key);
       setExpressionMatrixDimensions(
         `${selected.geneCount.toLocaleString()} genes × ${selected.cellCount.toLocaleString()} cells`,
       );
+      setGeneNames(selected.geneNames);
       setGeneCount(selected.geneCount);
       setCellCount(selected.cellCount);
       setMatrixStateDetection(selected.detection);
@@ -470,12 +422,12 @@ export default function CreateProjectFlow({
     setIsClosing(false);
     setErrors([]);
     setProjectName(initialValues?.projectName ?? "");
-    setExpressionFile(null);
+    setExpressionFile(initialValues?.expressionFile ?? null);
+    setSecondGroupFile(initialValues?.secondGroupFile ?? null);
     setPseudotimeFile(null);
     setGroundTruthFile(null);
     setEstimatePseudotime(true);
     setClusterLabelsFile(null);
-    setExpressionFileName("");
     setExpressionMatrixFormat("csv");
     setExpressionMatrixLayer("X");
     setExpressionMatrixOptions([]);
@@ -532,34 +484,18 @@ export default function CreateProjectFlow({
       setIsLoadingAlgorithms(true);
       setAlgorithmLoadError(null);
 
-      const response = await fetch(`${API_BASE}/algorithms`, {
-        headers: { Accept: "application/json" },
-      });
-      if (!response.ok) {
-        throw new Error(
-          response.status >= 500
-            ? "The analysis service is temporarily unavailable."
-            : `Failed to load algorithms (${response.status}).`,
-        );
-      }
-      const data = (await response.json()) as BackendAlgorithmEntry[];
-      setAlgorithms(
-        data
-          .filter((algorithm) => algorithm.active)
-          .map(mapBackendAlgorithm),
-      );
+      setAlgorithms(await fetchActiveAlgorithms());
     } catch (error) {
       setAlgorithmLoadError(
-        error instanceof Error ? error.message : "Failed to load algorithms.",
+        error instanceof Error ? error.message : "The algorithm list could not be loaded. Please try again.",
       );
       setAlgorithms([]);
     } finally {
       setIsLoadingAlgorithms(false);
     }
-  }, [API_BASE]);
+  }, []);
 
-  // Refresh the catalog whenever the creation flow is opened. This lets the
-  // modal recover if the backend was still starting during an earlier attempt.
+  // Failed requests are not cached. Reopening retries the catalog.
   useEffect(() => {
     if (open) void loadAlgorithms();
   }, [loadAlgorithms, open]);
@@ -698,30 +634,24 @@ export default function CreateProjectFlow({
     [compatibleAlgorithms, selectedIds],
   );
 
-  // Auto-fill project name from the uploaded filename, but only when the user
-  // hasn't typed something custom.
+  // Auto-fill project name from the uploaded file, or from both files of a
+  // comparison, but only when the user hasn't typed something custom.
+  const { second, selection: fileGroups } = comparison.files;
+  const suggestedName = suggestProjectName(
+    expressionFileName, second?.file.name, fileGroups ? [fileGroups.groupA, fileGroups.groupB] : undefined,
+  );
   useEffect(() => {
-    if (!expressionFileName) {
-      setProjectName((current) => {
-        const wasAutoFilled =
-          current.trim() !== "" && current.trim() === lastAutoProjectNameRef.current;
-        lastAutoProjectNameRef.current = "";
-        return wasAutoFilled ? "" : current;
-      });
-      return;
-    }
-    const baseName = expressionFileName.replace(/\.(csv|h5ad)$/i, "").trim();
-    if (!baseName) return;
-
+    if (expressionFileName && !suggestedName) return;
+    // Remembered outside the updater, which React may call more than once.
+    const previous = lastAutoProjectNameRef.current;
+    const next = expressionFileName ? suggestedName : "";
+    lastAutoProjectNameRef.current = next;
     setProjectName((current) => {
       const trimmed = current.trim();
-      const isAutoFilled =
-        trimmed === "" || trimmed === lastAutoProjectNameRef.current;
-      if (!isAutoFilled) return current;
-      lastAutoProjectNameRef.current = baseName;
-      return baseName;
+      if (trimmed === previous) return next;
+      return trimmed === "" ? next : current;
     });
-  }, [expressionFileName]);
+  }, [expressionFileName, suggestedName]);
 
   // Auto-select all compatible algorithms by default. Stops syncing once the
   // user manually toggles anything in the algorithm grid.
@@ -732,6 +662,15 @@ export default function CreateProjectFlow({
     setSelectedIds(allCompatibleIds);
     setEnsembleEnabled(allCompatibleIds.length >= 2);
   }, [compatibleAlgorithms, hasUserAdjustedAlgorithms]);
+
+  const comparisonMethods = selectedAlgorithms
+    .filter((algorithm) => COMPARISON_METHOD_IDS.includes(algorithm.id))
+    .map((algorithm) => algorithm.name);
+  const comparisonHint =
+    comparison.hint ??
+    (comparison.enabled && selectedAlgorithms.length > 0 && comparisonMethods.length === 0
+      ? "Differential network analysis needs Pearson, PPCOR, PIDC, GENIE3 or GRNBoost2. Select at least one."
+      : null);
 
   const toggleAlgorithm = (algorithmId: string, disabled: boolean) => {
     if (disabled) return;
@@ -809,14 +748,54 @@ export default function CreateProjectFlow({
     }
   };
 
+  const selectSampleMethods = (quick: Set<string>) => {
+    const sampleIds = algorithms.map((algorithm) => algorithm.id).filter((id) => quick.has(id));
+    setSelectedIds(sampleIds);
+    setEnsembleEnabled(sampleIds.length >= 2);
+    setHasUserAdjustedAlgorithms(sampleIds.length > 0);
+  };
+
+  // Fills the form with the bundled sample: the same files as the sample
+  // download, and only the methods that finish it within a few minutes.
+  const loadSampleData = async (kind: "network" | "groups") => {
+    setIsSampleLoading(true);
+    setErrors([]);
+    try {
+      if (kind === "groups") {
+        const [expression, labels] = await fetchSampleFiles(GROUP_SAMPLE_FILES);
+        setGroupSample({ expression, labels });
+        setExpressionFile(expression);
+        setSecondGroupFile(null);
+        handleSetPseudotimeFile(null);
+        setPseudotimeFileName("");
+        setGroundTruthFile(null);
+        setGroundTruthFileName("");
+        handleSetDatasetSpecies("human");
+        selectSampleMethods(GROUP_SAMPLE_ALGORITHM_IDS);
+        return;
+      }
+      const [expression, pseudotime, reference] = await fetchSampleFiles(SAMPLE_FILES);
+      setSampleFile(expression);
+      setExpressionFile(expression);
+        setSecondGroupFile(null);
+      handleSetPseudotimeFile(pseudotime);
+      setPseudotimeFileName(pseudotime.name);
+      setGroundTruthFile(reference);
+      setGroundTruthFileName(reference.name);
+      handleSetDatasetSpecies("human");
+      selectSampleMethods(SAMPLE_ALGORITHM_IDS);
+    } catch {
+      setErrors(["The sample data could not be loaded. Please try again."]);
+    } finally {
+      setIsSampleLoading(false);
+    }
+  };
+
   const createPendingProject = async (safeSelectedIds: string[]) => {
     const formData = new FormData();
     formData.append("project_name", projectName);
     formData.append("matrix_state", matrixState);
-    formData.append(
-      "matrix_state_source",
-      "automatic",
-    );
+    formData.append("matrix_state_source", matrixStateSource.current);
     formData.append("dataset_species", datasetSpecies);
     formData.append(
       "enabled_gene_selection_stages",
@@ -880,6 +859,10 @@ export default function CreateProjectFlow({
     formData.append("cluster_labels_filename", clusterLabelsFileName);
     formData.append("custom_tf_list_filename", customTfListFileName);
     formData.append("estimate_pseudotime", JSON.stringify(estimatePseudotime));
+    if (comparison.submission) {
+      formData.append("group_comparison", comparison.submission.payload);
+      formData.append("cell_labels_filename", comparison.submission.labelsFile?.name ?? "");
+    }
 
     const response = await apiFetch(`${API_BASE}/projects/create-pending`, {
       method: "POST",
@@ -901,7 +884,6 @@ export default function CreateProjectFlow({
 
   const handleStartAnalysis = async () => {
     const validationErrors: string[] = [];
-    const maxFileSize = 500 * 1024 * 1024;
     const compatibleAlgorithmIds = new Set(
       compatibleAlgorithms.map((algorithm) => algorithm.id),
     );
@@ -929,7 +911,7 @@ export default function CreateProjectFlow({
           "Expression matrix must be a CSV or AnnData (.h5ad) file.",
         );
       }
-      if (expressionFile.size > maxFileSize) {
+      if (expressionFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Expression matrix file size must be 500 MB or smaller.");
       }
     }
@@ -951,7 +933,7 @@ export default function CreateProjectFlow({
       if (!customTfListFile.name.toLowerCase().endsWith(".csv")) {
         validationErrors.push("Custom TF list must be a CSV file.");
       }
-      if (customTfListFile.size > maxFileSize) {
+      if (customTfListFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Custom TF list file size must be 500 MB or smaller.");
       }
     }
@@ -959,7 +941,7 @@ export default function CreateProjectFlow({
       if (!pseudotimeFile.name.toLowerCase().endsWith(".csv")) {
         validationErrors.push("Pseudotime file must be a CSV file.");
       }
-      if (pseudotimeFile.size > maxFileSize) {
+      if (pseudotimeFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Pseudotime file size must be 500 MB or smaller.");
       }
     }
@@ -967,7 +949,7 @@ export default function CreateProjectFlow({
       if (!groundTruthFile.name.toLowerCase().endsWith(".csv")) {
         validationErrors.push("Ground-truth network must be a CSV file.");
       }
-      if (groundTruthFile.size > maxFileSize) {
+      if (groundTruthFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Ground-truth network file size must be 500 MB or smaller.");
       }
     }
@@ -975,7 +957,7 @@ export default function CreateProjectFlow({
       if (!clusterLabelsFile.name.toLowerCase().endsWith(".csv")) {
         validationErrors.push("Cluster labels file must be a CSV file.");
       }
-      if (clusterLabelsFile.size > maxFileSize) {
+      if (clusterLabelsFile.size > MAX_FILE_SIZE_BYTES) {
         validationErrors.push("Cluster labels file size must be 500 MB or smaller.");
       }
     }
@@ -1025,6 +1007,7 @@ export default function CreateProjectFlow({
       }
     }
 
+    if (comparisonHint) validationErrors.push(comparisonHint);
     if (isLoadingAlgorithms) {
       validationErrors.push("Algorithms are still loading. Please wait a moment and try again.");
     } else if (algorithmLoadError) {
@@ -1065,6 +1048,8 @@ export default function CreateProjectFlow({
             : null,
         customTfListFile:
           datasetSpecies === "other" ? customTfListFile : null,
+        cellLabelsFile: comparison.submission?.labelsFile ?? null,
+        secondExpressionFile: comparison.submission?.secondFile ?? null,
       });
       const uploadPromise = startPendingProjectUpload(data.project_id, API_BASE);
       if (!uploadPromise) {
@@ -1125,25 +1110,37 @@ export default function CreateProjectFlow({
     }
   };
 
+  const isNetworkSample = sampleFile !== null && expressionFile === sampleFile;
+  // The BEELINE example includes a non-gene model input (UGR).
+  const dimensions = isNetworkSample && geneCount !== null && cellCount !== null
+    ? `${geneCount.toLocaleString()} rows × ${cellCount.toLocaleString()} cells`
+    : expressionMatrixDimensions;
+
   return (
     <CreateProjectModal
       isCreateVisible={open}
       isCreateClosing={isClosing}
       projectName={projectName}
       expressionFileName={expressionFileName}
+      isSampleLoading={isSampleLoading}
+      sampleLabel={isNetworkSample ? "Simulated sample · BEELINE" : isGroupSample ? "Two-group sample · Interferon response" : null}
+      onLoadSample={loadSampleData}
       expressionMatrixFormat={expressionMatrixFormat}
       expressionMatrixLayer={expressionMatrixLayer}
       expressionMatrixOptions={expressionMatrixOptions.map((matrix) => ({
         value: matrix.key,
         label: matrix.label,
       }))}
-      expressionMatrixDimensions={expressionMatrixDimensions}
+      expressionMatrixDimensions={dimensions}
       isExpressionMatrixInspecting={isExpressionMatrixInspecting}
       pseudotimeFileName={pseudotimeFileName}
       groundTruthFileName={groundTruthFileName}
       clusterLabelsFileName={clusterLabelsFileName}
       matrixState={matrixState}
-      setMatrixState={setMatrixState}
+      setMatrixState={value => {
+        matrixStateSource.current = "user_override";
+        setMatrixState(value);
+      }}
       isMatrixStateDetecting={isMatrixStateDetecting}
       datasetSpecies={datasetSpecies}
       isSpeciesDetecting={isSpeciesDetecting}
@@ -1179,6 +1176,11 @@ export default function CreateProjectFlow({
       compatibleAlgorithms={compatibleAlgorithms}
       selectedAlgorithms={selectedAlgorithms}
       datasetSummary={datasetSummary}
+      comparisonField={
+        <CompareGroupsField state={comparison} methods={comparisonMethods} onLoadSample={() => loadSampleData("groups")} />
+      }
+      comparisonSummary={comparison.summary}
+      comparisonHint={comparisonHint}
       errors={errors}
       isSubmitting={isSubmitting}
       algorithms={algorithms}
@@ -1205,8 +1207,10 @@ export default function CreateProjectFlow({
       onExpressionMatrixLayerChange={handleSelectExpressionMatrixLayer}
       estimatePseudotime={estimatePseudotime}
       onToggleEstimatePseudotime={handleToggleEstimatePseudotime}
-      setExpressionFile={setExpressionFile}
-      setExpressionFileName={setExpressionFileName}
+      setExpressionFile={(file, second) => {
+        setExpressionFile(file);
+        setSecondGroupFile(second ?? null);
+      }}
       setPseudotimeFile={handleSetPseudotimeFile}
       setPseudotimeFileName={setPseudotimeFileName}
       setGroundTruthFile={setGroundTruthFile}

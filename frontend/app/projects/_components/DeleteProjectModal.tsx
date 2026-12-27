@@ -1,10 +1,13 @@
 import { Project } from "../_types/project";
 import { formatProjectCreatedAt } from "../_lib/time";
+import { modalDialog } from "../../_lib/modalDialog";
+import { useEscapeKey } from "../../_lib/useEscapeKey";
 
 interface DeleteProjectModalProps {
   project: Project | null;
   isDeleting: boolean;
   isClosing: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -13,9 +16,12 @@ export default function DeleteProjectModal({
   project,
   isDeleting,
   isClosing,
+  error,
   onCancel,
   onConfirm,
 }: DeleteProjectModalProps) {
+  useEscapeKey(Boolean(project), onCancel);
+
   if (!project) {
     return null;
   }
@@ -35,16 +41,20 @@ export default function DeleteProjectModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 px-6 py-10 backdrop-blur-sm ${
+      className={`fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 px-6 py-10 ${
         isClosing ? "animate-modal-overlay-out" : "animate-modal-overlay"
       }`}
     >
       <div
-        className={`w-full max-w-md rounded-[2rem] border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
+        ref={modalDialog}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Delete project"
+        className={`w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl shadow-slate-900/20 ${
           isClosing ? "animate-modal-panel-out" : "animate-modal-panel"
         }`}
       >
-        <p className="text-sm font-bold uppercase tracking-[0.22em] text-rose-600">
+        <p className="text-sm font-bold uppercase tracking-widest text-rose-600">
           Delete project
         </p>
         <p className="mt-4 text-sm leading-6 text-slate-600">
@@ -52,7 +62,7 @@ export default function DeleteProjectModal({
           job history from the backend.
         </p>
 
-        <div className="mt-6 rounded-[1.5rem] border border-slate-200 bg-slate-50 p-4">
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <p className="min-w-0 max-w-full break-words font-bold leading-5 text-slate-900 [overflow-wrap:anywhere]">{project.name}</p>
           <p className="mt-2 text-xs font-medium text-slate-500">
             Created {createdAtLabel}
@@ -72,12 +82,21 @@ export default function DeleteProjectModal({
           </div>
         ) : null}
 
-        <div className="mt-6 flex justify-end gap-3 border-t border-[#213f54]/15 pt-5">
+        {error ? (
+          <p
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"
+            role="alert"
+          >
+            {error}
+          </p>
+        ) : null}
+
+        <div className="mt-6 flex justify-end gap-3 border-t border-ink/15 pt-5">
           <button
             type="button"
             onClick={onCancel}
             disabled={isDeleting}
-            className="rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-[#1b75a6]/30 hover:bg-[#f2f9fc] hover:text-[#1b75a6] disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-brand/30 hover:bg-brand-tint hover:text-brand disabled:cursor-not-allowed disabled:opacity-60"
           >
             Cancel
           </button>
